@@ -28,21 +28,17 @@
         "default": "http://milight-hub.local"
       },
       "exposureMode": {
-        "title": "HomeKit Exposure Mode",
+        "title": "HomeKit Exposure Mode (Remotes)",
         "type": "string",
         "default": "none",
         "oneOf": [
           {
             "title": "Hidden / Clean UI (3D Twin & Real-World Mapper Only)",
-            "enum": [
-              "none"
-            ]
+            "enum": ["none"]
           },
           {
             "title": "Stateless Programmable Buttons (Apple Home Automations)",
-            "enum": [
-              "stateless"
-            ]
+            "enum": ["stateless"]
           }
         ]
       },
@@ -50,6 +46,34 @@
         "title": "Enable 3D Smart Home Twin",
         "type": "boolean",
         "default": true
+      },
+      "twinPackagingMode": {
+        "title": "3D Twin Accessory Packaging (HomeKit / Homebridge / Alexa)",
+        "type": "string",
+        "default": "suite_composite",
+        "oneOf": [
+          {
+            "title": "Compact 3-Suite Hubs (Living & Study, Bedroom & Bath, Garage & Exterior)",
+            "enum": ["suite_composite"]
+          },
+          {
+            "title": "Per-Room Composite Hubs (1 Card per Room)",
+            "enum": ["room_composite"]
+          },
+          {
+            "title": "Individual Device Tiles (10 Separate Accessories)",
+            "enum": ["individual"]
+          },
+          {
+            "title": "Web 3D Stage & HA Only (Hide from HomeKit & Alexa)",
+            "enum": ["web_only"]
+          }
+        ]
+      },
+      "twinNamePrefix": {
+        "title": "Virtual Device Prefix (Sorts & Protects Real Voice Commands)",
+        "type": "string",
+        "default": "Twin"
       },
       "twinPort": {
         "title": "3D Smart Home HTTP Port",

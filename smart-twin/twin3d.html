@@ -75,8 +75,8 @@
   .hud-grp { pointer-events: auto; display: flex; gap: 4px; flex-wrap: wrap; background: var(--glass); backdrop-filter: blur(8px); border: 1px solid var(--bdr-strong); padding: 5px 7px; border-radius: 8px; box-shadow: var(--shadow); }
 
   /* Interactive Docked SVG Remote */
-  #remDock { position:absolute; top:50px; left:12px; width:335px; max-height:calc(100% - 92px); overflow-y:auto; z-index:20; background:var(--card); backdrop-filter:blur(10px); border:1px solid var(--bdr); border-radius:14px; padding:11px 12px; box-shadow:0 10px 28px rgba(15,23,42,0.18); transition:width .18s ease; }
-  #remDock.compact { width:230px; }
+  #remDock { position:absolute; top:50px; left:12px; width:clamp(390px, 31vw, 475px); max-height:calc(100% - 92px); overflow-y:auto; z-index:20; background:var(--card); backdrop-filter:blur(10px); border:1px solid var(--bdr); border-radius:14px; padding:11px 12px; box-shadow:0 10px 28px rgba(15,23,42,0.18); transition:width .18s ease; }
+  #remDock.compact { width:265px; }
   #remDock.min #remDockBody { display: none; }
   #remDock.min { width: auto; }
   #remDock.hit-rf { border-color: var(--rf); box-shadow: 0 0 0 3px rgba(22,163,74,.25); }
@@ -85,9 +85,9 @@
   .rd-btn { padding: 3px 7px; font-size: 10px; font-weight: 700; border-radius: 5px; border: 1px solid var(--bdr-strong); background: var(--panel); color: var(--txt); cursor: pointer; }
   .rd-btn.active { background: var(--hb-orange); border-color: var(--hb-orange); color: #fff; }
   #rdTargetHint { font-size: 10.5px; font-weight: 700; color: var(--acc); text-align: center; margin-bottom: 5px; min-height: 15px; }
-  #rdSvg { display:flex; justify-content:center; align-items:center; min-height:330px; padding:6px 2px; background:var(--stage); border-radius:10px; border:1px solid var(--bdr); }
+  #rdSvg { display:flex; justify-content:center; align-items:center; min-height:425px; padding:10px 6px; background:var(--stage); border-radius:10px; border:1px solid var(--bdr); }
   #remDock.compact #rdSvg { min-height:220px; }
-  #rdSvg svg { width:auto !important; height:clamp(330px, 47vh, 490px) !important; max-width:96% !important; filter:drop-shadow(0 8px 18px rgba(0,0,0,0.22)); }
+  #rdSvg svg { width:auto !important; max-width:98% !important; filter:drop-shadow(0 8px 18px rgba(0,0,0,0.22)); }
   #remDock.compact #rdSvg svg { height:235px !important; }
 
   .mbx-hit { cursor: pointer; }
@@ -177,6 +177,8 @@
     <span class="brand-tag">Live RF + Virtual Sandbox</span>
   </div>
   <div class="top-right">
+    <button type="button" class="btn-chip" id="btnGuidedBuilder3d" onclick="open3dGuidedRemoteBuilder()" style="background:#0284c7;color:#fff;border-color:#0284c7;font-weight:800">🧭 Guided Remote Builder</button>
+    <button type="button" class="btn-chip" id="btnSampleLab3d" onclick="window.MiLightRemoteStudio&&MiLightRemoteStudio.openSampleRemotesBrowser({hubUrl:window.__TWIN_HUB_URL||'http://milight-hub.local',onSaveCustomModel:(r)=>dockCustomRemoteLive(r)})" style="font-weight:700">🧩 Sample Catalog</button>
     <button type="button" class="btn-chip active" id="btnToggleCoach" onclick="toggleCoachCard()">💡 Interactive Tour (12)</button>
     <button type="button" class="btn-chip" id="btnVoiceGuide" onclick="toggleVoiceNarrator()" title="Speak interactive tips aloud using browser voice synthesis">🔇 Voice Guide: OFF</button>
     <button type="button" class="btn-chip" id="btnThemeSwitch" onclick="togglePageTheme()">🌙 Dark</button>
@@ -205,7 +207,7 @@
     <!-- Docked Interactive Remote Faceplate -->
     <div id="remDock">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
-        <span style="font-size:11.5px;font-weight:800">🎛️ Try Remote (RF or Click)</span>
+        <span style="font-size:11.5px;font-weight:800">🎛️ Try Remote</span><button type="button" class="rd-btn" onclick="open3dGuidedRemoteBuilder()" style="background:#0284c7;border-color:#0284c7;color:#fff;padding:2px 7px" title="Launch Guided Remote Selector for Whole House, Garage, Garden or AC/Fan Room">🧭 + Build</button><button type="button" class="rd-btn" onclick="openDockPhoneQr()" style="background:#059669;border-color:#059669;color:#fff;padding:2px 7px" title="Show QR Code to open this remote fullscreen on your phone (with Night Glow) and drive the 3D House live!">📱 Phone QR</button>
         <span id="rdBadge" style="font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:99px;background:var(--stage);color:var(--mut);border:1px solid var(--bdr)">READY</span>
         <div style="display:flex;gap:3px"><button class="btn-chip" style="padding:1px 6px;font-size:10.5px" title="Toggle Hero / Compact Remote Size" onclick="const d=document.getElementById('remDock');d.classList.toggle('compact');renderDock()">⇔</button><button class="btn-chip" style="padding:1px 6px" title="Minimize Remote Dock" onclick="document.getElementById('remDock').classList.toggle('min')">_</button></div>
       </div>
@@ -214,6 +216,7 @@
         <div class="rd-zones" id="rdZones"></div>
         <div id="rdTargetHint"></div>
         <div id="rdSvg"></div>
+        <div id="rdLiveReadout" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--stage);border:1px solid var(--bdr);font-family:ui-monospace,monospace;font-size:10.5px;font-weight:700;color:var(--txt);text-align:center">Ready — Drag any curved slider or tap any button!</div>
         <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-top:6px;font-weight:600">
           <span>🟢 Physical RF</span><span>🟠 Virtual Click</span>
         </div>
@@ -254,8 +257,8 @@
   </aside>
 </div>
 
-<script src="/miboxer_catalog.js?v=1795659607"></script>
-<script src="/remote_studio.js?v=1795659607"></script>
+<script src="/miboxer_catalog.js?v=20261128_193812"></script>
+<script src="/remote_studio.js?v=20261128_193812"></script>
 <script src="/three.min.js"></script>
 <script>
 function createCutawaySmartHome3D(opts) {
@@ -1184,12 +1187,26 @@ function renderDockSegments(wrap, cur, devId, rtype, curZ) {
   }
 }
 
+function updateDockZoneUiInPlace(devId, zNext) {
+  zonesByDev[devId] = zNext;
+  document.querySelectorAll('#rdZones .rd-btn').forEach((b) => {
+    const bz = Number(b.getAttribute('data-z'));
+    b.classList.toggle('active', bz === Number(zNext));
+  });
+  const hintSpan = document.querySelector('#rdTargetHint span');
+  if (hintSpan) hintSpan.textContent = '→ ' + (ZONE_TARGET_NAMES[zNext] || ('Zone ' + zNext));
+  else {
+    const hEl = document.getElementById('rdTargetHint');
+    if (hEl && !hEl.querySelector('button')) hEl.textContent = '→ ' + (ZONE_TARGET_NAMES[zNext] || ('Zone ' + zNext));
+  }
+}
+
 function renderDock() {
   if (!remotes.length || !window.MiBoxerCatalog) return;
   const cur = remotes[selRem] || remotes[0], devId = getDevId(cur), curZ = zonesByDev[devId] ?? 1;
-  document.getElementById('rdTabs').innerHTML = remotes.map((r,i) => `<button class="rd-btn ${i===selRem?'active':''}" onclick="selRem=${i};renderDock()">${String(r.visual_model||r.model||'REM').startsWith('CUST_') ? ('★ ' + String(r.name||r.visual_model).replace('[Showcase] ','').slice(0,14)) : (r.visual_model||r.model||'REM')}</button>`).join('');
+  document.getElementById('rdTabs').innerHTML = remotes.map((r,i) => `<button class="rd-btn ${i===selRem?'active':''}" onclick="selRem=${i};renderDock()">${(r.name||r.model||'Remote').replace('[Showcase] ','★ ').slice(0,18)}</button>`).join('');
   const maxZ = Math.min(Math.max(Number(cur.num_zones || 8), 1), 8);
-  document.getElementById('rdZones').innerHTML = [0, ...Array.from({length:maxZ}, (_,k)=>k+1)].map((z) => `<button class="rd-btn ${curZ===z?'active':''}" onclick="zonesByDev[${devId}]=${z};renderDock()">${z===0?'All':'Z'+z}</button>`).join('');
+  document.getElementById('rdZones').innerHTML = [0, ...Array.from({length:maxZ}, (_,k)=>k+1)].map((z) => `<button class="rd-btn ${curZ===z?'active':''}" data-z="${z}" onclick="zonesByDev[${devId}]=${z};renderDock()">${z===0?'All':'Z'+z}</button>`).join('');
   document.getElementById('rdTargetHint').textContent = '→ ' + (ZONE_TARGET_NAMES[curZ] || `Zone ${curZ}`);
 
   const vm = cur.visual_model || cur.model || '', rtype = cur.remote_type || 'fut089';
@@ -1197,96 +1214,197 @@ function renderDock() {
   const wrap = document.getElementById('rdSvg');
   if (!window.dockStepState) window.dockStepState = {};
 
-  // Add compact "🎨 Stencil Studio" launcher pill in Target Hint row for flat capacitive panels
   const hintEl = document.getElementById('rdTargetHint');
   if (hintEl && MiBoxerCatalog.isCapacitiveFlatPanel && MiBoxerCatalog.isCapacitiveFlatPanel(mod)) {
-    hintEl.innerHTML = `<span>→ ${ZONE_TARGET_NAMES[curZ] || ('Zone ' + curZ)}</span> <button type="button" class="rd-btn" style="margin-left:6px;padding:1px 6px;font-size:10px" onclick="openDockStencilStudio()">🎨 Stencil</button>`;
+    hintEl.innerHTML = `<span>→ ${ZONE_TARGET_NAMES[curZ] || ('Zone ' + curZ)}</span> <button type="button" class="rd-btn" style="margin-left:6px;background:#0f172a;color:#fff;border-color:#0f172a" onclick="openDockStencilStudio()">🎨 Stencil Studio</button>`;
   }
 
   const isCompactDock = document.getElementById('remDock').classList.contains('compact');
-  const dockH = isCompactDock ? '235px' : 'clamp(330px, 47vh, 490px)';
-  const dockSqH = isCompactDock ? '210px' : 'clamp(290px, 40vh, 410px)';
+  const dockH = isCompactDock ? '255px' : 'clamp(430px, 60vh, 590px)';
+  const dockSqH = isCompactDock ? '235px' : 'clamp(395px, 52vh, 455px)';
+  const effFacia = cur.facia || mod.facia || null;
+  const effTz = cur.touch_zones || mod.touchZones || null;
 
-  if (window.MiLightRemoteStudio && (cur.facia || mod.isCustom) && !window.tourShowcaseSegments) {
-    const sendDockVirtual = async (act, val, zNext, customMsg) => {
-      const isHoldToggle = Boolean(customMsg && customMsg.includes('Hold Toggle'));
-      const apiAct = isHoldToggle ? `${act}_hold` : (act === 'kelvin' ? 'color_temp' : act);
-      await fetch('/api/virtual_send', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ device_id: devId, remote_type: rtype, group_id: zNext, action: apiAct, value: val })
-      });
-    };
-    if (MiLightRemoteStudio.mountPeelableStage && !isCompactDock) {
-      const baseId = mod.baseModel || mod.base || cur.base_model || 'B8';
-      const physMod = MiBoxerCatalog.MODELS.find((m) => m.id === baseId && !m.isCustom) || MiBoxerCatalog.MODELS[0];
-      window._dockStageCtrl = MiLightRemoteStudio.mountPeelableStage(wrap, {
-        overlayModel: mod, physicalModel: physMod, uid: 'full3d_peel',
-        maxHeight: dockH, squareHeight: dockSqH,
-        facia: cur.facia || mod.facia, touchZones: cur.touch_zones || mod.touchZones,
-        activeZone: curZ, linkedBadgeText: `Peel ⇄ ${physMod.id}`,
-        onZoneChange: (zNext) => { zonesByDev[devId] = zNext; renderDock(); },
-        onCustomAction: sendDockVirtual,
-        onPhysicalAction: sendDockVirtual
-      });
-      return;
+  // Direct rock-solid mountInteractiveStage (matches HA page 1:1 with orange % touch reticle!) + direct 3D device command!
+  const readoutEl = document.getElementById('rdLiveReadout');
+  const drive3dDirect = async (act, val, zNext, customMsg, meta) => {
+    const padKey = (meta && meta.padKey) || act;
+    const fPads = (effFacia && effFacia.pads) || {};
+    const pCfg = fPads[padKey] || {};
+    const isSlider = Boolean(meta && meta.gesture === 'slider');
+    const isHold = Boolean((customMsg && customMsg.includes('Hold')) || (meta && meta.gesture === 'long_hold'));
+    const numV = Number(val ?? 100);
+    const pct = Math.max(0, Math.min(100, Math.round(numV)));
+
+    // Resolve exact 3D target
+    const sBinds = cur.suggested_bindings || mod.suggestedBindings || [];
+    const bMatch = Array.isArray(sBinds) ? sBinds.find((b) => b && b.slot === padKey) : null;
+    const hint = `${padKey} ${pCfg.label || ''} ${pCfg.icon || ''} ${bMatch ? bMatch.entity_id : ''}`.toLowerCase();
+
+    let tId = bMatch && bMatch.twinId ? bMatch.twinId : null;
+    if (!tId) {
+      if (/garage/.test(hint)) tId = 'z6_garage';
+      else if (/gate/.test(hint)) tId = 'z7_gate';
+      else if (/sprinkler|lawn|irrig|garden/.test(hint)) tId = 'z8_sprinklers';
+      else if (/\bfan\b|breeze/.test(hint)) tId = 'z4_fan';
+      else if (/\bac\b|climate|split|cool/.test(hint)) tId = 'z3_ac';
+      else if (/radiator|heat/.test(hint)) tId = 'z5_radiator';
+      else if (/blind|shade|blockout/.test(hint)) tId = 'z2_blinds';
+      else if (/curtain|drape|sheer|kettle|morning/.test(hint)) tId = 'z1_curtains';
+      else if (/party|cinema|movie|scene|sonos|speaker|tv/.test(hint)) tId = 'scene_mode';
+      else if (/lockdown|alarm|away|bedtime|master|home_all/.test(hint)) tId = 'master_all';
+      else if (/driveway|light|bulb|dimmer|sun/.test(hint)) tId = 'z0_driveway';
+      else {
+        const effZ = Number(zNext ?? curZ ?? 1);
+        tId = ({0:'master_all',1:'z1_curtains',2:'z2_blinds',3:'z3_ac',4:'z4_fan',5:'z5_radiator',6:'z6_garage',7:'z7_gate',8:'z8_sprinklers',9:'scene_mode'})[effZ] || 'z1_curtains';
+      }
+    }
+
+    // Update Dock UI pill & readout immediately
+    const dk = document.getElementById('remDock');
+    dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add('hit-ui');
+    const bd = document.getElementById('rdBadge');
+    bd.style.background = 'var(--ui-soft)'; bd.style.color = 'var(--ui)';
+    bd.textContent = isSlider ? `🟠 SLIDE ${pct}%` : `🟠 ${padKey.toUpperCase()}`;
+    if (readoutEl) {
+      readoutEl.textContent = `🟢 ${customMsg || (padKey + ' = ' + pct)}  ➔  ${tId.replace(/^z[0-9]_/, '').toUpperCase()}`;
+    }
+
+    // Apply directly via proven sendCmd('/api/command') so 3D House + right-hand sliders ALWAYS move 100%!
+    const curSt = stateMap.get(tId) || {};
+    if (tId === 'scene_mode') {
+      const scs = ['party', 'sunset', 'night', 'day'];
+      window._scStep = ((window._scStep || 0) + 1) % scs.length;
+      await sendCmd('scene_mode', { scene: isHold ? 'day' : scs[window._scStep], on: !isHold });
+    } else if (tId === 'master_all') {
+      const isNight = /lockdown|alarm|away|bedtime/.test(hint) || isHold || padKey === 'btn_off' || act === 'off';
+      const turnOn = isNight ? false : !(stateMap.get('z1_curtains')?.open);
+      await sendCmd('z0_driveway', isNight ? { on: true, bri: 15 } : { on: turnOn, bri: 95 });
+      await sendCmd('z1_curtains', { position: turnOn ? 100 : 0, open: turnOn });
+      await sendCmd('z2_blinds',   { position: turnOn ? 100 : 0, open: turnOn });
+      await sendCmd('z4_fan',      { active: turnOn, speed: turnOn ? 65 : 0 });
+      await sendCmd('z6_garage',   { position: 0, open: false });
+      await sendCmd('z7_gate',     { position: 0, open: false });
+      await sendCmd('z8_sprinklers',{ active: false, flowPct: 0 });
+      if (isNight) await sendCmd('scene_mode', { scene: 'night', on: true });
+    } else if (tId === 'z0_driveway') {
+      if (isSlider || act === 'brightness') await sendCmd(tId, { on: pct > 3, bri: pct });
+      else if (act === 'hue') await sendCmd(tId, { on: true, colorMode: 'hs', hue: Math.round(numV) % 360, sat: 90 });
+      else await sendCmd(tId, { on: isHold ? false : !curSt.on, bri: !curSt.on ? 95 : curSt.bri });
+    } else if (tId === 'z1_curtains' || tId === 'z2_blinds' || tId === 'z6_garage' || tId === 'z7_gate') {
+      if (isSlider || act === 'brightness') await sendCmd(tId, { position: pct, open: pct > 3 });
+      else {
+        const openNow = Boolean(curSt.open || Number(curSt.position || 0) > 10);
+        const nextOpen = isHold ? false : !openNow;
+        await sendCmd(tId, { position: nextOpen ? 100 : 0, open: nextOpen });
+      }
+    } else if (tId === 'z4_fan') {
+      if (isHold && meta && meta.holdToggleOn === false) await sendCmd(tId, { active: false, speed: 0 });
+      else if (isSlider || (pCfg.multifunc && pCfg.multifunc.enabled) || act === 'brightness') await sendCmd(tId, { active: pct > 3, speed: pct > 3 ? pct : 0 });
+      else await sendCmd(tId, { active: !curSt.active, speed: !curSt.active ? 65 : 0 });
+    } else if (tId === 'z3_ac') {
+      if (isHold && meta && meta.holdToggleOn === false) await sendCmd(tId, { active: false, hvacMode: 'off' });
+      else if (isSlider || (pCfg.multifunc && pCfg.multifunc.enabled) || act === 'kelvin' || act === 'color_temp') {
+        const temp = Math.round(17 + (pct / 100) * 10);
+        await sendCmd(tId, { active: true, hvacMode: temp >= 24 ? 'heat' : 'cool', targetTemp: temp });
+      } else {
+        await sendCmd(tId, { active: !curSt.active, hvacMode: !curSt.active ? 'cool' : 'off' });
+      }
+    } else if (tId === 'z5_radiator') {
+      if (isSlider || act === 'brightness') await sendCmd(tId, { active: pct > 3, hvacMode: pct > 3 ? 'heat' : 'off', valvePct: pct });
+      else await sendCmd(tId, { active: !curSt.active, hvacMode: !curSt.active ? 'heat' : 'off', valvePct: !curSt.active ? 85 : 0 });
+    } else if (tId === 'z8_sprinklers') {
+      if (isSlider || act === 'brightness') await sendCmd(tId, { active: pct > 3, flowPct: pct > 3 ? pct : 0 });
+      else await sendCmd(tId, { active: !curSt.active, flowPct: !curSt.active ? 85 : 0 });
+    }
+    if (window.eng && eng.pulseBadge && tId !== 'master_all') eng.pulseBadge(tId, isSlider ? `${pct}%` : 'ACTIVE');
+  };
+
+  if (window.MiLightRemoteStudio && MiLightRemoteStudio.mountInteractiveStage) {
+    // Ensure K6 / B0 / B4 pads have slider segments active
+    if (effFacia && effFacia.pads && String(mod.id).toUpperCase().startsWith('K6')) {
+      const p = effFacia.pads;
+      if (p.hue_seg_1 && !p.hue_seg_1.segmentMode) Object.assign(p.hue_seg_1, { segmentMode: 'slider', sliderMin: 10, sliderMax: 100, sublabel: '10→100%' });
+      if (p.hue_seg_3 && !p.hue_seg_3.segmentMode) Object.assign(p.hue_seg_3, { segmentMode: 'slider', sliderMin: 100, sliderMax: 0, sublabel: '100→0%' });
+      if (p.hue_seg_6 && !p.hue_seg_6.segmentMode) Object.assign(p.hue_seg_6, { segmentMode: 'slider', sliderMin: 0, sliderMax: 100, sublabel: '0→100%' });
     }
     window._dockStageCtrl = MiLightRemoteStudio.mountInteractiveStage(wrap, {
-      model: mod, size: 'large', uid: 'full3d', maxHeight: dockH, squareHeight: dockSqH,
-      facia: cur.facia || mod.facia,
-      touchZones: cur.touch_zones || mod.touchZones,
-      activeZone: curZ,
-      stepState: window.dockStepState,
-      onZoneChange: (zNext) => { zonesByDev[devId] = zNext; renderDock(); },
-      onAction: sendDockVirtual
+      model: mod, size: 'large', uid: 'full3d_hero',
+      maxHeight: dockH, squareHeight: dockSqH,
+      facia: effFacia, touchZones: effTz,
+      activeZone: curZ, stepState: window.dockStepState,
+      pinTouchPuck: true, hasBoundDevice: true,
+      onZoneChange: (zNext) => updateDockZoneUiInPlace(devId, zNext),
+      onAction: drive3dDirect
     });
     return;
   }
-  wrap.innerHTML = MiBoxerCatalog.renderModelSvg(mod, { size:'large', uid:'full3d', facia: cur.facia || mod.facia, touchZones: cur.touch_zones || mod.touchZones, activeZone: curZ });
+
+  wrap.innerHTML = MiBoxerCatalog.renderModelSvg(mod, { size:'large', uid:'full3d', facia: effFacia, touchZones: effTz, activeZone: curZ });
   wrap.querySelectorAll('svg').forEach((s) => { s.removeAttribute('width'); s.removeAttribute('height'); });
-  wrap.querySelectorAll(`.mbx-hit[data-act="zone"][data-zone="${curZ}"]`).forEach((el) => el.classList.add('zone-active'));
   renderDockSegments(wrap, cur, devId, rtype, curZ);
   wrap.querySelectorAll('.mbx-hit').forEach((el) => {
-    el.onclick = async (e) => {
-      e.stopPropagation();
-      const act = el.getAttribute('data-act') || 'on', zAttr = el.getAttribute('data-zone');
-      if (zAttr !== null && zAttr !== '') { zonesByDev[devId] = Number(zAttr); renderDock(); }
-      if (act === 'zone') return;
-      let val = el.getAttribute('data-val') !== null ? Number(el.getAttribute('data-val')) : undefined;
-      if (val === undefined) {
-        const rect = el.getBoundingClientRect();
-        if (act === 'hue' && rect.width) {
-          let deg = Math.round((Math.atan2(e.clientY - (rect.top + rect.height/2), e.clientX - (rect.left + rect.width/2)) * 180) / Math.PI + 90);
-          if (deg < 0) deg += 360;
-          val = deg % 360;
-        } else if (rect.width) {
-          const f = rect.height > rect.width * 1.3 ? (1 - (e.clientY - rect.top) / rect.height) : ((e.clientX - rect.left) / rect.width);
-          const rp = Math.max(0, Math.min(100, Math.round(f * 100)));
-          val = rp <= 6 ? 0 : (rp >= 94 ? 100 : rp);
-        } else val = 100;
+    el.onclick = (ev) => {
+      ev.stopPropagation();
+      const act = el.getAttribute('data-act') || 'on';
+      const zAttr = el.getAttribute('data-zone');
+      const pKey = el.getAttribute('data-pad-key') || act;
+      if (zAttr !== null && zAttr !== '') {
+        updateDockZoneUiInPlace(devId, Number(zAttr));
+        if (act === 'zone') return;
       }
-      const apiAct = act === 'kelvin' ? 'color_temp' : act;
-      flashDock(devId, apiAct, zonesByDev[devId] ?? 1, 'ui', val);
-      await fetch('/api/virtual_send', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ device_id:devId, remote_type:rtype, group_id:zonesByDev[devId] ?? 1, action:apiAct, value:val }) });
+      sendDockVirtual(act, 100, zonesByDev[devId] ?? 1, '', { gesture: 'single_tap', padKey: pKey });
     };
   });
 }
 
 function flashDock(devId, act, zone, src, val) {
+  const isRf = src !== 'ui';
   const idx = remotes.findIndex((r) => getDevId(r) === Number(devId));
-  if (idx >= 0 && idx !== selRem) selRem = idx;
-  zonesByDev[devId] = Number(zone);
-  renderDock();
-  const isRf = src !== 'ui', cls = isRf ? 'fire-rf' : 'fire-ui';
-  const wrap = document.getElementById('rdSvg');
-  const segEls = wrap.querySelectorAll(`.mbx-seg-hit[data-seg-act="${act}"]`);
-  if (segEls.length) segEls.forEach((el) => { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 800); });
-  else (ACT_TO_SVG[act] || [act]).forEach((a) => wrap.querySelectorAll(`.mbx-hit[data-act="${a}"]`).forEach((el) => { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 750); }));
-  wrap.querySelectorAll(`.mbx-hit[data-act="zone"][data-zone="${zone}"]`).forEach((el) => { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 750); });
-  const dk = document.getElementById('remDock'); dk.classList.remove('hit-rf','hit-ui'); dk.classList.add(isRf ? 'hit-rf' : 'hit-ui'); setTimeout(() => dk.classList.remove('hit-rf','hit-ui'), 750);
+  if (isRf && idx >= 0 && idx !== selRem) {
+    selRem = idx;
+    zonesByDev[devId] = Number(zone);
+    renderDock();
+  } else if (isRf && idx === selRem && zone !== undefined) {
+    updateDockZoneUiInPlace(devId, Number(zone));
+  }
+  if (window._dockStageCtrl && typeof window._dockStageCtrl.pulseAction === 'function' && isRf) {
+    window._dockStageCtrl.pulseAction(act, zone, true, val);
+  }
+  const dk = document.getElementById('remDock');
+  dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add(isRf ? 'hit-rf' : 'hit-ui');
   const bd = document.getElementById('rdBadge');
   bd.style.background = isRf ? 'var(--rf-soft)' : 'var(--ui-soft)';
   bd.style.color = isRf ? 'var(--rf)' : 'var(--ui)';
-  bd.textContent = isRf ? '🟢 PHYSICAL RF' : '🟠 UI CLICK';
+  bd.textContent = isRf ? '🟢 PHYSICAL RF' : (val !== undefined ? `🟠 UI (${val})` : '🟠 UI CLICK');
+}
+
+function openDockPhoneQr() {
+  const cur = remotes[selRem] || remotes[0];
+  if (!cur || !window.MiLightRemoteStudio || !window.MiBoxerCatalog) return;
+  const vm = cur.visual_model || cur.model || 'K6';
+  const mod = MiBoxerCatalog.MODELS.find(m => m.id === vm) || MiBoxerCatalog.MODELS[0];
+  const baseId = mod.baseModel || mod.base || cur.base_model || mod.id || 'K6';
+  const fClone = JSON.parse(JSON.stringify(cur.facia || mod.facia || { enabled: true, pads: {} }));
+  if (fClone.bgImage && fClone.bgImage.presetId && MiBoxerCatalog.buildDynamicFaciaArtwork) {
+    fClone.bgImage.dataUrl = MiBoxerCatalog.buildDynamicFaciaArtwork(baseId, cur.touch_zones || mod.touchZones, fClone.bgImage.presetId);
+  }
+  const pubRec = {
+    id: String(cur.hex_id || cur.hex || ('DOCK_' + baseId)).toUpperCase(),
+    name: cur.name || mod.name || baseId,
+    baseModelId: baseId,
+    hexId: cur.hex_id || cur.hex || '0x8A10',
+    facia: fClone,
+    touchZones: JSON.parse(JSON.stringify(cur.touch_zones || mod.touchZones || {})),
+    suggested_bindings: cur.suggested_bindings || mod.suggestedBindings || []
+  };
+  try {
+    const list = (MiLightRemoteStudio.loadPublishedRemotes ? MiLightRemoteStudio.loadPublishedRemotes() : []).filter(x => x && x.id !== pubRec.id);
+    list.unshift(pubRec);
+    localStorage.setItem('mlrs_published_remotes_v1', JSON.stringify(list.slice(0, 20)));
+  } catch (_) {}
+  fetch('/api/published_remote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pubRec) }).catch(() => {});
+  MiLightRemoteStudio.openPublishQrModal(pubRec, {});
 }
 
 function openDockStencilStudio() {
@@ -1326,6 +1444,80 @@ async function boot() {
   }
   const b8 = remotes.findIndex((r) => String(r.visual_model || r.model || '').toUpperCase().includes('B8'));
   if (b8 >= 0) selRem = b8;
+  try {
+    const saved3d = JSON.parse(localStorage.getItem('mlrs_twin3d_custom_remotes_v1') || '[]');
+    saved3d.reverse().forEach((cm, idx) => {
+      if (!cm || !cm.id) return;
+      if (MiBoxerCatalog.upsertCustomModel) MiBoxerCatalog.upsertCustomModel(cm);
+      if (!remotes.some(r => r.visual_model === cm.id)) {
+        const fid = 0x9100 + idx;
+        const bMod = MiBoxerCatalog.MODELS.find(m => m.id === (cm.base_model || 'B8') && !m.isCustom) || MiBoxerCatalog.MODELS[0];
+        remotes.unshift({
+          device_id: fid, hex_id: '0x' + fid.toString(16).toUpperCase(), hex: '0x' + fid.toString(16).toUpperCase(),
+          name: cm.name, model: cm.id, visual_model: cm.id, base_model: bMod.id,
+          remote_type: bMod.proto || 'fut089', num_zones: bMod.zones || 8,
+          facia: cm.facia, touch_zones: cm.touch_zones, suggested_bindings: cm.suggested_bindings || []
+        });
+      }
+    });
+  } catch (_) {}
+  if (window.MiBoxerCatalog && MiBoxerCatalog.getSamplePresetsForModel && !remotes.some(r => r.hex === '0xSK62')) {
+    const k6Pr = (MiBoxerCatalog.getSamplePresetsForModel('K6') || [])[2];
+    if (k6Pr) {
+      const fSun = JSON.parse(JSON.stringify(k6Pr.facia));
+      if (fSun.bgImage && MiBoxerCatalog.buildDynamicFaciaArtwork) {
+        fSun.bgImage.dataUrl = MiBoxerCatalog.buildDynamicFaciaArtwork('K6', k6Pr.touch_zones, 'sunflower_auto');
+      }
+      remotes.unshift({
+        device_id: 0x8A12, hex_id: '0xSK62', hex: '0xSK62',
+        name: '🌻 K6 Sunflower Whole-Home', model: 'K6', visual_model: 'K6', base_model: 'K6',
+        remote_type: 'rgb_cct', num_zones: 1,
+        facia: fSun, touch_zones: JSON.parse(JSON.stringify(k6Pr.touch_zones)),
+        suggested_bindings: [
+          { slot: 'hue_seg_1', gesture: 'slider', entity_id: 'light.driveway_lights', label: 'Lights 10-100%', twinZone: 0, twinId: 'z0_driveway' },
+          { slot: 'hue_seg_2', gesture: 'single_tap', entity_id: 'fan.lounge_fan', label: 'Fan 1-6 Spd', twinZone: 4, twinId: 'z4_fan' },
+          { slot: 'hue_seg_3', gesture: 'slider', entity_id: 'cover.study_blinds', label: 'Blinds 100-0%', twinZone: 2, twinId: 'z2_blinds' },
+          { slot: 'hue_seg_4', gesture: 'single_tap', entity_id: 'climate.bedroom_split_ac', label: 'Split AC 1-5', twinZone: 3, twinId: 'z3_ac' },
+          { slot: 'hue_seg_5', gesture: 'single_tap', entity_id: 'scene.scene_beat_mode', label: 'Sonos / Beat', twinZone: 9, twinId: 'scene_mode' },
+          { slot: 'hue_seg_6', gesture: 'slider', entity_id: 'switch.lawn_sprinklers', label: 'Lawn Spray 0-100%', twinZone: 8, twinId: 'z8_sprinklers' },
+          { slot: 'btn_on',    gesture: 'single_tap', entity_id: 'scene.master_all', label: 'Master All', twinZone: 0, twinId: 'master_all' },
+          { slot: 'btn_bri',   gesture: 'single_tap', entity_id: 'cover.living_curtains', label: 'Curtains', twinZone: 1, twinId: 'z1_curtains' },
+          { slot: 'btn_cct',   gesture: 'single_tap', entity_id: 'cover.garage_door', label: 'Garage Door', twinZone: 6, twinId: 'z6_garage' },
+          { slot: 'btn_pal',   gesture: 'single_tap', entity_id: 'cover.entrance_gate', label: 'Driveway Gate', twinZone: 7, twinId: 'z7_gate' },
+          { slot: 'btn_sat',   gesture: 'single_tap', entity_id: 'climate.hall_radiator', label: 'Radiator', twinZone: 5, twinId: 'z5_radiator' },
+          { slot: 'btn_m',     gesture: 'single_tap', entity_id: 'scene.scene_beat_mode', label: 'Party FX', twinZone: 9, twinId: 'scene_mode' },
+          { slot: 'btn_dly',   gesture: 'single_tap', entity_id: 'scene.garage_lockdown', label: 'Night Lockdown', twinZone: 0, twinId: 'master_all' }
+        ]
+      });
+      selRem = 0;
+    }
+  }
+  // Ensure Showcase remotes (0x3DB0 B0 Suite, 0x3DB4 B4 Hybrid) also feature live Variable Sliders alongside Step-Cycle buttons!
+  remotes.forEach((r) => {
+    const hx = String(r.hex_id || r.hex || '').toUpperCase();
+    if ((hx === '0X3DB0' || hx === '0X3DB4') && r.facia && r.facia.pads) {
+      const p = r.facia.pads;
+      const hasAnySlider = Object.values(p).some(cfg => cfg && cfg.segmentMode === 'slider');
+      if (!hasAnySlider) {
+        p.hue_seg_2 = Object.assign({}, p.hue_seg_2 || {}, {
+          segmentMode: 'slider', icon: 'curtains', iconEnd: 'sun', iconPos: 'both',
+          label: 'Curtains', sublabel: '0→100% Slide', sliderMin: 0, sliderMax: 100,
+          sliderPitch: 2.0, sliderArrows: 'chevron', luminous: true, multifunc: { enabled: false }
+        });
+        p.hue_seg_3 = Object.assign({}, p.hue_seg_3 || {}, {
+          segmentMode: 'slider', icon: 'blinds', iconEnd: 'moon', iconPos: 'both',
+          label: 'Blinds', sublabel: '100→0% Slide', sliderGraphic: 'height', sliderMin: 100, sliderMax: 0,
+          sliderPitch: 2.0, sliderArrows: 'triangle', luminous: true, multifunc: { enabled: false }
+        });
+      }
+    }
+  });
+  // Keep 🌻 K6 Sunflower Whole-Home selected first as main Hero Showcase remote!
+  const sfIdx = remotes.findIndex((r) => String(r.hex_id || r.hex || '').toUpperCase() === '0XSK62');
+  if (sfIdx >= 0) selRem = sfIdx;
+  if (window.eng && typeof eng.setCam === 'function') {
+    eng.setCam(2.2, 15.5, 19.5, -1.6, 0.5, 2.0);
+  }
   renderSidebar();
   renderDock();
   renderCoachStep(false);

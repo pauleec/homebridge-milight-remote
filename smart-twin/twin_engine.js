@@ -177,6 +177,255 @@ class SmartHomeTwinEngine extends EventEmitter {
     try { fs.writeFileSync(this.routingStorePath, JSON.stringify(this.routing, null, 2), 'utf8'); } catch (_) {}
   }
 
+  // [PATCH_DIRECT_3D_VIRTUAL_EXEC_V2]
+  _loadPublishedRemotesStore() {
+    if (this._pubStoreLoaded) return this._publishedRemotes;
+    this._pubStoreLoaded = true;
+    this._publishedRemotes = new Map();
+    this._pubStorePath = path.join('/var/lib/homebridge', 'milight_published_remotes.json');
+    try {
+      if (fs.existsSync(this._pubStorePath)) {
+        const raw = JSON.parse(fs.readFileSync(this._pubStorePath, 'utf8') || '{}');
+        Object.entries(raw).forEach(([k, v]) => this._publishedRemotes.set(String(k).toUpperCase(), v));
+      }
+    } catch (_) {}
+    return this._publishedRemotes;
+  }
+
+  _savePublishedRemoteToDisk(obj) {
+    const map = this._loadPublishedRemotesStore();
+    if (obj && obj.id) {
+      map.set(String(obj.id).toUpperCase(), obj);
+      if (obj.hexId) map.set(String(obj.hexId).toUpperCase(), obj);
+      try {
+        const out = {};
+        for (const [k, v] of map.entries()) out[k] = v;
+        fs.writeFileSync(this._pubStorePath, JSON.stringify(out), 'utf8');
+      } catch (_) {}
+    }
+  }
+
+  executeLocalVirtualSend(p = {}) {
+    const devId = Number(p.device_id || 0);
+    const hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0');
+    const hexUp = hex.toUpperCase();
+    const z = Number(p.group_id ?? 1);
+    const act = String(p.action || 'on').toLowerCase();
+    const rawVal = p.value;
+    const numVal = (rawVal !== undefined && rawVal !== null && rawVal !== '') ? Number(rawVal) : undefined;
+    const pct = numVal !== undefined && Number.isFinite(numVal) ? Math.max(0, Math.min(100, Math.round(numVal))) : 100;
+    const gesture = String(p.gesture || (act.endsWith('_hold') ? 'hold' : 'single')).toLowerCase();
+
+    this._suppressHubEchoUntil = Date.now() + 750;
+    const updated = [];
+    const patchDev = (id, patchObj) => {
+      if (!this.devices.has(id)) return null;
+      this.applyExternalPatch(id, patchObj);
+      const curDev = this.devices.get(id);
+      if (curDev && !updated.some(u => u.id === id)) updated.push(curDev);
+      return curDev;
+    };
+
+    let tid = p.target_id ? String(p.target_id) : null;
+    if (!tid && (hexUp === '0X3DB0' || hexUp === '0X3DB4') && /^hue_seg_[1-6]$/.test(act)) {
+      const segMap = { hue_seg_1: 'z4_fan', hue_seg_2: 'z1_curtains', hue_seg_3: 'z2_blinds', hue_seg_4: 'z3_ac', hue_seg_5: 'z5_radiator', hue_seg_6: 'scene_mode' };
+      tid = segMap[act] || null;
+    }
+    if (!tid) {
+      if (z === 9) tid = 'scene_mode';
+      else {
+        const binds = (this.routing && Array.isArray(this.routing.sandboxBindings)) ? this.routing.sandboxBindings : FACTORY_SANDBOX_BINDINGS;
+        const b = binds.find(x => Number(x.zone) === z && (x.remoteHex === '*' || String(x.remoteHex || '').toUpperCase() === hexUp));
+        tid = b ? b.targetId : ({0:'master_all',1:'z1_curtains',2:'z2_blinds',3:'z3_ac',4:'z4_fan',5:'z5_radiator',6:'z6_garage',7:'z7_gate',8:'z8_sprinklers',9:'scene_mode'}[z] || 'z1_curtains');
+      }
+    }
+
+    if (act === 'mode' && tid !== 'scene_mode') {
+      const scDev = this.devices.get('scene_mode') || { scene: 'day' };
+      const nextSc = SCENE_ORDER[(SCENE_ORDER.indexOf(scDev.scene) + 1) % SCENE_ORDER.length] || 'sunset';
+      patchDev('scene_mode', { scene: nextSc, on: nextSc !== 'day' });
+    } else if (tid === 'scene_mode') {
+      const scDev = this.devices.get('scene_mode') || { scene: 'day' };
+      if (p.scene) {
+        patchDev('scene_mode', { scene: p.scene, on: p.scene !== 'day' });
+      } else if (act === 'off' || act === 'zone_off' || act.endsWith('_hold')) {
+        patchDev('scene_mode', { scene: 'day', on: false });
+      } else {
+        const nextSc = SCENE_ORDER[(SCENE_ORDER.indexOf(scDev.scene) + 1) % SCENE_ORDER.length] || 'party';
+        patchDev('scene_mode', { scene: nextSc, on: nextSc !== 'day' });
+      }
+    } else if (tid === 'master_all') {
+      const dLight = this.devices.get('z0_driveway') || {};
+      if (act === 'slider' || act === 'brightness') {
+        patchDev('z0_driveway', { on: pct > 2, bri: pct });
+      } else if (act === 'hue') {
+        patchDev('z0_driveway', { on: true, colorMode: 'hs', hue: ((Math.round(numVal || 0) % 360) + 360) % 360, sat: 90 });
+      } else if (act === 'color_temp' || act === 'kelvin') {
+        const mired = (numVal && numVal > 100) ? Math.round(numVal) : Math.round(370 - (pct / 100) * 217);
+        patchDev('z0_driveway', { on: true, colorMode: 'ct', ct: mired, sat: 0 });
+      } else if (act === 'mode_speed_up') {
+        patchDev('z0_driveway', { on: !dLight.on, bri: !dLight.on ? (dLight.bri > 10 ? dLight.bri : 90) : dLight.bri });
+      } else if (act === 'mode_speed_down') {
+        const moods = [
+          { on: true, colorMode: 'ct', ct: 360, bri: 85, presetName: 'Warm 2700K' },
+          { on: true, colorMode: 'ct', ct: 175, bri: 100, presetName: 'Daylight 5800K' },
+          { on: true, colorMode: 'hs', hue: 28, sat: 92, bri: 90, presetName: 'Amber Gold' },
+          { on: true, colorMode: 'hs', hue: 195, sat: 90, bri: 88, presetName: 'Ocean Cyan' },
+          { on: true, colorMode: 'hs', hue: 285, sat: 88, bri: 85, presetName: 'Royal Violet' }
+        ];
+        this._moodIdx = ((this._moodIdx || 0) + 1) % moods.length;
+        patchDev('z0_driveway', moods[this._moodIdx]);
+      } else if (act === 'night_mode' || act === 'off_hold' || (act === 'off' && gesture === 'hold')) {
+        patchDev('z0_driveway',   { on: true, bri: 15, sat: 0, ct: 360, colorMode: 'ct', presetName: 'Night 15%' });
+        patchDev('z1_curtains',   { position: 0, open: false });
+        patchDev('z2_blinds',     { position: 0, open: false });
+        patchDev('z6_garage',     { open: false, position: 0 });
+        patchDev('z7_gate',       { open: false, position: 0 });
+        patchDev('z8_sprinklers', { active: false, flowPct: 0 });
+        patchDev('scene_mode',    { scene: 'night', on: true });
+      } else {
+        const anyOpen = Boolean((this.devices.get('z1_curtains') || {}).open || (this.devices.get('z4_fan') || {}).active || dLight.on);
+        const turnOn = act === 'toggle' ? !anyOpen : (act !== 'off' && act !== 'zone_off');
+        if (!turnOn) {
+          patchDev('z0_driveway',   { on: false });
+          patchDev('z1_curtains',   { position: 0, open: false });
+          patchDev('z2_blinds',     { position: 0, open: false });
+          patchDev('z3_ac',         { active: false, hvacMode: 'off' });
+          patchDev('z4_fan',        { active: false, speed: 0 });
+          patchDev('z5_radiator',   { active: false, hvacMode: 'off', valvePct: 0 });
+          patchDev('z6_garage',     { open: false, position: 0 });
+          patchDev('z7_gate',       { open: false, position: 0 });
+          patchDev('z8_sprinklers', { active: false, flowPct: 0 });
+        } else {
+          patchDev('z0_driveway',   { on: true, bri: 90 });
+          patchDev('z1_curtains',   { position: 100, open: true });
+          patchDev('z2_blinds',     { position: 100, open: true });
+          patchDev('z3_ac',         { active: true, hvacMode: 'cool', targetTemp: 20 });
+          patchDev('z4_fan',        { active: true, speed: 65 });
+          patchDev('scene_mode',    { scene: 'day', on: false });
+        }
+      }
+    } else {
+      const dev = this.devices.get(tid);
+      if (dev) {
+        const isHoldOff = act.endsWith('_hold') || (gesture === 'hold' && p.hold_on === false);
+        const segM = String(act).match(/^(hue|cct|sat|bri)_seg_([0-9]+)$/);
+        if (dev.kind === 'rgb_light') {
+          if (act === 'slider' || act === 'brightness' || act === 'step') patchDev(tid, { on: pct > 2, bri: pct });
+          else if (act === 'hue') patchDev(tid, { on: true, colorMode: 'hs', hue: ((Math.round(numVal || 0) % 360) + 360) % 360, sat: 90 });
+          else if (act === 'color_temp' || act === 'kelvin') patchDev(tid, { on: true, colorMode: 'ct', ct: (numVal && numVal > 100) ? Math.round(numVal) : Math.round(370 - (pct / 100) * 217), sat: 0 });
+          else if (act === 'off' || act === 'zone_off' || isHoldOff) patchDev(tid, { on: false });
+          else if (act === 'on' || act === 'zone_on' || act === 'set_white') patchDev(tid, { on: true, bri: dev.bri > 5 ? dev.bri : 90 });
+          else patchDev(tid, { on: !dev.on, bri: !dev.on ? (dev.bri > 5 ? dev.bri : 90) : dev.bri });
+        } else if (dev.kind === 'curtain' || dev.kind === 'blind' || dev.kind === 'garage' || dev.kind === 'gate') {
+          const isOpenNow = Boolean(dev.open || Number(dev.position || 0) > 10);
+          if (act === 'slider' || act === 'brightness' || act === 'step' || (!segM && (act === 'kelvin' || act === 'color_temp' || act === 'saturation' || act === 'hue') && numVal !== undefined)) {
+            patchDev(tid, { position: pct, open: pct > 3 });
+          } else if (act === 'mode_speed_up') {
+            const np = Math.min(100, Number(dev.position || 0) + 20);
+            patchDev(tid, { position: np, open: np > 3 });
+          } else if (act === 'mode_speed_down') {
+            const np = Math.max(0, Number(dev.position || 0) - 20);
+            patchDev(tid, { position: np, open: np > 3 });
+          } else if (act === 'off' || act === 'zone_off' || act === 'night_mode' || isHoldOff) {
+            patchDev(tid, { position: 0, open: false });
+          } else if (act === 'on' || act === 'zone_on' || act === 'set_white') {
+            patchDev(tid, { position: 100, open: true });
+          } else {
+            patchDev(tid, { position: isOpenNow ? 0 : 100, open: !isOpenNow });
+          }
+        } else if (dev.kind === 'fan') {
+          if (act === 'slider' || act === 'brightness' || act === 'step') {
+            patchDev(tid, { active: pct > 3, speed: pct > 3 ? pct : 0 });
+          } else if (act === 'mode_speed_up') {
+            const ns = Math.min(100, (dev.active ? Number(dev.speed || 35) : 15) + 20);
+            patchDev(tid, { active: true, speed: ns });
+          } else if (act === 'mode_speed_down') {
+            const ns = Math.max(0, Number(dev.speed || 0) - 20);
+            patchDev(tid, { active: ns > 5, speed: ns > 5 ? ns : 0 });
+          } else if (act === 'off' || act === 'zone_off' || act === 'night_mode' || isHoldOff) {
+            patchDev(tid, { active: false, speed: 0 });
+          } else if (act === 'on' || act === 'zone_on') {
+            patchDev(tid, { active: true, speed: dev.speed > 10 ? dev.speed : 65 });
+          } else {
+            patchDev(tid, { active: !dev.active, speed: !dev.active ? (dev.speed > 10 ? dev.speed : 65) : 0 });
+          }
+        } else if (dev.kind === 'ac') {
+          const acPresets = [
+            { active: true, hvacMode: 'cool', targetTemp: 18, fanPct: 90 },
+            { active: true, hvacMode: 'cool', targetTemp: 20, fanPct: 65 },
+            { active: true, hvacMode: 'cool', targetTemp: 22, fanPct: 45 },
+            { active: true, hvacMode: 'heat', targetTemp: 25, fanPct: 60 },
+            { active: true, hvacMode: 'heat', targetTemp: 27, fanPct: 85 }
+          ];
+          if (act === 'step' || segM) {
+            const sIdx = p.step ? Math.max(0, Math.min(acPresets.length - 1, Number(p.step) - 1)) : Math.min(acPresets.length - 1, Math.floor((pct / 101) * acPresets.length));
+            patchDev(tid, acPresets[sIdx]);
+          } else if (act === 'slider' || act === 'color_temp' || act === 'kelvin' || act === 'hue') {
+            const normP = act === 'hue' ? Math.round((((numVal || 0) % 360) / 360) * 100) : pct;
+            const tempC = Math.round(16 + (normP / 100) * 12);
+            patchDev(tid, { active: true, hvacMode: tempC >= 23 ? 'heat' : 'cool', targetTemp: tempC });
+          } else if (act === 'brightness' || act === 'saturation') {
+            patchDev(tid, { active: pct > 3, hvacMode: pct > 3 ? (dev.hvacMode && dev.hvacMode !== 'off' ? dev.hvacMode : 'cool') : 'off', fanPct: pct });
+          } else if (act === 'mode_speed_up') {
+            const nt = Math.min(28, Number(dev.targetTemp || 21) + 1);
+            patchDev(tid, { active: true, hvacMode: nt >= 23 ? 'heat' : 'cool', targetTemp: nt });
+          } else if (act === 'mode_speed_down') {
+            const nt = Math.max(16, Number(dev.targetTemp || 21) - 1);
+            patchDev(tid, { active: true, hvacMode: nt >= 23 ? 'heat' : 'cool', targetTemp: nt });
+          } else if (act === 'off' || act === 'zone_off' || act === 'night_mode' || isHoldOff) {
+            patchDev(tid, { active: false, hvacMode: 'off' });
+          } else if (act === 'on' || act === 'zone_on') {
+            patchDev(tid, { active: true, hvacMode: dev.hvacMode && dev.hvacMode !== 'off' ? dev.hvacMode : 'cool', targetTemp: dev.targetTemp || 20 });
+          } else {
+            patchDev(tid, { active: !dev.active, hvacMode: !dev.active ? 'cool' : 'off' });
+          }
+        } else if (dev.kind === 'radiator') {
+          if (act === 'slider' || act === 'brightness' || act === 'color_temp' || act === 'kelvin' || act === 'step') {
+            patchDev(tid, { active: pct > 3, hvacMode: pct > 3 ? 'heat' : 'off', valvePct: pct });
+          } else if (act === 'off' || act === 'zone_off' || isHoldOff) {
+            patchDev(tid, { active: false, hvacMode: 'off', valvePct: 0 });
+          } else if (act === 'on' || act === 'zone_on') {
+            patchDev(tid, { active: true, hvacMode: 'heat', valvePct: dev.valvePct > 10 ? dev.valvePct : 80 });
+          } else {
+            patchDev(tid, { active: !dev.active, hvacMode: !dev.active ? 'heat' : 'off', valvePct: !dev.active ? 80 : 0 });
+          }
+        } else if (dev.kind === 'sprinkler') {
+          if (act === 'slider' || act === 'brightness' || act === 'step') {
+            patchDev(tid, { active: pct > 3, flowPct: pct > 3 ? pct : 0 });
+          } else if (act === 'off' || act === 'zone_off' || act === 'night_mode' || isHoldOff) {
+            patchDev(tid, { active: false, flowPct: 0 });
+          } else if (act === 'on' || act === 'zone_on') {
+            patchDev(tid, { active: true, flowPct: dev.flowPct > 10 ? dev.flowPct : 85 });
+          } else {
+            patchDev(tid, { active: !dev.active, flowPct: !dev.active ? (dev.flowPct > 10 ? dev.flowPct : 85) : 0 });
+          }
+        }
+      }
+    }
+
+    const nowMs = Date.now();
+    const isScrub = (act === 'slider' || gesture === 'slider');
+    if (!isScrub || !this._lastScrubSseMs || (nowMs - this._lastScrubSseMs >= 110)) {
+      this._lastScrubSseMs = nowMs;
+      this._broadcastSse('rf_event', {
+        event: {
+          device_id: devId,
+          hex,
+          remoteName: p.remote_name || hex,
+          zone: z,
+          action: p.raw_action || act,
+          value: numVal,
+          source: p.source || 'ui',
+          gesture: gesture
+        },
+        updated
+      });
+    }
+    return updated;
+  }
+  // [/PATCH_DIRECT_3D_VIRTUAL_EXEC_V2]
+
   resetSandboxDefaults() {
     this.routing.sandboxEnabled = true;
     this.routing.sandboxBindings = JSON.parse(JSON.stringify(FACTORY_SANDBOX_BINDINGS));
@@ -301,6 +550,7 @@ class SmartHomeTwinEngine extends EventEmitter {
   }
 
   _resolveSandboxTargets(remoteHex, zone) {
+    if (this._suppressHubEchoUntil && Date.now() < this._suppressHubEchoUntil) return [];
     if (!this.routing.sandboxEnabled) return [];
     const exact = this.routing.sandboxBindings.filter((b) => String(b.remoteHex || '*').toUpperCase() === String(remoteHex || '').toUpperCase() && Number(b.zone) === Number(zone));
     const chosen = exact.length ? exact : this.routing.sandboxBindings.filter((b) => (b.remoteHex === '*' || !b.remoteHex) && Number(b.zone) === Number(zone));
@@ -935,21 +1185,54 @@ class SmartHomeTwinEngine extends EventEmitter {
       } else if (req.method === 'POST' && u.pathname === '/api/test_rule') {
         const b = await readJson(); if (b && b.rule) this.executeSingleRealRule(b.rule, b.rule.control === '*' ? 'on' : (b.rule.control || 'on'), 180);
         res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true }));
+      } else if (req.method === 'GET' && (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js')) {
+        const jsFile = path.join(__dirname, u.pathname.slice(1));
+        fs.readFile(jsFile, 'utf8', (err, jsTxt) => {
+          if (err) { res.writeHead(404); res.end('// not found'); return; }
+          res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(jsTxt);
+        });
+      } else if (req.method === 'OPTIONS' && u.pathname.startsWith('/api/')) {
+        res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
+        res.end();
+      } else if (u.pathname === '/api/published_remote') {
+        const map = this._loadPublishedRemotesStore();
+        if (req.method === 'POST') {
+          const obj = await readJson();
+          this._savePublishedRemoteToDisk(obj);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ ok: true, id: obj && obj.id }));
+        } else {
+          const qId = String(u.searchParams.get('id') || '').toUpperCase();
+          const found = map.get(qId) || null;
+          res.writeHead(found ? 200 : 404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify(found || { error: 'not_found' }));
+        }
       } else if (req.method === 'POST' && u.pathname === '/api/command') {
         const p = await readJson(), id = p.id; delete p.id;
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, device: this.applyExternalPatch(id, p, 'web3d') }));
+        this.applyExternalPatch(id, p);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok: true, device: this.devices.get(id) }));
       } else if (req.method === 'POST' && u.pathname === '/api/virtual_send') {
         const p = await readJson();
-        const devId = Number(p.device_id || 0), hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0'), z = Number(p.group_id ?? 0);
-        this.uiTxMarks.set(`${hex}:${z}`, { ts: Date.now(), act: String(p.action || '').toLowerCase(), uiPct: p.value !== undefined ? Number(p.value) : undefined });
-        const postStr = JSON.stringify(p), hu = new URL(`${this.hubUrl}/api/remotes/virtual_send`);
-        const hReq = http.request({ hostname: hu.hostname, port: hu.port || 80, path: hu.pathname, method: 'POST', timeout: 2500, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postStr) } }, (hr) => { hr.resume(); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}'); });
-        hReq.on('error', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}'); });
-        hReq.write(postStr); hReq.end();
+        const devId = Number(p.device_id || 0), hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0'), z = Number(p.group_id ?? 1);
+        this.uiTxMarks.set(`${hex}:${z}`, { ts: Date.now(), act: String(p.action || '').toLowerCase(), uiPct: p.value !== undefined ? Number(p.value) : null });
+        const updated = this.executeLocalVirtualSend(p);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ ok: true, updated }));
+        if (devId > 0 && devId < 0x8A11) {
+          try {
+            const postStr = JSON.stringify({ device_id: devId, remote_type: p.remote_type || 'fut089', group_id: z, action: p.hub_action || p.action, value: p.value });
+            const hu = new URL(`${this.hubUrl}/api/remotes/virtual_send`);
+            const hReq = http.request({ hostname: hu.hostname, port: hu.port || 80, path: hu.pathname, method: 'POST', timeout: 1200, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postStr) } }, (hr) => { hr.resume(); });
+            hReq.on('error', () => {});
+            hReq.write(postStr); hReq.end();
+          } catch (_) {}
+        }
       } else {
         fs.readFile(pubIndex, 'utf8', (err, html) => {
           if (err) { res.writeHead(200); res.end('MiLight Smart Twin Running'); return; }
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html);
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate' }); res.end(html);
         });
       }
     });

@@ -111,6 +111,11 @@
       .mlrs-body { display: grid; grid-template-columns: minmax(290px, 355px) minmax(0, 1fr) minmax(315px, 405px); flex: 1; min-height: 0; overflow: hidden; }
       .mlrs-modal *, .mlrs-modal *::before, .mlrs-modal *::after { box-sizing: border-box; }
       @media (max-width: 1040px) { .mlrs-body { grid-template-columns: 1fr; overflow-y: auto; } }
+      .mlrs-acc-hdr { cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; margin:-4px -4px 6px -4px; border-radius:7px; background:var(--mlrs-muted); border:1px solid var(--mlrs-border); font-weight:700; font-size:12px; color:var(--mlrs-fg); transition:background .15s; }
+      .mlrs-acc-hdr:hover { border-color:var(--mlrs-ring); }
+      .mlrs-acc-chev { font-size:11px; color:var(--mlrs-muted-fg); font-weight:800; flex-shrink:0; }
+      .mlrs-acc-collapsed > .mlrs-acc-hdr { margin-bottom:-2px; }
+      .mlrs-acc-collapsed > .mlrs-acc-body { display:none !important; }
       .mlrs-col { padding: 14px 16px; overflow-y: auto; overflow-x: hidden; min-width: 0; border-right: 1px solid var(--mlrs-border); background: var(--mlrs-bg); }
       .mlrs-col:last-child { border-right: none; border-left: 1px solid var(--mlrs-border); }
       .mlrs-stage-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--mlrs-muted); padding: 16px; overflow: auto; }
@@ -277,14 +282,15 @@
     const vbRatio = (vb[2] > 0 && vb[3] > 0) ? (vb[2] / vb[3]) : 0.71;
     svgEl.removeAttribute('width');
     svgEl.removeAttribute('height');
-    svgEl.style.height = opts.maxHeight || 'clamp(370px, 58vh, 640px)';
-    svgEl.style.maxHeight = '100%';
+    const targetH = (vbRatio > 0.88)
+      ? (opts.squareHeight || 'clamp(350px, 66vh, 500px)')
+      : (opts.maxHeight || 'clamp(390px, 68vh, 640px)');
+    svgEl.style.height = targetH;
+    svgEl.style.minHeight = (vbRatio > 0.88) ? '330px' : '360px';
+    svgEl.style.maxHeight = 'none';
     svgEl.style.width = 'auto';
     svgEl.style.maxWidth = '100%';
     svgEl.style.aspectRatio = `${vb[2] || 220} / ${vb[3] || 310}`;
-    if (vbRatio > 0.88) {
-      svgEl.style.height = opts.squareHeight || 'clamp(330px, 48vh, 520px)';
-    }
     svgEl.style.display = 'block';
     svgEl.style.userSelect = 'none';
 
@@ -303,13 +309,20 @@
     svgEl.appendChild(puckLayer);
     const puckTimers = {};
 
-    function showFingerPuck(svgX, svgY, labelText, isRf, keyName) {
+    function showFingerPuck(svgX, svgY, labelText, isRf, keyName, customOpts) {
+      const cOpts = customOpts || {};
       const id = keyName || (isRf ? 'rf' : 'ui');
-      const old = puckLayer.querySelector(`[data-puck-id="${id}"]`);
-      if (old) old.remove();
-      if (puckTimers[id]) clearTimeout(puckTimers[id]);
+      // When pinned for screenshots, clear other UI pucks so only the latest touch stays cleanly visible
+      if (opts.pinTouchPuck && !isRf) {
+        puckLayer.querySelectorAll('[data-puck-id]').forEach(el => el.remove());
+      } else {
+        const old = puckLayer.querySelector(`[data-puck-id="${id}"]`);
+        if (old) old.remove();
+      }
+      if (puckTimers[id]) { clearTimeout(puckTimers[id]); delete puckTimers[id]; }
 
-      const col = isRf ? '#16a34a' : '#ea580c';
+      const isHold = Boolean(cOpts.isHold || /HOLD/i.test(String(labelText || '')));
+      const col = cOpts.color || (isRf ? '#16a34a' : (isHold ? '#7c3aed' : '#ea580c'));
       const g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('data-puck-id', id);
 
@@ -343,11 +356,29 @@
         g.appendChild(txt);
       }
 
+      if (isHold) {
+        halo.setAttribute('r', '12.5');
+        halo.setAttribute('stroke-width', '2.2');
+        halo.setAttribute('fill', 'rgba(124, 58, 237, 0.28)');
+      }
       puckLayer.appendChild(g);
-      puckTimers[id] = setTimeout(() => { g.remove(); }, 1500);
+      const dur = cOpts.persist || opts.pinTouchPuck ? 0 : (cOpts.durationMs || 4500);
+      if (dur > 0) {
+        puckTimers[id] = setTimeout(() => { g.remove(); }, dur);
+      }
     }
 
     function clientToSvgPoint(clientX, clientY) {
+      const rect = svgEl.getBoundingClientRect();
+      const vbRaw = (svgEl.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      if (rect.width > 0 && rect.height > 0 && vbRaw.length === 4 && vbRaw[2] > 0 && vbRaw[3] > 0) {
+        const vx = vbRaw[0], vy = vbRaw[1], vw = vbRaw[2], vh = vbRaw[3];
+        const sc = Math.min(rect.width / vw, rect.height / vh);
+        const rw = vw * sc, rh = vh * sc;
+        const ox = rect.left + (rect.width - rw) / 2;
+        const oy = rect.top + (rect.height - rh) / 2;
+        return { x: vx + (clientX - ox) / sc, y: vy + (clientY - oy) / sc };
+      }
       const pt = svgEl.createSVGPoint();
       pt.x = clientX; pt.y = clientY;
       const ctm = svgEl.getScreenCTM();
@@ -392,8 +423,11 @@
 
       // Wheel vs Bar check: if width & height are roughly square (>35x35), it's a Colour Ring!
       if (normAct === 'hue' && bb.height > 32 && bb.width > 32 && Math.abs(bb.width - bb.height) < 20) {
-        const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
-        const r = Math.max(bb.width, bb.height) * 0.42;
+        const c0 = candidates[0];
+        const isCirc0 = c0 && c0.tagName && c0.tagName.toLowerCase() === 'circle' && c0.hasAttribute('r');
+        const cx = isCirc0 ? parseFloat(c0.getAttribute('cx')) : (bb.x + bb.width / 2);
+        const cy = isCirc0 ? parseFloat(c0.getAttribute('cy')) : (bb.y + bb.height / 2);
+        const r = isCirc0 ? parseFloat(c0.getAttribute('r')) : (Math.max(bb.width, bb.height) * 0.42);
         const deg = isRf ? physicalHueToWheelDeg(numVal, cal) : (((numVal % 360) + 360) % 360);
         const pt = polarPt(cx, cy, r, deg);
         return { x: pt.x, y: pt.y, text: `${Math.round(numVal)}°` };
@@ -495,41 +529,208 @@
       return { pulseAction, setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); } };
     }
 
-    // Helper for Single-Button Multi-Function pads (Short Tap = +1 Step Cycle, Hold = ON/OFF Toggle)
+    // Helper for All Segmented Sliders, Step-Cycle Pads & Long-Hold Buttons
+    function computeSegmentSliderValue(el, padCfg, clientX, clientY) {
+      const sp = clientToSvgPoint(clientX, clientY);
+      const bb = el.getBBox ? el.getBBox() : null;
+      let px = (sp && Number.isFinite(sp.x)) ? sp.x : (bb ? bb.x + bb.width / 2 : 0);
+      let py = (sp && Number.isFinite(sp.y)) ? sp.y : (bb ? bb.y + bb.height / 2 : 0);
+      let frac = 0.5;
+      const sDegAttr = el.getAttribute('data-sdeg');
+      const eDegAttr = el.getAttribute('data-edeg');
+      if (sDegAttr !== null && eDegAttr !== null) {
+        const cxRing = Number(el.getAttribute('data-cx') || 0);
+        const cyRing = Number(el.getAttribute('data-cy') || 0);
+        const sDeg = Number(sDegAttr), eDeg = Number(eDegAttr);
+        const midD = (sDeg + eDeg) / 2;
+        let ang = Math.atan2(px - cxRing, -(py - cyRing)) * 180 / Math.PI;
+        while (ang - midD > 180) ang -= 360;
+        while (midD - ang > 180) ang += 360;
+        frac = Math.max(0, Math.min(1, (ang - sDeg) / Math.max(1, eDeg - sDeg)));
+        const clampedDeg = sDeg + frac * (eDeg - sDeg);
+        const rInA = Number(el.getAttribute('data-rin') || 0);
+        const rOutA = Number(el.getAttribute('data-rout') || 0);
+        if (rOutA > rInA && rInA > 0) {
+          const curDist = Math.hypot(px - cxRing, py - cyRing);
+          const clampR = Math.max(rInA + 1.5, Math.min(rOutA - 1.5, curDist || ((rInA + rOutA) / 2)));
+          const snapPt = polarPt(cxRing, cyRing, clampR, clampedDeg);
+          px = snapPt.x; py = snapPt.y;
+        }
+      } else if (bb && bb.height > bb.width * 1.35) {
+        frac = Math.max(0, Math.min(1, 1 - (py - bb.y) / Math.max(1, bb.height)));
+      } else {
+        frac = Math.max(0, Math.min(1, (px - (bb ? bb.x : 0)) / Math.max(1, bb ? bb.width : 1)));
+      }
+      const sMin = Number(padCfg.sliderMin ?? 0);
+      const sMax = Number(padCfg.sliderMax ?? 100);
+      const mappedVal = Math.round(sMin + frac * (sMax - sMin));
+      return { px, py, mappedVal, sMin, sMax };
+    }
+
     function attachPadInteraction(el, pKey, baseAct, fixedZone, fixedVal) {
       const padCfg = (facia && facia.pads && facia.pads[pKey]) || {};
       const mf = padCfg.multifunc && padCfg.multifunc.enabled ? padCfg.multifunc : null;
-      let holdTimer = null, heldFired = false;
+      let holdTimer = null, heldFired = false, sliderDragging = false, lastSlideTx = 0, pressActive = false, lastTapMs = 0;
 
-      el.addEventListener('pointerdown', () => {
+      if (padCfg.segmentMode === 'slider' && !/^(btn_|center_|zone_|stk_)/i.test(String(pKey || ''))) {
+        const runSegScrub = (ev, forceTx) => {
+          if (el.getAttribute('data-blanked') === '1') return;
+          const zNext = fixedZone !== null ? fixedZone : activeZone;
+          const r = computeSegmentSliderValue(el, padCfg, ev.clientX, ev.clientY);
+          const badge = `${padCfg.label || pKey}: ${r.mappedVal}% (${r.sMin}%\u2192${r.sMax}%)`;
+          showFingerPuck(r.px, r.py, `${r.mappedVal}%`, false, 'ui_btn');
+          const now = Date.now();
+          if (forceTx || now - lastSlideTx >= 120) {
+            lastSlideTx = now;
+            if (typeof opts.onAction === 'function') {
+              opts.onAction(baseAct, r.mappedVal, zNext, badge, { gesture: 'slider', padKey: pKey });
+            }
+          }
+        };
+        const onWinMove = (ev) => { if (sliderDragging) runSegScrub(ev, false); };
+        const onWinUp = (ev) => {
+          if (!sliderDragging) return;
+          sliderDragging = false;
+          window.removeEventListener('pointermove', onWinMove, true);
+          window.removeEventListener('pointerup', onWinUp, true);
+          window.removeEventListener('pointercancel', onWinUp, true);
+          runSegScrub(ev, true);
+        };
+        el.style.touchAction = 'none';
+        el.addEventListener('pointerdown', (ev) => {
+          if (el.getAttribute('data-blanked') === '1') return;
+          ev.preventDefault(); ev.stopPropagation();
+          sliderDragging = true;
+          window.addEventListener('pointermove', onWinMove, true);
+          window.addEventListener('pointerup', onWinUp, true);
+          window.addEventListener('pointercancel', onWinUp, true);
+          runSegScrub(ev, true);
+        });
+        el.addEventListener('click', (ev) => { ev.stopPropagation(); });
+        return;
+      }
+
+      el.addEventListener('pointerdown', (ev) => {
         if (el.getAttribute('data-blanked') === '1') return;
+        if (ev.button !== undefined && ev.button !== 0) return;
+        ev.stopPropagation();
+        try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+        pressActive = true;
         heldFired = false;
+
+        const sp = clientToSvgPoint(ev.clientX, ev.clientY);
+        const bb = el.getBBox ? el.getBBox() : null;
+        const px = (sp && !Number.isNaN(sp.x) && sp.x !== 0) ? sp.x : (bb ? bb.x + bb.width / 2 : 0);
+        const py = (sp && !Number.isNaN(sp.y) && sp.y !== 0) ? sp.y : (bb ? bb.y + bb.height / 2 : 0);
+
+        showFingerPuck(px, py, 'HOLD\u2026', false, 'ui_btn', { persist: true, color: '#f59e0b' });
+
         holdTimer = setTimeout(() => {
           heldFired = true;
-          const zNext = fixedZone !== null ? fixedZone : activeZone;
-          const bb = el.getBBox ? el.getBBox() : null;
+          let zNext = activeZone;
+          if (fixedZone !== null) {
+            zNext = fixedZone;
+            activeZone = zNext;
+            updateZoneHighlight();
+            if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext);
+          }
+          el.classList.add('fire-ui');
+          setTimeout(() => el.classList.remove('fire-ui'), 950);
+
+          const longRfAct = (baseAct === 'off' || baseAct === 'zone_off') ? 'night_mode'
+            : (baseAct === 'on' || baseAct === 'zone_on' || baseAct === 'zone') ? 'set_white'
+            : baseAct;
+
           if (mf) {
             const st = stepCounters[pKey] || { step: 1, on: true };
             st.on = !st.on;
             stepCounters[pKey] = st;
-            const msg = `${padCfg.label || pKey}: ${st.on ? 'ON' : 'OFF'} (Hold Toggle)`;
-            if (bb) showFingerPuck(bb.x + bb.width / 2, bb.y + bb.height / 2, st.on ? 'HOLD: ON' : 'HOLD: OFF', false, 'ui_btn');
-            if (typeof opts.onAction === 'function') opts.onAction(baseAct, st.on ? 100 : 0, zNext, msg);
-          } else if (baseAct === 'on' || baseAct === 'off' || baseAct === 'zone_on' || baseAct === 'zone_off' || baseAct === 'set_white') {
-            const longAct = (baseAct === 'off' || baseAct === 'zone_off') ? 'night_mode' : 'set_white';
-            if (bb) showFingerPuck(bb.x + bb.width / 2, bb.y + bb.height / 2, `HOLD ${longAct.toUpperCase()}`, false, 'ui_btn');
-            if (typeof opts.onAction === 'function') opts.onAction(longAct, 0, zNext);
+            const msg = `${padCfg.label || pKey}: ${st.on ? 'ON' : 'OFF'} (Long Hold Toggle)`;
+            showFingerPuck(px, py, `HOLD: ${st.on ? 'ON' : 'OFF'}`, false, 'ui_btn', { isHold: true, durationMs: 5500 });
+            if (typeof opts.onAction === 'function') {
+              opts.onAction(baseAct, st.on ? 100 : 0, zNext, msg, { gesture: 'long_hold', padKey: pKey, rfAction: longRfAct, holdToggleOn: st.on });
+            }
+          } else {
+            const niceName = padCfg.label || (baseAct === 'zone' ? (zNext === 0 ? 'All' : `Z${zNext}`) : pKey);
+            const holdSub = (padCfg.sublabel && /hold/i.test(padCfg.sublabel)) ? padCfg.sublabel : 'Long Hold';
+            const msg = `${niceName}: ${holdSub} (~0.6s)`;
+            showFingerPuck(px, py, `HOLD: ${niceName}`, false, 'ui_btn', { isHold: true, durationMs: 5500 });
+            if (typeof opts.onAction === 'function') {
+              opts.onAction(baseAct, 0, zNext, msg, { gesture: 'long_hold', padKey: pKey, rfAction: longRfAct });
+            }
           }
-        }, 580);
+        }, 550);
       });
-      const clr = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
-      el.addEventListener('pointerup', clr);
-      el.addEventListener('pointerleave', clr);
+
+      const fireShortTap = (ev) => {
+        if (el.getAttribute('data-blanked') === '1') return;
+        const now = Date.now();
+        if (now - lastTapMs < 260) return;
+        lastTapMs = now;
+        let zNext = activeZone;
+        if (fixedZone !== null) {
+          zNext = fixedZone;
+          activeZone = zNext;
+          updateZoneHighlight();
+          if (typeof opts.onZoneChange === 'function') opts.onZoneChange(zNext);
+        }
+        const sp = clientToSvgPoint(ev.clientX, ev.clientY);
+        const bb = el.getBBox ? el.getBBox() : null;
+        const px = (sp && Number.isFinite(sp.x) && sp.x !== 0) ? sp.x : (bb ? bb.x + bb.width / 2 : 0);
+        const py = (sp && Number.isFinite(sp.y) && sp.y !== 0) ? sp.y : (bb ? bb.y + bb.height / 2 : 0);
+        el.classList.add('fire-ui');
+        setTimeout(() => el.classList.remove('fire-ui'), 420);
+        if (mf) {
+          const maxS = Math.max(2, Number(mf.steps || 4));
+          const st = stepCounters[pKey] || { step: 0, on: true };
+          st.on = true;
+          st.step = (st.step % maxS) + 1;
+          stepCounters[pKey] = st;
+          const badge = `${padCfg.label || pKey}: ${mf.unit || 'Step'} ${st.step}/${maxS} (Tap)`;
+          showFingerPuck(px, py, `${st.step}/${maxS}`, false, 'ui_btn');
+          if (typeof opts.onAction === 'function') {
+            opts.onAction(baseAct, Math.round((st.step / maxS) * 100), zNext, badge, { gesture: 'single_tap', padKey: pKey });
+          }
+          return;
+        }
+        const shortLbl = padCfg.label || (baseAct === 'zone' ? (zNext === 0 ? 'All' : `Z${zNext}`) : baseAct.toUpperCase());
+        showFingerPuck(px, py, shortLbl, false, 'ui_btn');
+        if (typeof opts.onAction === 'function') {
+          opts.onAction(baseAct, fixedVal !== null ? fixedVal : 100, zNext, `${shortLbl}: Single Tap (1x)`, { gesture: 'single_tap', padKey: pKey, zoneSelectOnly: baseAct === 'zone' });
+        }
+      };
+
+      const clr = (ev) => {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        if (ev && ev.pointerId !== undefined) {
+          try { if (el.hasPointerCapture && el.hasPointerCapture(ev.pointerId)) el.releasePointerCapture(ev.pointerId); } catch (_) {}
+        }
+      };
+      el.addEventListener('pointerup', (ev) => {
+        const wasPress = pressActive;
+        pressActive = false;
+        clr(ev);
+        if (wasPress && !heldFired) {
+          ev.stopPropagation();
+          fireShortTap(ev);
+        }
+      });
+      el.addEventListener('pointercancel', (ev) => { pressActive = false; clr(ev); });
+      el.addEventListener('pointerleave', (ev) => {
+        if (!(el.hasPointerCapture && ev && ev.pointerId !== undefined && el.hasPointerCapture(ev.pointerId))) { pressActive = false; clr(ev); }
+      });
 
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (el.getAttribute('data-blanked') === '1') return;
-        if (heldFired) { heldFired = false; return; }
+        if (heldFired) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          heldFired = false;
+          return;
+        }
+        fireShortTap(ev);
+        return;
         let zNext = activeZone;
         if (fixedZone !== null) {
           zNext = fixedZone;
@@ -541,47 +742,24 @@
         const bb = el.getBBox ? el.getBBox() : null;
         const px = (sp && !Number.isNaN(sp.x) && sp.x !== 0) ? sp.x : (bb ? bb.x + bb.width / 2 : 0);
         const py = (sp && !Number.isNaN(sp.y) && sp.y !== 0) ? sp.y : (bb ? bb.y + bb.height / 2 : 0);
-        if (padCfg.segmentMode === 'slider') {
-          let frac = 0.5;
-          const sDegAttr = el.getAttribute('data-sdeg');
-          const eDegAttr = el.getAttribute('data-edeg');
-          if (sDegAttr !== null && eDegAttr !== null) {
-            const cxRing = Number(el.getAttribute('data-cx') || 0);
-            const cyRing = Number(el.getAttribute('data-cy') || 0);
-            const sDeg = Number(sDegAttr), eDeg = Number(eDegAttr);
-            // polarPt uses 0 deg = 12 o'clock clockwise: ang = atan2(dx, -dy)
-            let ang = Math.atan2(px - cxRing, -(py - cyRing)) * 180 / Math.PI;
-            while (ang < sDeg - 15) ang += 360;
-            while (ang > eDeg + 345) ang -= 360;
-            frac = Math.max(0, Math.min(1, (ang - sDeg) / Math.max(1, eDeg - sDeg)));
-          } else if (bb && bb.height > bb.width * 1.35) {
-            // Vertical bar segment: bottom = 0 (start), top = 1 (far/max)
-            frac = Math.max(0, Math.min(1, 1 - (py - bb.y) / Math.max(1, bb.height)));
-          } else {
-            frac = Math.max(0, Math.min(1, (px - (bb ? bb.x : 0)) / Math.max(1, bb ? bb.width : 1)));
-          }
-          const sMin = Number(padCfg.sliderMin ?? 0);
-          const sMax = Number(padCfg.sliderMax ?? 100);
-          const mappedVal = Math.round(sMin + frac * (sMax - sMin));
-          const badge = `${padCfg.label || pKey}: ${mappedVal}% (${sMin}%→${sMax}%)`;
-          showFingerPuck(px, py, `${mappedVal}%`, false, 'ui_btn');
-          if (typeof opts.onAction === 'function') opts.onAction(baseAct, mappedVal, zNext, badge);
-          return;
-        }
         if (mf) {
           const maxS = Math.max(2, Number(mf.steps || 4));
           const st = stepCounters[pKey] || { step: 0, on: true };
           st.on = true;
           st.step = (st.step % maxS) + 1;
           stepCounters[pKey] = st;
-          const badge = `${padCfg.label || pKey}: ${mf.unit || 'Step'} ${st.step}/${maxS}`;
+          const badge = `${padCfg.label || pKey}: ${mf.unit || 'Step'} ${st.step}/${maxS} (Tap)`;
           showFingerPuck(px, py, `${st.step}/${maxS}`, false, 'ui_btn');
-          if (typeof opts.onAction === 'function') opts.onAction(baseAct, Math.round((st.step / maxS) * 100), zNext, badge);
+          if (typeof opts.onAction === 'function') {
+            opts.onAction(baseAct, Math.round((st.step / maxS) * 100), zNext, badge, { gesture: 'single_tap', padKey: pKey });
+          }
           return;
         }
-        showFingerPuck(px, py, padCfg.label || (baseAct === 'zone' ? `Z${zNext}` : baseAct.toUpperCase()), false, 'ui_btn');
-        if (baseAct === 'zone') return;
-        if (typeof opts.onAction === 'function') opts.onAction(baseAct, fixedVal !== null ? fixedVal : 100, zNext, padCfg.label || undefined);
+        const shortLbl = padCfg.label || (baseAct === 'zone' ? (zNext === 0 ? 'All' : `Z${zNext}`) : baseAct.toUpperCase());
+        showFingerPuck(px, py, shortLbl, false, 'ui_btn');
+        if (typeof opts.onAction === 'function') {
+          opts.onAction(baseAct, fixedVal !== null ? fixedVal : 100, zNext, `${shortLbl}: Single Tap (1x)`, { gesture: 'single_tap', padKey: pKey, zoneSelectOnly: baseAct === 'zone' });
+        }
       });
     }
 
@@ -601,7 +779,13 @@
       const fixedVal = el.hasAttribute('data-val') ? Number(el.getAttribute('data-val')) : null;
       const tag = el.tagName.toLowerCase();
       const isDiscreteRgbBtn = (act === 'hue' && (fixedVal === 0 || fixedVal === 120 || fixedVal === 240) && tag === 'rect');
-      const isContinuous = (act === 'hue' || act === 'brightness' || act === 'kelvin' || act === 'saturation') && !isDiscreteRgbBtn;
+      const isDiscretePushBtn = isDiscreteRgbBtn
+        || /^(btn_|center_|zone_|stk_)/i.test(String(pKey || ''))
+        || tag === 'text' || tag === 'polygon'
+        || Boolean(el.querySelector && el.querySelector('polygon'))
+        || (tag === 'circle' && el.getAttribute('fill') !== 'none' && parseFloat(el.getAttribute('r') || '0') < 25);
+      const hasCustomPadSlider = Boolean(facia && facia.pads && facia.pads[pKey] && facia.pads[pKey].segmentMode === 'slider');
+      const isContinuous = (act === 'hue' || act === 'brightness' || act === 'kelvin' || act === 'saturation') && !isDiscretePushBtn && !hasCustomPadSlider;
 
       if (isContinuous) {
         let dragging = false, lastTxMs = 0;
@@ -610,10 +794,18 @@
           const bb = el.getBBox();
           const sp = clientToSvgPoint(ev.clientX, ev.clientY);
           let outVal = 0, px = sp.x, py = sp.y, lbl = '';
-          if (act === 'hue' && bb.height > bb.width * 0.75) {
-            const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2, r = Math.max(bb.width, bb.height) * 0.39;
+          if (act === 'hue' && (tag === 'circle' || bb.height > bb.width * 0.75)) {
+            const hasCirc = tag === 'circle' && el.hasAttribute('r');
+            const cx = hasCirc ? parseFloat(el.getAttribute('cx')) : (bb.x + bb.width / 2);
+            const cy = hasCirc ? parseFloat(el.getAttribute('cy')) : (bb.y + bb.height / 2);
+            const rMid = hasCirc ? parseFloat(el.getAttribute('r')) : (Math.max(bb.width, bb.height) * 0.42);
+            const sw = hasCirc ? parseFloat(el.getAttribute('stroke-width') || '14') : 14;
+            const rIn = el.hasAttribute('data-rin') ? parseFloat(el.getAttribute('data-rin')) : (rMid - sw / 2);
+            const rOut = el.hasAttribute('data-rout') ? parseFloat(el.getAttribute('data-rout')) : (rMid + sw / 2);
             let deg = ((Math.atan2(sp.y - cy, sp.x - cx) * 180) / Math.PI + 90 + 360) % 360;
-            const snap = polarPt(cx, cy, r, deg);
+            const rawDist = Math.hypot(sp.x - cx, sp.y - cy);
+            const clampedR = Math.max(rIn + 1.5, Math.min(rOut - 1.5, rawDist || rMid));
+            const snap = polarPt(cx, cy, clampedR, deg);
             px = snap.x; py = snap.y;
             let calDeg = (deg - Number(cal.hue_offset || 0) + 360) % 360;
             if (cal.hue_invert) calDeg = (360 - calDeg) % 360;
@@ -635,10 +827,24 @@
             if (typeof opts.onAction === 'function') opts.onAction(act, outVal, fixedZ !== null ? fixedZ : activeZone);
           }
         };
-        el.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); dragging = true; try { el.setPointerCapture(ev.pointerId); } catch (_) {} scrub(ev, true); });
-        el.addEventListener('pointermove', (ev) => { if (dragging) scrub(ev, false); });
-        el.addEventListener('pointerup', (ev) => { if (dragging) { dragging = false; scrub(ev, true); } });
-        el.addEventListener('pointercancel', () => { dragging = false; });
+        const onContMove = (ev) => { if (dragging) scrub(ev, false); };
+        const onContUp = (ev) => {
+          if (!dragging) return;
+          dragging = false;
+          window.removeEventListener('pointermove', onContMove, true);
+          window.removeEventListener('pointerup', onContUp, true);
+          window.removeEventListener('pointercancel', onContUp, true);
+          scrub(ev, true);
+        };
+        el.style.touchAction = 'none';
+        el.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          dragging = true;
+          window.addEventListener('pointermove', onContMove, true);
+          window.addEventListener('pointerup', onContUp, true);
+          window.addEventListener('pointercancel', onContUp, true);
+          scrub(ev, true);
+        });
         return;
       }
 
@@ -669,7 +875,9 @@
         min_pct: Number(cfg.sliderMin ?? 0),
         max_pct: Number(cfg.sliderMax ?? 100),
         track_pitch_mm: Number(cfg.sliderPitch ?? f.sliderPitch ?? 2.2),
-        track_arrows: cfg.sliderArrows || f.sliderArrows || 'chevron'
+        track_arrows: cfg.sliderArrows || f.sliderArrows || 'chevron',
+        track_color: cfg.sliderTrackColor || f.sliderTrackColor || null,
+        slider_graphic: cfg.sliderGraphic || 'none'
       }));
 
     return {
@@ -712,6 +920,7 @@
 
   function buildOneToOnePrintSvg(model, facia, touchZones, activeZone) {
     const Cat = root.MiBoxerCatalog;
+    if (facia && facia.bgImage && facia.bgImage.presetId && Cat.buildDynamicFaciaArtwork) { facia.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, touchZones, facia.bgImage.presetId); }
     const dims = Cat.getPhysicalDims(model);
     const podMeta = buildPodOrderPayload(model.name || model.id, '', model, facia, touchZones, activeZone);
     const rendered = Cat.renderCapacitiveStencilSvg(model, {
@@ -843,6 +1052,957 @@
     });
   }
 
+  
+    function applyCollapsibleSidebarCards(backdrop, collapsedSet) {
+      const sides = backdrop.querySelectorAll('.mlrs-body > .mlrs-col');
+      sides.forEach((sideEl, sIdx) => {
+        // Group sequential elements starting at `.mlrs-sec-title` OR bordered card `div`s with a bold title!
+        const kids = Array.from(sideEl.children);
+        if (!kids.length || sideEl.getAttribute('data-acc-ready') === '1') return;
+        sideEl.setAttribute('data-acc-ready', '1');
+
+        // Add subtle Expand/Collapse All bar at very top of each sidebar column
+        const ctrlBar = document.createElement('div');
+        ctrlBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding:0 2px;font-size:10.5px;color:#64748b;font-weight:700';
+        ctrlBar.innerHTML = `<span>${sIdx === 0 ? 'Panel & Artwork Sections' : 'Selected Slot Inspector'}</span><div style="display:flex;gap:6px"><a href="#" data-act="exp" style="color:#0284c7;text-decoration:none">Expand All</a><span>·</span><a href="#" data-act="col" style="color:#64748b;text-decoration:none">Collapse</a></div>`;
+
+        const groups = [];
+        let curGrp = null;
+        kids.forEach((el, kIdx) => {
+          const isSecTitle = el.classList && el.classList.contains('mlrs-sec-title');
+          // Also treat standalone bordered feature boxes on Left (Custom Background Graphic, Luminous Glow Ink) as their own collapsible cards!
+          const txt = (el.textContent || '').trim();
+          const isFeatureCard = !isSecTitle && el.tagName === 'DIV' && (
+            /Custom Background Graphic|Luminous Glow Ink|Panel Header Title|Slot Function & Touch|Button Icon Library/i.test(txt.slice(0, 65))
+          );
+
+          if (isSecTitle) {
+            curGrp = { id: `s${sIdx}_${el.textContent.trim().slice(0, 22).replace(/\W+/g, '_')}`, titleHtml: el.innerHTML, nodes: [] };
+            groups.push(curGrp);
+            el.remove();
+          } else if (isFeatureCard) {
+            const shortT = txt.split('\n')[0].trim().slice(0, 34);
+            const fGrp = { id: `s${sIdx}_fc_${shortT.replace(/\W+/g, '_')}`, titleHtml: shortT, nodes: [el] };
+            groups.push(fGrp);
+            curGrp = null;
+          } else if (curGrp) {
+            curGrp.nodes.push(el);
+          } else {
+            curGrp = { id: `s${sIdx}_g${kIdx}`, titleHtml: sIdx === 1 ? '3. Selected Slot' : ' Configuration', nodes: [el] };
+            groups.push(curGrp);
+          }
+        });
+
+        sideEl.innerHTML = '';
+        sideEl.appendChild(ctrlBar);
+
+        const secWraps = [];
+        groups.forEach((g) => {
+          if (!g.nodes.length) return;
+          const wrap = document.createElement('div');
+          const isCol = collapsedSet.has(g.id);
+          wrap.className = 'mlrs-acc-sec' + (isCol ? ' mlrs-acc-collapsed' : '');
+          wrap.style.cssText = 'margin-bottom:10px;padding:6px;border:1px solid #e2e8f0;border-radius:9px;background:#ffffff;';
+
+          const hdr = document.createElement('div');
+          hdr.className = 'mlrs-acc-hdr';
+          hdr.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.titleHtml}</span><span class="mlrs-acc-chev">${isCol ? '▸ Show' : '▾ Hide'}</span>`;
+
+          const body = document.createElement('div');
+          body.className = 'mlrs-acc-body';
+          body.style.cssText = 'padding-top:4px;';
+          g.nodes.forEach(n => body.appendChild(n));
+
+          hdr.onclick = (ev) => {
+            ev.preventDefault();
+            const nowCol = !wrap.classList.contains('mlrs-acc-collapsed');
+            wrap.classList.toggle('mlrs-acc-collapsed', nowCol);
+            if (nowCol) collapsedSet.add(g.id); else collapsedSet.delete(g.id);
+            const ch = hdr.querySelector('.mlrs-acc-chev');
+            if (ch) ch.textContent = nowCol ? '▸ Show' : '▾ Hide';
+          };
+
+          wrap.appendChild(hdr);
+          wrap.appendChild(body);
+          sideEl.appendChild(wrap);
+          secWraps.push({ wrap, hdr, id: g.id });
+        });
+
+        ctrlBar.querySelectorAll('a[data-act]').forEach(a => {
+          a.onclick = (ev) => {
+            ev.preventDefault();
+            const doCol = a.getAttribute('data-act') === 'col';
+            secWraps.forEach(({ wrap, hdr, id }) => {
+              wrap.classList.toggle('mlrs-acc-collapsed', doCol);
+              if (doCol) collapsedSet.add(id); else collapsedSet.delete(id);
+              const ch = hdr.querySelector('.mlrs-acc-chev');
+              if (ch) ch.textContent = doCol ? '▸ Show' : '▾ Hide';
+            });
+          };
+        });
+      });
+    }
+
+
+  function isSlotLinkedToDevice(optsObj, padKey, actName, zoneNum) {
+    if (!optsObj) return false;
+    if (typeof optsObj.isSlotLinked === 'function') {
+      return Boolean(optsObj.isSlotLinked(padKey, actName, zoneNum));
+    }
+    if (optsObj.hasBoundDevice === true) return true;
+    const binds = optsObj.linkedBindings || optsObj.bindings || optsObj.entityBindings || null;
+    if (!binds) return false;
+    if (Array.isArray(binds)) {
+      return binds.some(b => {
+        if (!b || !(b.entity_id || b.targetId || b.device_id || b.device || b.target)) return false;
+        const slotMatch = !b.slot && !b.padKey && !b.control && !b.action
+          ? true
+          : (b.slot === padKey || b.padKey === padKey || b.control === actName || b.action === actName);
+        const zoneMatch = (b.zone === undefined || b.zone === null || b.zone === '*' || Number(b.zone) === Number(zoneNum));
+        return slotMatch && zoneMatch;
+      });
+    }
+    if (typeof binds === 'object') {
+      const entry = binds[padKey] || binds[actName];
+      return Boolean(entry && (typeof entry === 'string' ? entry.trim() : (entry.entity_id || entry.targetId || entry.device || entry.enabled)));
+    }
+    return false;
+  }
+
+  function showUnlinkedSliderNotice(backdropEl, msgText) {
+    if (!backdropEl) return;
+    let pop = backdropEl.querySelector('#mlrsUnlinkedPopup');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'mlrsUnlinkedPopup';
+      pop.style.cssText = [
+        'position:fixed', 'right:22px', 'bottom:68px', 'z-index:10020',
+        'max-width:380px', 'padding:11px 14px', 'border-radius:10px',
+        'background:#fffbeb', 'color:#78350f', 'border:1.5px solid #f59e0b',
+        'box-shadow:0 12px 28px rgba(15,23,42,0.22)',
+        'font-size:12px', 'line-height:1.42', 'display:flex',
+        'align-items:flex-start', 'gap:9px'
+      ].join(';');
+      backdropEl.appendChild(pop);
+    }
+    pop.innerHTML = `<span style="font-size:16px;line-height:1.1">⚠️</span><div style="flex:1"><div style="font-weight:800;margin-bottom:2px">Slider Not Linked to a Device</div><div>${msgText}</div></div><button type="button" aria-label="Dismiss" style="background:none;border:none;color:#92400e;font-weight:800;cursor:pointer;padding:0 2px;font-size:13px">✕</button>`;
+    pop.style.display = 'flex';
+    const closeBtn = pop.querySelector('button');
+    if (closeBtn) closeBtn.onclick = () => { pop.style.display = 'none'; };
+    clearTimeout(pop._hideTimer);
+    pop._hideTimer = setTimeout(() => { if (pop.isConnected) pop.style.display = 'none'; }, 4200);
+  }
+
+
+  function isZoneSelectorSlot(baseModelObj, padKey, actName) {
+    const mid = String((baseModelObj && baseModelObj.id) || '').toUpperCase();
+    const isBSeries = /^B[0-9]/.test(mid);
+    if (!isBSeries) return false;
+    const k = String(padKey || '').toLowerCase();
+    const a = String(actName || '').toLowerCase();
+    return /^zone_[1-8]$/.test(k) || a.includes('zone_select') || a.includes('select_zone');
+  }
+
+
+  function describeModelCapabilities(Cat, m) {
+    const bp = (Cat && Cat.getPanelBlueprint) ? Cat.getPanelBlueprint(m) : { slots: [] };
+    const slots = Array.isArray(bp.slots) ? bp.slots : [];
+    const hasRingOrBar = slots.some(s => Boolean(s && s.surf));
+    const hasZones = Number(m.zones || 1) > 1 || slots.some(s => s && s.key && /^zone_/.test(s.key));
+    const caps = [];
+    if (hasRingOrBar) caps.push('Sliders & Segments');
+    if (hasZones) caps.push(`${m.zones || 4} Zone Keys`);
+    caps.push('Tap / Toggle / Step');
+    return caps;
+  }
+
+  function openSampleRemotesBrowser(opts) {
+    injectStudioStyles();
+    const o = opts || {};
+    const Cat = root.MiBoxerCatalog;
+    if (!Cat || !Array.isArray(Cat.MODELS)) return null;
+
+    const baseModels = Cat.MODELS.filter(m => m && !m.isCustom && Cat.isCapacitiveFlatPanel && Cat.isCapacitiveFlatPanel(m));
+    const list = baseModels.length ? baseModels : Cat.MODELS.filter(m => m && !m.isCustom);
+
+    let selectedModel = list.find(m => m.id === 'K6') || list.find(m => m.id === 'B8') || list[0];
+    let selectedTplIdx = 0;
+    let capFilter = 'all';
+    let testModeActive = true;
+    let testStatus = 'Select a base remote on the left and click a sample template to preview or test.';
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
+
+    function renderBrowser() {
+      const dims = Cat.getPhysicalDims ? Cat.getPhysicalDims(selectedModel) : { width_mm: 86, height_mm: 86 };
+      const caps = describeModelCapabilities(Cat, selectedModel);
+      const templates = Cat.getSamplePresetsForModel ? (Cat.getSamplePresetsForModel(selectedModel) || []) : [];
+      const filteredModels = list.filter(m => {
+        if (capFilter === 'all') return true;
+        const mCaps = describeModelCapabilities(Cat, m).join(' ').toLowerCase();
+        return mCaps.includes(capFilter);
+      });
+
+      const activeTpl = templates[Math.min(selectedTplIdx, Math.max(0, templates.length - 1))] || templates[0] || {
+        id: 'default_starter',
+        name: `${selectedModel.id} Starter Layout`,
+        desc: 'Default pad and zone layout ready for custom stencil design',
+        touch_zones: normalizeTouchZones(null),
+        facia: { enabled: true, theme: selectedModel.finish === 'black' ? 'matte_black' : 'pure_white', pads: {} }
+      };
+
+      backdrop.innerHTML = `
+        <div class="mlrs-modal" style="max-width:1440px;height:90vh" onclick="event.stopPropagation()">
+          <div class="mlrs-topbar">
+            <div>
+              <div style="font-size:16px;font-weight:800">🧩 Sample Remotes &amp; Custom Stencil Lab</div>
+              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Explore base remotes, see their controls (sliders, toggles, step-cycles, zones), test sample templates &amp; save custom POD stencils.</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center"><button type="button" class="mlrs-btn primary" id="mlrsSampleToGuidedBtn">🧭 Guided Remote Selector</button><button type="button" class="mlrs-btn" id="mlrsSampleCloseBtn">✕ Close</button></div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:minmax(270px, 340px) 1fr;flex:1;min-height:0;overflow:hidden">
+            <div class="mlrs-col" style="display:flex;flex-direction:column;gap:8px">
+              <div class="mlrs-sec-title" style="margin:0">1. Base Remotes (${filteredModels.length})</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap">
+                <button type="button" class="mlrs-btn ${capFilter === 'all' ? 'active-tab' : ''}" data-cap-f="all" style="padding:3px 8px;font-size:11px">All</button>
+                <button type="button" class="mlrs-btn ${capFilter === 'sliders' ? 'active-tab' : ''}" data-cap-f="sliders" style="padding:3px 8px;font-size:11px">Sliders</button>
+                <button type="button" class="mlrs-btn ${capFilter === 'zone' ? 'active-tab' : ''}" data-cap-f="zone" style="padding:3px 8px;font-size:11px">Zones</button>
+              </div>
+              <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px">
+                ${filteredModels.map(m => {
+                  const isSel = m.id === selectedModel.id;
+                  const d = Cat.getPhysicalDims ? Cat.getPhysicalDims(m) : { width_mm: 86, height_mm: 86 };
+                  const mCaps = describeModelCapabilities(Cat, m);
+                  return `<button type="button" class="mlrs-wf-item" data-pick-base="${m.id}" style="${isSel ? 'border-color:#0284c7 !important;background:#f0f9ff !important' : ''}">
+                    <span style="min-width:0;flex:1">
+                      <span style="display:block;font-size:12.5px;font-weight:800">${m.id} — ${m.name || m.id}</span>
+                      <span style="display:block;font-size:10.5px;color:var(--mlrs-muted-fg);margin-top:2px">${d.width_mm}×${d.height_mm} mm • ${mCaps.join(' • ')}</span>
+                    </span>
+                  </button>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div style="padding:14px 18px;overflow-y:auto;background:var(--mlrs-muted);display:flex;flex-direction:column;gap:12px">
+              <div class="mlrs-box-sub" style="background:var(--mlrs-bg);margin:0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <div>
+                  <div style="font-size:14px;font-weight:800">${selectedModel.id} (${dims.width_mm}×${dims.height_mm} mm)</div>
+                  <div style="font-size:11.5px;color:var(--mlrs-muted-fg);margin-top:2px">Capabilities: <b>${caps.join('</b>, <b>')}</b>. Zone buttons select active zones on multi-zone remotes; sliders and step-cycle keys can be tailored for room control.</div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button type="button" class="mlrs-btn ${testModeActive ? 'active-tab' : ''}" id="mlrsSampleToggleTestBtn">${testModeActive ? '✏️ Design Preview' : '🧪 Test Sample Interactive'}</button>
+                  <button type="button" class="mlrs-btn primary" id="mlrsSampleCustomizeBtn">🎨 Customise &amp; Save for POD</button>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px">
+                ${templates.map((tpl, idx) => {
+                  const svgStr = Cat.renderCapacitiveStencilSvg(selectedModel, {
+                    size: 'large',
+                    uid: `sample_tpl_${selectedModel.id}_${idx}`,
+                    facia: tpl.facia,
+                    touchZones: tpl.touch_zones,
+                    activeZone: 1
+                  });
+                  return `<div style="background:var(--mlrs-bg);border:1px solid var(--mlrs-border);border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+                    <div>
+                      <div style="font-size:13px;font-weight:800">${tpl.name}</div>
+                      <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">${tpl.desc || 'Sample stencil template'}</div>
+                      <div style="display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;height:230px;overflow:hidden">
+                        ${svgStr.replace(/<svg /, '<svg style="max-height:210px;width:auto;max-width:100%" ')}
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:6px">
+                      <button type="button" class="mlrs-btn" data-test-tpl="${idx}" style="flex:1;justify-content:center;font-size:11.5px">🧪 Test</button>
+                      <button type="button" class="mlrs-btn primary" data-edit-tpl="${idx}" style="flex:1;justify-content:center;font-size:11.5px">✏️ Customise &amp; Save</button>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+
+              <div class="mlrs-box-sub" style="background:var(--mlrs-bg);margin:0">
+                <div style="font-size:11.5px;font-weight:700;margin-bottom:6px">Interactive Sample Stage (${testModeActive ? 'Interactive Test Active' : 'Template Preview'}) — ${testStatus}</div>
+                <div id="mlrsSampleStage" style="display:flex;align-items:center;justify-content:center;min-height:280px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const stageEl = backdrop.querySelector('#mlrsSampleStage');
+      if (stageEl) {
+        mountInteractiveStage(stageEl, {
+          model: selectedModel,
+          uid: 'sample_browser_stage',
+          maxHeight: '320px',
+          squareHeight: '300px',
+          facia: activeTpl.facia,
+          touchZones: activeTpl.touch_zones,
+          editMode: !testModeActive,
+          onSelectPad: (pk) => {
+            testStatus = `Inspected slot "${pk}" on ${selectedModel.id} — click "Customise & Save for POD" to edit & save.`;
+            const stEl = backdrop.querySelector('#mlrsSampleStage')?.parentElement?.querySelector('div');
+            if (stEl) stEl.textContent = `Interactive Sample Stage (${testModeActive ? 'Interactive Test Active' : 'Template Preview'}) — ${testStatus}`;
+          },
+          onAction: (act, val, z, msg) => {
+            testStatus = msg ? `${msg} (Z${z}, ${act}=${val})` : `Z${z} • ${act}=${val}`;
+          }
+        });
+      }
+
+      backdrop.querySelector('#mlrsSampleCloseBtn').onclick = () => backdrop.remove();
+      const gwBtn = backdrop.querySelector('#mlrsSampleToGuidedBtn');
+      if (gwBtn) gwBtn.onclick = () => { backdrop.remove(); openDeviceRecommenderWizard(o); };
+      backdrop.querySelectorAll('[data-cap-f]').forEach(b => {
+        b.onclick = () => { capFilter = b.getAttribute('data-cap-f'); renderBrowser(); };
+      });
+      backdrop.querySelectorAll('[data-pick-base]').forEach(b => {
+        b.onclick = () => {
+          const found = list.find(x => x.id === b.getAttribute('data-pick-base'));
+          if (found) { selectedModel = found; selectedTplIdx = 0; testStatus = `Switched to ${found.id}`; renderBrowser(); }
+        };
+      });
+      const tBtn = backdrop.querySelector('#mlrsSampleToggleTestBtn');
+      if (tBtn) tBtn.onclick = () => { testModeActive = !testModeActive; renderBrowser(); };
+
+      const launchDesignerWithTpl = (tplObj) => {
+        backdrop.remove();
+        openFaciaDesigner({
+          model: selectedModel,
+          hexId: o.hexId || '0x0000',
+          remoteName: `${selectedModel.id} ${tplObj.name.split(' (')[0]}`,
+          facia: tplObj.facia,
+          touchZones: tplObj.touch_zones,
+          hubUrl: o.hubUrl || '',
+          bindRemoteByDefault: Boolean(o.hexId),
+          onSaveCustomModel: o.onSaveCustomModel
+        });
+      };
+
+      const cBtn = backdrop.querySelector('#mlrsSampleCustomizeBtn');
+      if (cBtn) cBtn.onclick = () => launchDesignerWithTpl(activeTpl);
+
+      backdrop.querySelectorAll('[data-edit-tpl]').forEach(b => {
+        b.onclick = () => {
+          const tpl = templates[Number(b.getAttribute('data-edit-tpl'))] || activeTpl;
+          launchDesignerWithTpl(tpl);
+        };
+      });
+      backdrop.querySelectorAll('[data-test-tpl]').forEach(b => {
+        b.onclick = () => {
+          selectedTplIdx = Number(b.getAttribute('data-test-tpl')) || 0;
+          const tpl = templates[selectedTplIdx] || activeTpl;
+          testModeActive = true;
+          testStatus = `Testing "${tpl.name}" — tap buttons, cycle steps, or scrub sliders.`;
+          renderBrowser();
+          const stg = backdrop.querySelector('#mlrsSampleStage');
+          if (stg && stg.scrollIntoView) stg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          return;
+          if (stageEl) {
+            mountInteractiveStage(stageEl, {
+              model: selectedModel,
+              uid: 'sample_browser_stage',
+              maxHeight: '320px',
+              squareHeight: '300px',
+              facia: tpl.facia,
+              touchZones: tpl.touch_zones,
+              editMode: false,
+              onAction: (act, val, z, msg) => {
+                testStatus = msg ? `${msg} (Z${z}, ${act}=${val})` : `Z${z} • ${act}=${val}`;
+              }
+            });
+          }
+        };
+      });
+    }
+
+    document.body.appendChild(backdrop);
+    renderBrowser();
+    return backdrop;
+  }
+
+
+  // [PATCH_LIVE_PHONE_QR_3D_V1]
+  function mlrsResolveBuiltInSampleEntry(pubId) {
+    const Cat = root.MiBoxerCatalog;
+    if (!Cat || !Cat.getSamplePresetsForModel) return null;
+    const map = {
+      'SAMPLE_K6_SUNFLOWER': { base: 'K6', idx: 2, name: 'K6 Sunflower Whole-Home & Garden' },
+      'SAMPLE_K6_WHOLEHOME': { base: 'K6', idx: 0, name: 'K6 Whole-Home Smart Dial' },
+      'SAMPLE_K6_CARE':      { base: 'K6', idx: 1, name: 'K6 Accessible Care Dial' },
+      'SAMPLE_B8_HYBRID':    { base: 'B8', idx: 0, name: 'B8 Hybrid Sliders Whole-House' },
+      'SAMPLE_B8_ROOMS':     { base: 'B8', idx: 1, name: 'B8 8-Room Residence Master' },
+      'SAMPLE_B0_SUITE':     { base: 'B0', idx: 0, name: 'B0 Master Suite Controller' },
+      'SAMPLE_B4_APARTMENT': { base: 'B4', idx: 1, name: 'B4 Apartment Suite Panel' },
+      'SAMPLE_B3_SLIDERS':   { base: 'B3', idx: 0, name: 'B3 Dual Linear Sliders' },
+      '0XSK61':              { base: 'K6', idx: 0, name: 'K6 Whole-Home Smart Dial' },
+      '0XSK62':              { base: 'K6', idx: 2, name: 'K6 Sunflower Whole-Home & Garden' },
+      '0XSK63':              { base: 'K6', idx: 1, name: 'K6 Accessible Care Dial' },
+      '0XSB81':              { base: 'B8', idx: 0, name: 'B8 Hybrid Sliders Whole-House' },
+      '0XSB82':              { base: 'B8', idx: 1, name: 'B8 8-Room Residence Master' },
+      '0XSB01':              { base: 'B0', idx: 0, name: 'B0 Master Suite Controller' },
+      '0XSB41':              { base: 'B4', idx: 1, name: 'B4 Apartment Suite Panel' },
+      '0XSB31':              { base: 'B3', idx: 0, name: 'B3 Dual Linear Sliders' },
+      '0X3DB0':              { base: 'B0', idx: 0, name: '3D Suite 1-Zone B0' },
+      '0X3DB4':              { base: 'B4-B', idx: 1, name: '3D Hybrid Matte B4-B' },
+      '0X3DB8':              { base: 'B8', idx: 0, name: '3D Estate 8-Room B8' },
+      '0X8A10':              { base: 'K6', idx: 0, name: 'K6 Smart Rotary Dial' },
+      '0X8A12':              { base: 'K6', idx: 2, name: 'K6 Sunflower Whole-Home' }
+    };
+    const key = String(pubId || '').toUpperCase();
+    let spec = map[key];
+    if (!spec) {
+      if (key.includes('K6')) spec = map['0XSK62'];
+      else if (key.includes('B8')) spec = map['0XSB81'];
+      else if (key.includes('B0')) spec = map['0XSB01'];
+      else if (key.includes('B4')) spec = map['0XSB41'];
+      else if (key.includes('B3')) spec = map['0XSB31'];
+    }
+    if (!spec) return null;
+    const presets = Cat.getSamplePresetsForModel(spec.base) || [];
+    const pr = presets[spec.idx] || presets[0];
+    if (!pr) return null;
+    const fCopy = JSON.parse(JSON.stringify(pr.facia || {}));
+    if (fCopy.bgImage && fCopy.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
+      fCopy.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(spec.base, pr.touch_zones, fCopy.bgImage.presetId);
+    }
+    return {
+      id: key || '0XSK62',
+      name: spec.name,
+      baseModelId: spec.base,
+      hexId: key || '0x8A12',
+      facia: fCopy,
+      touchZones: JSON.parse(JSON.stringify(pr.touch_zones || {}))
+    };
+  }
+
+  async function mlrsDispatchTo3dTwin(entry, baseMod, act, val, z, meta) {
+    const padKey = (meta && meta.padKey) || act;
+    const fPads = (entry && entry.facia && entry.facia.pads) || {};
+    const pCfg = fPads[padKey] || {};
+    const hint = `${padKey} ${pCfg.label || ''} ${pCfg.icon || ''} ${act}`.toLowerCase();
+    const binds = entry.suggested_bindings || (entry.facia && entry.facia.suggested_bindings) || [];
+    const bMatch = Array.isArray(binds) ? binds.find(b => b && b.slot === padKey) : null;
+
+    let targetId = bMatch && bMatch.twinId ? bMatch.twinId : null;
+    let tzNum = bMatch && bMatch.twinZone !== undefined ? Number(bMatch.twinZone) : null;
+
+    if (!targetId) {
+      if (/garage/.test(hint)) { targetId = 'z6_garage'; tzNum = 6; }
+      else if (/gate/.test(hint)) { targetId = 'z7_gate'; tzNum = 7; }
+      else if (/sprinkler|lawn|irrig|garden/.test(hint)) { targetId = 'z8_sprinklers'; tzNum = 8; }
+      else if (/\bfan\b|breeze/.test(hint)) { targetId = 'z4_fan'; tzNum = 4; }
+      else if (/\bac\b|climate|split|cool/.test(hint)) { targetId = 'z3_ac'; tzNum = 3; }
+      else if (/radiator|heat/.test(hint)) { targetId = 'z5_radiator'; tzNum = 5; }
+      else if (/blind|shade|blockout/.test(hint)) { targetId = 'z2_blinds'; tzNum = 2; }
+      else if (/curtain|drape|sheer|kettle|morning/.test(hint)) { targetId = 'z1_curtains'; tzNum = 1; }
+      else if (/party|cinema|movie|scene|sonos|speaker|tv/.test(hint)) { targetId = 'scene_mode'; tzNum = 9; }
+      else if (/lockdown|alarm|away|bedtime|master|home_all|power|btn_on|btn_off/.test(hint)) { targetId = 'master_all'; tzNum = 0; }
+      else if (/driveway|light|bulb|dimmer|lamp|sun|daylight/.test(hint)) { targetId = 'z0_driveway'; tzNum = 0; }
+      else { tzNum = Number(z ?? 1); }
+    }
+
+    const isSlider = Boolean(meta && meta.gesture === 'slider');
+    const isHold = Boolean(meta && meta.gesture === 'long_hold');
+    let sendAct = act;
+    if (isSlider) sendAct = 'slider';
+    else if (/lockdown|alarm|away|bedtime/.test(hint)) sendAct = 'night_mode';
+    else if (padKey === 'btn_off' || act === 'off' || act === 'zone_off') sendAct = 'off';
+    else if (padKey === 'btn_on' && targetId === 'master_all') sendAct = isHold ? 'night_mode' : 'toggle';
+    else if (isHold) sendAct = (meta && meta.holdToggleOn === false) ? 'off' : (targetId === 'master_all' ? 'night_mode' : 'off');
+    else if (pCfg.multifunc && pCfg.multifunc.enabled) sendAct = 'step';
+    else if (!/^(hue|brightness|kelvin|color_temp|saturation|mode|mode_speed_up|mode_speed_down|zone_on|zone_off)$/.test(act)) sendAct = 'toggle';
+
+    const twinOrigin = (typeof window !== 'undefined' && window.location && window.location.port === '8588')
+      ? window.location.origin
+      : `http://${(typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname)) ? window.location.hostname : '192.168.6.196'}:8588`;
+
+    try {
+      await fetch(`${twinOrigin}/api/virtual_send`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          device_id: parseInt(String(entry.hexId || '0x8A12').replace(/^0x/i, ''), 16) || 0x8A12,
+          remote_name: entry.name || baseMod.id,
+          remote_type: (baseMod && baseMod.proto) || 'fut089',
+          group_id: tzNum ?? Number(z ?? 1),
+          target_id: targetId,
+          action: sendAct,
+          raw_action: padKey,
+          value: val,
+          gesture: isSlider ? 'slider' : (isHold ? 'hold' : 'single'),
+          hold_on: meta ? meta.holdToggleOn : undefined,
+          source: 'ui'
+        })
+      });
+      const cleanName = String(targetId || ('Z' + tzNum)).replace(/^z[0-9]_/, '').toUpperCase();
+      return `3D House → ${cleanName} (${sendAct.toUpperCase()}${val !== undefined ? ' ' + val : ''})`;
+    } catch (_) {
+      return null;
+    }
+  }
+  // [/PATCH_LIVE_PHONE_QR_3D_V1]
+
+  const PUB_STORAGE_KEY = 'mlrs_published_remotes_v1';
+
+  function loadPublishedRemotes() {
+    try {
+      const raw = localStorage.getItem(PUB_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function resolveLanKioskOrigin() {
+    let h = (typeof window !== 'undefined' && window.location && window.location.hostname) ? window.location.hostname : '192.168.6.196';
+    if (!h || /^(localhost|127\.0\.0\.1)$/.test(h)) h = '192.168.6.196';
+    return `http://${h}:8588`;
+  }
+
+  function savePublishedRemoteRecord(entry) {
+    const list = loadPublishedRemotes().filter(d => d && d.id !== entry.id);
+    list.unshift(entry);
+    while (list.length > 48) list.pop();
+    try {
+      localStorage.setItem(PUB_STORAGE_KEY, JSON.stringify(list));
+      if (typeof fetch === 'function') {
+        fetch(`${resolveLanKioskOrigin()}/api/published_remotes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entry })
+        }).catch(() => {});
+      }
+      return { ok: true, entry };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+
+  function buildWebRemoteShareUrl(pubId, customBaseUrl) {
+    let base = String(customBaseUrl || '').trim();
+    if (!base) base = `${resolveLanKioskOrigin()}/remote`;
+    const sep = base.includes('?') ? '&' : '?';
+    return `${base}${sep}mlrs_web_remote=${encodeURIComponent(pubId)}`;
+  }
+
+  function buildQrCodeImgUrl(targetUrl, pxSize) {
+    const sz = pxSize || 220;
+    return `https://api.qrserver.com/v1/create-qr-code/?size=${sz}x${sz}&margin=8&data=${encodeURIComponent(targetUrl)}`;
+  }
+
+  function openPublishQrModal(pubEntry, opts) {
+    injectStudioStyles();
+    const o = opts || {};
+    const Cat = root.MiBoxerCatalog;
+    const baseMod = Cat && Cat.MODELS
+      ? (Cat.MODELS.find(m => m.id === pubEntry.baseModelId && !m.isCustom) || Cat.MODELS[0])
+      : { id: pubEntry.baseModelId || 'B0', name: pubEntry.name };
+
+    let basePageUrl = `${resolveLanKioskOrigin()}/remote`;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
+
+    function renderQrModal() {
+      const shareUrl = buildWebRemoteShareUrl(pubEntry.id, basePageUrl);
+      const qrImgSrc = buildQrCodeImgUrl(shareUrl, 230);
+      const previewSvg = (Cat && Cat.renderCapacitiveStencilSvg)
+        ? Cat.renderCapacitiveStencilSvg(baseMod, {
+            size: 'large',
+            uid: `pub_qr_${pubEntry.id}`,
+            facia: pubEntry.facia,
+            touchZones: pubEntry.touchZones,
+            activeZone: 1
+          })
+        : '';
+
+      backdrop.innerHTML = `
+        <div class="mlrs-modal" style="max-width:860px;height:auto;max-height:92vh" onclick="event.stopPropagation()">
+          <div class="mlrs-topbar">
+            <div>
+              <div style="font-size:16px;font-weight:800">🚀 Published Live Web Remote — ${pubEntry.name}</div>
+              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Scan the QR code on any phone, tablet, or wall kiosk on your LAN to launch this exact remote full-screen.</div>
+            </div>
+            <button type="button" class="mlrs-btn" id="mlrsQrCloseBtn">✕ Close</button>
+          </div>
+
+          <div style="padding:18px 22px;display:grid;grid-template-columns:1fr 1.15fr;gap:20px;align-items:center;overflow-y:auto">
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:12px;padding:16px">
+              <div style="font-size:11.5px;font-weight:700;margin-bottom:8px;color:var(--mlrs-muted-fg)">Live Stencil Preview (${baseMod.id})</div>
+              <div style="height:260px;display:flex;align-items:center;justify-content:center">
+                ${previewSvg.replace(/<svg /, '<svg style="max-height:245px;width:auto;max-width:100%" ')}
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
+              <div style="background:#ffffff;padding:12px;border-radius:14px;border:2px solid #0284c7;box-shadow:0 8px 24px rgba(2,132,199,0.16)">
+                <img src="${qrImgSrc}" alt="QR Code for ${pubEntry.name}" width="210" height="210" style="display:block;border-radius:6px"/>
+              </div>
+              <div style="font-size:12px;font-weight:700;color:#059669">✅ Ready for Phone / Tablet / Browser Fullscreen</div>
+              <div style="width:100%;text-align:left">
+                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">LAN Host URL (editable for HA :8123 or Homebridge :8581):</label>
+                <div style="display:flex;gap:6px">
+                  <input type="text" class="mlrs-input" id="mlrsQrBaseInp" value="${basePageUrl.replace(/"/g, '&quot;')}" style="font-size:11.5px"/>
+                  <button type="button" class="mlrs-btn" id="mlrsQrUpdateBtn">Update QR</button>
+                </div>
+              </div>
+              <div style="width:100%;text-align:left">
+                <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px">Direct Web Remote Link:</label>
+                <div style="display:flex;gap:6px">
+                  <input type="text" class="mlrs-input" id="mlrsQrFullUrl" readonly value="${shareUrl.replace(/"/g, '&quot;')}" style="font-size:11px;font-family:monospace"/>
+                  <button type="button" class="mlrs-btn primary" id="mlrsQrCopyBtn">📋 Copy</button>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;width:100%;margin-top:4px">
+                <button type="button" class="mlrs-btn primary" id="mlrsQrLaunchNowBtn" style="flex:1;justify-content:center;padding:8px 12px">📱 Launch Fullscreen Web Remote Now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      backdrop.querySelector('#mlrsQrCloseBtn').onclick = () => backdrop.remove();
+      backdrop.querySelector('#mlrsQrUpdateBtn').onclick = () => {
+        const v = (backdrop.querySelector('#mlrsQrBaseInp').value || '').trim();
+        if (v) { basePageUrl = v; renderQrModal(); }
+      };
+      backdrop.querySelector('#mlrsQrCopyBtn').onclick = async () => {
+        const u = backdrop.querySelector('#mlrsQrFullUrl').value;
+        try { await navigator.clipboard.writeText(u); } catch (_) {}
+        const b = backdrop.querySelector('#mlrsQrCopyBtn');
+        b.textContent = '✅ Copied!';
+        setTimeout(() => { if (b.isConnected) b.textContent = '📋 Copy'; }, 2000);
+      };
+      backdrop.querySelector('#mlrsQrLaunchNowBtn').onclick = () => {
+        backdrop.remove();
+        mountPublishedWebRemoteView(pubEntry.id, o);
+      };
+    }
+
+    document.body.appendChild(backdrop);
+    renderQrModal();
+    return backdrop;
+  }
+
+  function mountPublishedWebRemoteView(pubId, opts) {
+    injectStudioStyles();
+    const o = opts || {};
+    const Cat = root.MiBoxerCatalog;
+    const allPub = loadPublishedRemotes();
+    const exactMatch = allPub.find(p => p && p.id === pubId);
+    if (!exactMatch && !o._lanSynced && typeof fetch === 'function') {
+      fetch(`${resolveLanKioskOrigin()}/api/published_remotes`)
+        .then(r => r.json())
+        .then(d => {
+          if (d && Array.isArray(d.remotes) && d.remotes.length) {
+            try { localStorage.setItem(PUB_STORAGE_KEY, JSON.stringify(d.remotes)); } catch (_) {}
+            const ex = document.getElementById('mlrsFullscreenWebRemote');
+            if (ex) ex.remove();
+            mountPublishedWebRemoteView(pubId, Object.assign({}, o, { _lanSynced: true }));
+          }
+        })
+        .catch(() => {});
+    }
+    const entry = exactMatch || (pubId ? null : allPub[0]);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'mlrsFullscreenWebRemote';
+    overlay.style.cssText = [
+      'position:fixed', 'inset:0', 'z-index:10050',
+      'background:radial-gradient(circle at 50% 25%, #1e293b 0%, #09090b 85%)',
+      'color:#f8fafc', 'display:flex', 'flex-direction:column',
+      'align-items:center', 'justify-content:space-between',
+      'padding:14px 16px', 'height:100dvh', 'width:100vw',
+      'box-sizing:border-box', 'user-select:none', 'touch-action:manipulation'
+    ].join(';');
+
+    if (!entry && pubId && !(o && o._triedRemoteFetch)) {
+      overlay.innerHTML = `<div style="margin:auto;text-align:center;padding:24px"><div style="font-size:26px;margin-bottom:8px">📡</div><div style="font-size:15px;font-weight:800">Syncing Live Remote from 3D Hub…</div></div>`;
+      document.body.appendChild(overlay);
+      fetch(`/api/published_remote?id=${encodeURIComponent(pubId)}`, { cache: 'no-store' })
+        .then(r => r.ok ? r.json() : null)
+        .then(remObj => {
+          overlay.remove();
+          const resolved = (remObj && remObj.id) ? remObj : mlrsResolveBuiltInSampleEntry('0XSK62');
+          if (resolved) savePublishedRemoteRecord(resolved);
+          mountPublishedWebRemoteView((resolved && resolved.id) || '0XSK62', Object.assign({}, o, { directEntry: resolved, _triedRemoteFetch: true }));
+        })
+        .catch(() => {
+          overlay.remove();
+          const fb = mlrsResolveBuiltInSampleEntry('0XSK62');
+          mountPublishedWebRemoteView('0XSK62', Object.assign({}, o, { directEntry: fb, _triedRemoteFetch: true }));
+        });
+      return overlay;
+    }
+    if (!entry) {
+      overlay.innerHTML = `
+        <div style="margin:auto;text-align:center;max-width:360px;padding:24px;background:#18181b;border:1px solid #27272a;border-radius:14px">
+          <div style="font-size:28px;margin-bottom:8px">📱</div>
+          <div style="font-size:16px;font-weight:800;margin-bottom:6px">Published Remote Not Found Locally</div>
+          <div style="font-size:12.5px;color:#a1a1aa;margin-bottom:14px">Open Stencil Studio on this browser or sync your published remotes first.</div>
+          <button type="button" class="mlrs-btn primary" id="mlrsWebRemExit">Return to Studio</button>
+        </div>`;
+      document.body.appendChild(overlay);
+      overlay.querySelector('#mlrsWebRemExit').onclick = () => overlay.remove();
+      return overlay;
+    }
+
+    const baseMod = Cat && Cat.MODELS
+      ? (Cat.MODELS.find(m => m.id === entry.baseModelId && !m.isCustom) || Cat.MODELS[0])
+      : { id: entry.baseModelId || 'B0', name: entry.name };
+
+    let nightGlow = false;
+
+    function renderWebRemote() {
+      overlay.innerHTML = `
+        <div style="width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div>
+            <div style="font-size:15px;font-weight:800;letter-spacing:0.2px">${entry.name}</div>
+            <div style="font-size:11px;color:#94a3b8">${baseMod.id} • ${entry.hexId || 'Virtual / Linked'} • Live Touch Controller</div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="mlrs-btn" id="mlrsWebNightBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:5px 9px;font-size:11.5px">${nightGlow ? '☀️ Day' : '🌙 Glow'}</button>
+            <button type="button" class="mlrs-btn" id="mlrsWebQrBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:5px 9px;font-size:11.5px">📱 QR</button>
+            <button type="button" class="mlrs-btn" id="mlrsWebCloseBtn" style="background:#18181b;color:#f8fafc;border-color:#334155;padding:5px 9px;font-size:11.5px">✕</button>
+          </div>
+        </div>
+
+        <div id="mlrsWebRemoteStage" style="flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px 0"></div>
+
+        <div id="mlrsWebRemoteReadout" style="width:100%;max-width:520px;text-align:center;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;border-radius:10px;background:rgba(24,24,27,0.9);border:1px solid #27272a;color:#e2e8f0">
+          Ready — Tap, Step-Cycle, Hold, or Scrub any control
+        </div>
+      `;
+
+      const stage = overlay.querySelector('#mlrsWebRemoteStage');
+      const readout = overlay.querySelector('#mlrsWebRemoteReadout');
+      mountInteractiveStage(stage, {
+        model: baseMod,
+        uid: `web_remote_live_${entry.id}`,
+        maxHeight: 'min(76dvh, 680px)',
+        squareHeight: 'min(72dvh, 540px)',
+        facia: entry.facia,
+        touchZones: entry.touchZones,
+        luminousPreview: nightGlow,
+        editMode: false,
+        onAction: async (act, val, z, customMsg, meta) => {
+          const statusTxt = customMsg ? `🟢 ${customMsg} (Z${z})` : `🟠 Zone ${z} • ${act} → ${val}`;
+          if (readout) readout.textContent = statusTxt;
+          if (typeof o.onAction === 'function') {
+            o.onAction(act, val, z, entry, meta);
+          } else if (typeof fetch === 'function') {
+            fetch(`${resolveLanKioskOrigin()}/api/published_remotes/action`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: entry.id, hexId: entry.hexId || '0xCAFE', modelId: baseMod.id, zone: z, action: act, value: val })
+            }).catch(() => {});
+          } else if (entry.hubBase && entry.hexId && !String(entry.hexId).startsWith('0xV')) {
+            try {
+              await fetch(`${String(entry.hubBase).replace(/\/+$/, '')}/gateways/${entry.hexId}/${baseMod.id}/${z}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ [act]: val })
+              });
+            } catch (_) {}
+          }
+        }
+      });
+
+      overlay.querySelector('#mlrsWebNightBtn').onclick = () => { nightGlow = !nightGlow; renderWebRemote(); };
+      overlay.querySelector('#mlrsWebQrBtn').onclick = () => openPublishQrModal(entry, o);
+      overlay.querySelector('#mlrsWebCloseBtn').onclick = () => {
+        overlay.remove();
+        if (typeof window !== 'undefined' && window.history && window.location && window.location.search.includes('mlrs_web_remote=')) {
+          const cleanUrl = window.location.pathname + window.location.hash;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      };
+    }
+
+    document.body.appendChild(overlay);
+    renderWebRemote();
+    return overlay;
+  }
+
+  function openWipDraftsManager(opts) {
+    injectStudioStyles();
+    const o = opts || {};
+    const Cat = root.MiBoxerCatalog;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
+
+    function renderGallery() {
+      const drafts = loadWipDrafts();
+      const published = loadPublishedRemotes();
+
+      backdrop.innerHTML = `
+        <div class="mlrs-modal" style="max-width:1360px;height:88vh" onclick="event.stopPropagation()">
+          <div class="mlrs-topbar">
+            <div>
+              <div style="font-size:16px;font-weight:800">📂 My Work-In-Progress &amp; Published Remotes</div>
+              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Pick up any saved stencil draft to finish and perfect it, or publish &amp; open its QR code for phones and tablets.</div>
+            </div>
+            <button type="button" class="mlrs-btn" id="mlrsWipMgrClose">✕ Close</button>
+          </div>
+
+          <div style="padding:16px 20px;overflow-y:auto;background:var(--mlrs-muted);flex:1;display:flex;flex-direction:column;gap:18px">
+            <div>
+              <div class="mlrs-sec-title" style="font-size:13.5px">📝 Work-In-Progress Drafts (${drafts.length})</div>
+              ${drafts.length === 0 ? `
+                <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:20px;text-align:center">
+                  No saved WIP drafts yet. Open any remote in <b>Stencil Studio</b> and click <b>📝 Save WIP Draft</b> to save your progress here!
+                </div>
+              ` : `
+                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(275px, 1fr));gap:12px">
+                  ${drafts.map(d => {
+                    const bMod = (Cat && Cat.MODELS)
+                      ? (Cat.MODELS.find(m => m.id === d.baseModelId && !m.isCustom) || Cat.MODELS[0])
+                      : { id: d.baseModelId || 'B0', name: d.name };
+                    const thumbSvg = (Cat && Cat.renderCapacitiveStencilSvg)
+                      ? Cat.renderCapacitiveStencilSvg(bMod, {
+                          size: 'large',
+                          uid: `wip_card_${d.id}`,
+                          facia: d.facia,
+                          touchZones: d.touchZones,
+                          activeZone: 1
+                        })
+                      : '';
+                    return `
+                      <div style="background:var(--mlrs-bg);border:1px solid var(--mlrs-border);border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:0 2px 8px rgba(15,23,42,0.05)">
+                        <div>
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                            <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${d.name}</span>
+                            <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#fef3c7;color:#92400e">WIP</span>
+                          </div>
+                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> • Saved ${d.savedAtShort || 'recently'}</div>
+                          <div style="height:215px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
+                            ${thumbSvg.replace(/<svg /, '<svg style="max-height:198px;width:auto;max-width:100%" ')}
+                          </div>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                          <button type="button" class="mlrs-btn primary" data-wip-cont="${d.id}" style="flex:1;justify-content:center;font-size:11.5px">✏️ Continue Editing</button>
+                          <button type="button" class="mlrs-btn" data-wip-pub="${d.id}" style="justify-content:center;font-size:11.5px;border-color:#059669;color:#059669;font-weight:700" title="Publish and generate QR code">🚀 Publish</button>
+                          <button type="button" class="mlrs-btn danger-outline" data-wip-del="${d.id}" style="padding:5px 8px;font-size:11px" title="Delete draft">🗑️</button>
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <div>
+              <div class="mlrs-sec-title" style="font-size:13.5px">🚀 Published Live Web Remotes (${published.length})</div>
+              ${published.length === 0 ? `
+                <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:16px;text-align:center;font-size:12px;color:var(--mlrs-muted-fg)">
+                  No published web remotes yet. Finish a stencil in <b>Stencil Studio</b> and click <b>🚀 Publish &amp; QR Code</b> to share it to phones &amp; tablets!
+                </div>
+              ` : `
+                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(275px, 1fr));gap:12px">
+                  ${published.map(p => {
+                    const bMod = (Cat && Cat.MODELS)
+                      ? (Cat.MODELS.find(m => m.id === p.baseModelId && !m.isCustom) || Cat.MODELS[0])
+                      : { id: p.baseModelId || 'B0', name: p.name };
+                    const thumbSvg = (Cat && Cat.renderCapacitiveStencilSvg)
+                      ? Cat.renderCapacitiveStencilSvg(bMod, {
+                          size: 'large',
+                          uid: `pub_card_${p.id}`,
+                          facia: p.facia,
+                          touchZones: p.touchZones,
+                          activeZone: 1
+                        })
+                      : '';
+                    return `
+                      <div style="background:var(--mlrs-bg);border:1.5px solid #0284c7;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+                        <div>
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                            <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
+                            <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#dcfce7;color:#166534">LIVE</span>
+                          </div>
+                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> • Published ${p.publishedAtShort || 'live'}</div>
+                          <div style="height:200px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
+                            ${thumbSvg.replace(/<svg /, '<svg style="max-height:185px;width:auto;max-width:100%" ')}
+                          </div>
+                        </div>
+                        <div style="display:flex;gap:6px">
+                          <button type="button" class="mlrs-btn primary" data-pub-open="${p.id}" style="flex:1;justify-content:center;font-size:11.5px">📱 Open Remote</button>
+                          <button type="button" class="mlrs-btn" data-pub-qr="${p.id}" style="justify-content:center;font-size:11.5px">🔗 QR Code</button>
+                        </div>
+                      </div>`;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+
+      backdrop.querySelector('#mlrsWipMgrClose').onclick = () => backdrop.remove();
+      backdrop.querySelectorAll('[data-wip-cont]').forEach(btn => {
+        btn.onclick = () => {
+          const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-cont'));
+          if (!d) return;
+          backdrop.remove();
+          openFaciaDesigner(Object.assign({}, o, {
+            model: d.baseModelId || 'B0',
+            hexId: d.hexId || o.hexId || '0x0000',
+            remoteName: d.name,
+            draftId: d.id,
+            initialWorkflow: 'resume_draft'
+          }));
+        };
+      });
+      backdrop.querySelectorAll('[data-wip-pub]').forEach(btn => {
+        btn.onclick = () => {
+          const d = loadWipDrafts().find(x => x.id === btn.getAttribute('data-wip-pub'));
+          if (!d) return;
+          const now = new Date();
+          const pubId = `PUB_${(d.baseModelId || 'B0').toUpperCase()}_${Date.now().toString(36).toUpperCase()}`;
+          const rec = {
+            id: pubId,
+            name: d.name,
+            baseModelId: d.baseModelId || 'B0',
+            hexId: d.hexId || '',
+            hubBase: o.hubUrl || '',
+            facia: d.facia,
+            touchZones: d.touchZones,
+            publishedAt: now.toISOString(),
+            publishedAtShort: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          };
+          savePublishedRemoteRecord(rec);
+          backdrop.remove();
+          openPublishQrModal(rec, o);
+        };
+      });
+      backdrop.querySelectorAll('[data-wip-del]').forEach(btn => {
+        btn.onclick = () => {
+          deleteWipDraftRecord(btn.getAttribute('data-wip-del'));
+          renderGallery();
+        };
+      });
+      backdrop.querySelectorAll('[data-pub-open]').forEach(btn => {
+        btn.onclick = () => {
+          const pid = btn.getAttribute('data-pub-open');
+          backdrop.remove();
+          mountPublishedWebRemoteView(pid, o);
+        };
+      });
+      backdrop.querySelectorAll('[data-pub-qr]').forEach(btn => {
+        btn.onclick = () => {
+          const p = loadPublishedRemotes().find(x => x.id === btn.getAttribute('data-pub-qr'));
+          if (p) { backdrop.remove(); openPublishQrModal(p, o); }
+        };
+      });
+    }
+
+    document.body.appendChild(backdrop);
+    renderGallery();
+    return backdrop;
+  }
+
   function openFaciaDesigner(opts) {
     injectStudioStyles();
     const Cat = root.MiBoxerCatalog;
@@ -881,10 +2041,17 @@
     // Available touch surfaces on this specific panel model
     const panelSurfaces = bp.slots.filter(s => Boolean(s.surf));
     let mode = 'edit';
+    const collapsedSecs = new Set();
     let iconTab = model.zones > 1 ? 'room' : 'device';
+    let extIconPack = 'mdi,lucide,tabler,ph';
+    let extIconQuery = '';
+    let extIconResults = [];
+    let extIconLoading = false;
+    let extIconApplyToEnd = false;
     let activeZone = 1;
     let selectedPadKey = tz.hue_ring.enabled ? 'hue_seg_1' : (bp.slots.find(s => s.key === 'zone_1') ? 'zone_1' : 'btn_on');
     let luminousPreview = false;
+    let pinTouchPuck = true; // Keep last touch/slider reticle visible in Test Mode for easy screenshots!
     let step1Confirmed = false;
     let currentDraftId = opts.draftId || null;
     let refreshTourState = null;
@@ -1011,6 +2178,7 @@
                   ${currentDraftId ? `<button type="button" class="mlrs-btn danger-outline" id="mlrsDelWipBtn" style="padding:2px 6px;font-size:11px" title="Delete this WIP draft">✕</button>` : ''}
                 </span>`;
               })()}
+              <button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="border-color:#7c3aed;color:#7c3aed;font-weight:700" title="Browse all Sample Remotes &amp; paired Stencils">🧩 Sample Remotes</button><button type="button" class="mlrs-btn" id="mlrsOpenWipGalleryBtn" style="border-color:#0284c7;color:#0284c7;font-weight:700" title="Browse all saved WIP drafts &amp; published remotes">📂 My WIP Remotes</button>
               <button type="button" class="mlrs-btn" id="mlrsResetBareBtn" title="Reset to a bare factory panel so you can build from scratch">🧼 Bare Panel</button><span style="font-weight:600;color:var(--mlrs-muted-fg)">Templates:</span>
               ${presets.map((pr, idx) => `<button type="button" class="mlrs-btn" data-preset-idx="${idx}" title="${pr.desc}">✨ ${pr.name.split(' (')[0]}</button>`).join('')}
             </div>
@@ -1038,7 +2206,8 @@
                       <select class="mlrs-select" style="width:108px;padding:3px 6px;font-size:11.5px" data-seg-count="${ps.surf}" ${!sc.enabled ? 'disabled' : ''}>
                         ${Array.from({ length: maxS - minS + 1 }, (_, k) => minS + k).map(n => `<option value="${n}" ${sc.segments === n ? 'selected' : ''}>${n} Buttons</option>`).join('')}
                       </select>
-                    </div>`;
+                    </div>
+                  <div style="grid-column:1 / -1;margin-top:4px;padding-top:5px;border-top:1px dashed var(--mlrs-border)"><label style="display:block;margin-bottom:3px;font-size:11px;font-weight:700">Slider Value Mapping</label><select class="mlrs-select" id="mlrsSliderMapType"><option value="percent" ${(curPad.sliderMapType || 'percent') === 'percent' ? 'selected' : ''}>Percentage (0–100%)</option><option value="temperature" ${curPad.sliderMapType === 'temperature' ? 'selected' : ''}>Temperature (°C / °F)</option><option value="kelvin" ${curPad.sliderMapType === 'kelvin' ? 'selected' : ''}>Colour Temp (2700K–6500K)</option><option value="rgb" ${curPad.sliderMapType === 'rgb' ? 'selected' : ''}>RGB / Hue Sweep</option></select><label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;font-weight:600;cursor:pointer"><input type="checkbox" id="mlrsHoldToggles" ${curPad.holdToggles ? 'checked' : ''}/> Long-Press / Hold = Toggle On/Off</label></div>`;
                   }).join('')}
                   <div style="font-size:11px;color:var(--mlrs-muted-fg);margin-top:4px">Enabled bars split into individual icon buttons on both the stencil &amp; ESP32 Hub!</div>
                 </div>
@@ -1061,6 +2230,8 @@
                 <label>Default Pad Style</label>
                 <select class="mlrs-select" id="mlrsDefPadStyle">
                   <option value="keycap" ${draft.defaultPadStyle === 'keycap' ? 'selected' : ''}>Filled Keycap</option>
+                  <option value="dark_pill" ${draft.defaultPadStyle === 'dark_pill' ? 'selected' : ''}>Crisp Dark Badge (Best on Graphics)</option>
+                  <option value="light_pill" ${draft.defaultPadStyle === 'light_pill' ? 'selected' : ''}>Solid White Badge (High Contrast)</option>
                   <option value="outline" ${draft.defaultPadStyle === 'outline' ? 'selected' : ''}>Crisp Stencil Outline</option>
                   <option value="minimal" ${draft.defaultPadStyle === 'minimal' ? 'selected' : ''}>Frameless Icon + Label</option>
                 </select>
@@ -1076,13 +2247,19 @@
                 </div>
               </div>
               <div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0284c7">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
                   <label style="font-size:12px;font-weight:700;margin:0">🖼️ Custom Background Graphic</label>
                   <div style="display:flex;gap:4px">
                     <input type="file" id="mlrsBgImgFile" accept="image/*" style="display:none"/>
-                    <button type="button" class="mlrs-btn" id="mlrsBgImgPickBtn" style="padding:2px 8px;font-size:11px;font-weight:600">${(draft.bgImage && draft.bgImage.dataUrl) ? '🔄 Change' : '+ Upload Image'}</button>
+                    <button type="button" class="mlrs-btn" id="mlrsBgImgPickBtn" style="padding:2px 8px;font-size:11px;font-weight:600">${(draft.bgImage && draft.bgImage.dataUrl) ? '🔄 Upload File' : '+ Upload File'}</button>
                     ${(draft.bgImage && draft.bgImage.dataUrl) ? `<button type="button" class="mlrs-btn danger-outline" id="mlrsBgImgClearBtn" style="padding:2px 6px;font-size:11px" title="Remove background graphic">✕</button>` : ''}
                   </div>
+                </div>
+                <div style="margin-bottom:6px">
+                  <select class="mlrs-select" id="mlrsBgGallerySel" style="padding:4px 7px;font-size:11px;font-weight:600">
+                    <option value="">🎨 Or pick a Built-In Accessible / Showcase Artwork…</option>
+                    ${(Cat.FACIA_BG_GALLERY || []).map(g => `<option value="${g.id}" ${(draft.bgImage && draft.bgImage.presetId === g.id) ? 'selected' : ''}>${g.name}</option>`).join('')}
+                  </select>
                 </div>
                 ${(draft.bgImage && draft.bgImage.dataUrl) ? `
                   <div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-bottom:6px">Artwork: <b>${(draft.bgImage.name || 'Custom Graphic').replace(/[<>&"]/g, '')}</b> — align button overlays onto your graphic:</div>
@@ -1158,14 +2335,16 @@
               </div>
               <div class="mlrs-field" style="display:flex;flex-direction:column;gap:5px">
                 <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer"><input type="checkbox" id="mlrsMonoChk" ${draft.monochrome ? 'checked' : ''}/> Pure Monochrome / B&amp;W Ink</label>
+                <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer"><input type="checkbox" id="mlrsShowUnusedChk" ${draft.showUnusedSlots !== false ? 'checked' : ''}/> Show Unused / Unconfigured Buttons</label>
                 <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer"><input type="checkbox" id="mlrsLedHole" ${draft.showLedPinhole ? 'checked' : ''}/> Show Status LED Pinhole</label>
               </div>
             </div>
 
             <!-- CENTER: Accurate 1:1 Capacitive Stencil Canvas -->
             <div class="mlrs-stage-wrap ${luminousPreview ? 'mlrs-night-room' : ''}">
-              <div style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);text-align:center">
-                ${mode === 'edit' ? '👆 <b>Design Mode:</b> Click any button, room rocker, or segmented wheel/bar slot to assign its icon &amp; function' : '🧪 <b>Interactive Test:</b> Short-tap multi-function pads to step (1→6), or <b>Hold 0.6s</b> to toggle ON/OFF!'}
+              <div style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
+                <span>${mode === 'edit' ? '&#128070; <b>Design Mode:</b> Click any button, room rocker, or segmented wheel/bar slot to assign its icon &amp; function' : '&#129514; <b>Interactive Test:</b> Drag sliders, short-tap to step, or <b>Hold Mouse 0.6s</b> on any button for Long-Hold!'}</span>
+                ${mode === 'test' ? `<label style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--mlrs-bg);border:1px solid #0284c7;color:var(--mlrs-fg);font-size:11px;font-weight:700;cursor:pointer" title="Keeps the orange/purple finger-press reticle frozen on screen so you can take screenshots effortlessly!"><input type="checkbox" id="mlrsPinPuckChk" ${pinTouchPuck ? 'checked' : ''}/> &#128204; Pin Touch Reticle (Screenshot Hold)</label>` : ''}
               </div>
               <div class="mlrs-stage-card">
                 <div id="mlrsCanvasStage" style="display:flex;align-items:center;justify-content:center;min-height:415px"></div>
@@ -1195,10 +2374,15 @@
               })()}
 
               ${(() => {
-                const isSegSlot = /^(hue|bri|cct|sat)_seg_\d+$/.test(selectedPadKey);
                 const slotDef = bp.slots.find(sl => sl.key === selectedPadKey);
-                const isUnsplitBar = Boolean(slotDef && (slotDef.type === 'vbar' || slotDef.type === 'hbar') && (!slotDef.surf || !tz[slotDef.surf] || !tz[slotDef.surf].enabled));
-                const supportsSlider = isSegSlot || isUnsplitBar;
+                const isPushBtnSlot = Boolean(
+                  /^(btn_|center_|zone_|stk_)/i.test(String(selectedPadKey || '')) ||
+                  (slotDef && !slotDef.surf && (slotDef.type === 'circle' || slotDef.type === 'rect' || slotDef.type === 'rocker'))
+                );
+                const isSegSlot = !isPushBtnSlot && /^(hue|bri|cct|sat)_seg_\d+$/.test(selectedPadKey);
+                const isUnsplitBar = !isPushBtnSlot && Boolean(slotDef && (slotDef.type === 'vbar' || slotDef.type === 'hbar') && (!slotDef.surf || !tz[slotDef.surf] || !tz[slotDef.surf].enabled));
+                const supportsSlider = !isPushBtnSlot && (isSegSlot || isUnsplitBar);
+                if (!supportsSlider && curPad.segmentMode === 'slider') { curPad.segmentMode = 'button'; }
                 const effMode = isUnsplitBar
                   ? (curPad.segmentMode || 'slider')
                   : ((isSegSlot && curPad.segmentMode === 'slider') ? 'slider' : (curMf.enabled ? 'multistep' : 'button'));
@@ -1206,7 +2390,8 @@
                 <div class="mlrs-box-sub" id="mlrsTourStepBehaviour" style="margin-bottom:10px">
                   <label style="display:block;font-size:11.5px;font-weight:700;margin-bottom:6px">Slot Function &amp; Touch Behaviour</label>
                   <div style="display:grid;grid-template-columns:${supportsSlider ? '1fr 1fr 1fr' : '1fr 1fr'};gap:5px;margin-bottom:7px">
-                    <button type="button" class="mlrs-btn ${effMode === 'button' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="button">🔘 Tap / Toggle</button>
+                    <button type="button" class="mlrs-btn ${effMode === 'button' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="button">🔘 Tap</button>
+                    <button type="button" class="mlrs-btn ${effMode === 'toggle' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="toggle">🔀 Toggle</button>
                     <button type="button" class="mlrs-btn ${effMode === 'multistep' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="multistep">🔢 Step Cycle</button>
                     ${supportsSlider ? `<button type="button" class="mlrs-btn ${effMode === 'slider' ? 'active-tab' : ''}" style="justify-content:center;padding:5px 6px;font-size:11.5px" data-slot-mode="slider">🎚️ ${isUnsplitBar ? 'Slider &amp; Arrows' : 'X–Y% Slider'}</button>` : ''}
                   </div>
@@ -1252,6 +2437,31 @@
                           })()}
                         </select>
                       </div>
+                  ${(() => {
+                    const segMatch = String(selectedPadKey || '').match(/_seg_(\d+)$/);
+                    const segIdx0 = segMatch ? Math.max(0, Number(segMatch[1]) - 1) : 0;
+                    const isRingSlot = /^hue_seg_/.test(String(selectedPadKey || '')) || Boolean(slotDef && slotDef.type === 'ring');
+                    const hasGfxNow = Boolean(curPad.sliderGraphic && curPad.sliderGraphic !== 'none');
+                    const isManualCol = Boolean(curPad.sliderTrackColor && curPad.sliderTrackColor !== 'auto');
+                    const autoCol = (Cat && Cat.resolveSliderTrackAutoColor)
+                      ? Cat.resolveSliderTrackAutoColor({ cfg: Object.assign({}, curPad, { sliderTrackColor: null }), facia: draft, pc: { st: curPad.style || draft.defaultPadStyle }, col: effColors, bgImg: (draft.bgImage && draft.bgImage.dataUrl) ? draft.bgImage : null, hasGfx: hasGfxNow, isRing: isRingSlot, isSegBar: Boolean(isSegSlot && !isRingSlot), segIdx: segIdx0 })
+                      : '#ffffff';
+                    const dispCol = isManualCol ? curPad.sliderTrackColor : autoCol;
+                    const autoLbl = isManualCol ? '↺ Reset Auto' : `✨ Auto (${autoCol.toLowerCase() === '#ffffff' ? 'White' : 'Dark'})`;
+                    return `<div style="grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;padding-top:5px;border-top:1px dashed var(--mlrs-border)">
+                      <label style="margin:0;font-size:11px;font-weight:600">Arrow &amp; Track Colour</label>
+                      <div style="display:flex;align-items:center;gap:6px">
+                        <input type="color" id="mlrsSegTrackCol" value="${dispCol}" style="width:32px;height:25px;padding:1px;border:1px solid var(--mlrs-border);border-radius:5px;cursor:pointer;background:var(--mlrs-input-bg)" title="Pick custom colour for slider dots &amp; end arrows (or click Auto)">
+                        <button type="button" class="mlrs-btn ${!isManualCol ? 'active-tab' : ''}" id="mlrsSegTrackColAuto" style="padding:2px 8px;font-size:10.5px">${autoLbl}</button>
+                      </div>
+                    </div>`;
+                  })()}
+                  <div style="grid-column:1 / -1;margin-top:2px;padding-top:6px;border-top:1px dashed var(--mlrs-border)">
+                    <label style="display:block;margin-bottom:4px;font-size:11px;font-weight:700;color:#0284c7">Slider Visual Graphic Overlay (Wordless Scale)</label>
+                    <select class="mlrs-select" id="mlrsSegGraphic" style="font-weight:600">
+                      ${Object.entries(Cat.SLIDER_GRAPHICS || { none: { name: 'None (Clean Track & Arrows Only)' } }).map(([gk, gv]) => `<option value="${gk}" ${(curPad.sliderGraphic || 'none') === gk ? 'selected' : ''}>${gv.name}</option>`).join('')}
+                    </select>
+                  </div>
                     </div>
                     <div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-top:5px">Use <code>100 → 0</code> to invert (e.g. Blinds) or <code>15 → 85</code> to cap brightness.</div>
                   ` : ''}
@@ -1315,6 +2525,8 @@
                   <label>Slot Visibility / Style</label>
                   <select class="mlrs-select" id="mlrsPadStyle">
                     <option value="" ${!curPad.style ? 'selected' : ''}>Use Panel Default (${draft.defaultPadStyle})</option>
+                    <option value="dark_pill" ${curPad.style === 'dark_pill' ? 'selected' : ''}>Crisp Dark Badge (High Contrast)</option>
+                    <option value="light_pill" ${curPad.style === 'light_pill' ? 'selected' : ''}>Solid White Badge (High Contrast)</option>
                     <option value="keycap" ${curPad.style === 'keycap' ? 'selected' : ''}>Filled Keycap</option>
                     <option value="outline" ${curPad.style === 'outline' ? 'selected' : ''}>Crisp Outline</option>
                     <option value="minimal" ${curPad.style === 'minimal' ? 'selected' : ''}>Icon + Label Only</option>
@@ -1327,20 +2539,61 @@
               </div>
 
               <div class="mlrs-field">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-                  <label style="margin:0">Standardised Icons</label>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:4px;flex-wrap:wrap">
+                  <label style="margin:0">Button Icon Library</label>
                   <div class="mlrs-pill-group">
-                    <button type="button" class="mlrs-btn ${iconTab === 'room' ? 'active-tab' : ''}" style="padding:3px 8px;font-size:11px" id="mlrsTabRoom">Rooms (12)</button>
-                    <button type="button" class="mlrs-btn ${iconTab === 'device' ? 'active-tab' : ''}" style="padding:3px 8px;font-size:11px" id="mlrsTabDev">Devices (20)</button>
+                    <button type="button" class="mlrs-btn ${iconTab === 'room' ? 'active-tab' : ''}" style="padding:3px 7px;font-size:11px" id="mlrsTabRoom">Rooms</button>
+                    <button type="button" class="mlrs-btn ${iconTab === 'device' ? 'active-tab' : ''}" style="padding:3px 7px;font-size:11px" id="mlrsTabDev">Smart Home (${Object.values(Cat.FACIA_ICONS).filter(x => x.group === 'device').length})</button>
+                    <button type="button" class="mlrs-btn ${iconTab === 'repo' ? 'active-tab' : ''}" style="padding:3px 8px;font-size:11px" id="mlrsTabRepo">&#127760; 200k+ Icon Repos</button>
                   </div>
                 </div>
-                <div class="mlrs-icon-grid" id="mlrsIconGrid">
-                  ${iconEntries.map(([k, ic]) => `
-                    <button type="button" class="mlrs-icon-cell ${(curPad.icon || 'none') === k ? 'sel' : ''}" data-ico="${k}" title="${ic.name}">
-                      ${ic.svg ? `<svg viewBox="0 0 24 24" width="18" height="18">${ic.svg}</svg>` : '<span style="font-size:10px;color:var(--mlrs-muted-fg)">None</span>'}
-                    </button>
-                  `).join('')}
-                </div>
+
+                ${iconTab === 'repo' ? `
+                  <div class="mlrs-box-sub" style="margin-bottom:6px;border-left:3px solid #7c3aed">
+                    <div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-bottom:5px;line-height:1.35">
+                      Search live open-source repositories (<b>Home Assistant MDI</b>, <b>Lucide</b>, <b>Tabler</b>, <b>Phosphor Bold/Fill</b>) &mdash; clicked icons embed offline into your stencil SVG!
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1.15fr auto;gap:5px;margin-bottom:6px">
+                      <select class="mlrs-select" id="mlrsRepoPackSel" style="padding:4px 6px;font-size:11px">
+                        <option value="mdi,lucide,tabler,ph" ${extIconPack === 'mdi,lucide,tabler,ph' ? 'selected' : ''}>All Smart Packs</option>
+                        <option value="mdi" ${extIconPack === 'mdi' ? 'selected' : ''}>HA Material (mdi:)</option>
+                        <option value="lucide" ${extIconPack === 'lucide' ? 'selected' : ''}>Lucide Crisp Line</option>
+                        <option value="tabler" ${extIconPack === 'tabler' ? 'selected' : ''}>Tabler 2px Stroke</option>
+                        <option value="ph" ${extIconPack === 'ph' ? 'selected' : ''}>Phosphor Solid/Fill</option>
+                        <option value="solar" ${extIconPack === 'solar' ? 'selected' : ''}>Solar Bold/Duotone</option>
+                      </select>
+                      <input type="text" class="mlrs-input" id="mlrsRepoSearchInp" placeholder="e.g. garage, kettle, vacuum, dog..." value="${extIconQuery.replace(/"/g, '&quot;')}" style="padding:4px 7px;font-size:11.5px"/>
+                      <button type="button" class="mlrs-btn primary" id="mlrsRepoSearchBtn" style="padding:4px 9px;font-size:11.5px">${extIconLoading ? '...' : 'Find'}</button>
+                    </div>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">
+                      ${['garage','gate','roller-shade','curtains','awning','fan','heat-pump','fireplace','radiator','kettle','coffee-maker','robot-vacuum','fridge','washer','sprinkler','mower','speaker','projector','chandelier','floor-lamp','lock-smart','cctv','heart-pulse','paw'].map(q =>
+                        `<button type="button" class="mlrs-btn" data-repo-quick="${q}" style="padding:1px 6px;font-size:10px">${q}</button>`
+                      ).join('')}
+                    </div>
+                    ${(curPad.iconPos === 'both') ? `
+                      <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;margin-bottom:5px;cursor:pointer">
+                        <input type="checkbox" id="mlrsRepoToEndChk" ${extIconApplyToEnd ? 'checked' : ''}/> Apply clicked repo icon to <b>Right / Far-End Secondary Icon</b>
+                      </label>
+                    ` : ''}
+                    ${extIconResults.length ? `
+                      <div class="mlrs-icon-grid" id="mlrsRepoGrid" style="max-height:235px;overflow-y:auto;padding:2px">
+                        ${extIconResults.map((ri, idx) => `
+                          <button type="button" class="mlrs-icon-cell ${curPad.icon === ri.fullName ? 'sel' : ''}" data-repo-idx="${idx}" title="${ri.fullName}">
+                            <svg viewBox="0 0 ${ri.vb} ${ri.vb}" width="19" height="19">${ri.body}</svg>
+                          </button>
+                        `).join('')}
+                      </div>
+                    ` : `<div style="font-size:10.5px;color:var(--mlrs-muted-fg);text-align:center;padding:8px 4px">${extIconLoading ? 'Searching Iconify open repositories&hellip;' : 'Click any quick tag above or type a device/activity name and press Enter!'}</div>`}
+                  </div>
+                ` : `
+                  <div class="mlrs-icon-grid" id="mlrsIconGrid">
+                    ${iconEntries.map(([k, ic]) => `
+                      <button type="button" class="mlrs-icon-cell ${(curPad.icon || 'none') === k ? 'sel' : ''}" data-ico="${k}" title="${ic.name}">
+                        ${ic.svg ? `<svg viewBox="0 0 24 24" width="18" height="18">${ic.svg}</svg>` : '<span style="font-size:10px;color:var(--mlrs-muted-fg)">None</span>'}
+                      </button>
+                    `).join('')}
+                  </div>
+                `}
               </div>
             </div>
           </div>
@@ -1356,6 +2609,7 @@
               ${isEditingExistingCustom ? `<button type="button" class="mlrs-btn" id="mlrsSaveCopyBtn">Save as New Copy</button>` : ''}
               <button type="button" class="mlrs-btn" id="mlrsSaveWipBtn" style="border-color:#0284c7;color:#0284c7;font-weight:700" title="Save your work-in-progress draft so you can close and come back later without overwriting live remotes">📝 Save WIP Draft</button>
               <button type="button" class="mlrs-btn" id="mlrsCancelBtn">Cancel</button>
+              <button type="button" class="mlrs-btn" id="mlrsPublishQrBtn" style="border-color:#059669;background:#ecfdf5;color:#065f46;font-weight:700" title="Finalise, publish &amp; generate a QR code for phones/tablets">🚀 Publish &amp; QR Code</button>
               <button type="button" class="mlrs-btn primary" id="mlrsDeployBtn">${isEditingExistingCustom ? 'Update Custom Remote' : '+ Create Custom Remote'}</button>
             </div>
           </div>
@@ -1369,14 +2623,35 @@
           squareHeight: isFullscreen ? 'min(70vh, 720px)' : 'min(56vh, 500px)',
           facia: draft, touchZones: tz, calibration: cal, activeZone,
           editMode: mode === 'edit', selectedPadKey: mode === 'edit' ? selectedPadKey : null,
-          luminousPreview, stepState,
+          luminousPreview, pinTouchPuck: (mode === 'test' && pinTouchPuck), stepState,
           onSelectPad: (pk) => { selectedPadKey = pk; renderModal(); },
           onZoneChange: (z) => { activeZone = z; },
-          onAction: (act, val, z, customMsg) => {
-            lastTestReadout = customMsg ? `🟢 ${customMsg}  →  Hub TX (${act}=${val}, Z${z})` : `🟠 TX → Zone ${z} • ${act}(${val})`;
-            const b = backdrop.querySelector('#mlrsTestBanner');
-            if (b) b.textContent = lastTestReadout;
-            if (typeof opts.onTestAction === 'function') opts.onTestAction(act, val, z);
+          onAction: (act, val, z, customMsg, meta) => {
+            const isSliderEv = (meta && meta.gesture === 'slider') || /^(brightness|level|kelvin|color_temp|temperature|saturation|hue)$/i.test(String(act || ''));
+            const padIdEv = (meta && meta.padKey) || selectedPadKey;
+            const linked = isSlotLinkedToDevice(opts, padIdEv, act, z);
+            if (mode === 'test' && isSliderEv && !linked) {
+              const warnMsg = `⚠️ Slider "${padIdEv}" (${act}=${val}) is not linked to a device yet — map it in the Visual / Real-World Mapper to drive hardware.`;
+              lastTestReadout = warnMsg;
+              const b = backdrop.querySelector('#mlrsTestBanner');
+              if (b) {
+                b.textContent = warnMsg;
+                b.style.borderColor = '#f59e0b';
+                b.style.background = '#fffbeb';
+                b.style.color = '#92400e';
+              }
+              showUnlinkedSliderNotice(backdrop, `<b>${padIdEv}</b> moved to <b>${val}</b> in Test Mode, but has no bound device or entity yet. Save your stencil and link this slider in the Mapper to adjust a real or virtual device.`);
+            } else {
+              lastTestReadout = customMsg ? `🟢 ${customMsg}  →  Hub TX (${act}=${val}, Z${z})` : `🟠 TX → Zone ${z} • ${act}(${val})`;
+              const b = backdrop.querySelector('#mlrsTestBanner');
+              if (b) {
+                b.textContent = lastTestReadout;
+                b.style.borderColor = '';
+                b.style.background = '';
+                b.style.color = '';
+              }
+            }
+            if (typeof opts.onTestAction === 'function') opts.onTestAction(act, val, z, meta);
           }
         });
         const b = backdrop.querySelector('#mlrsTestBanner');
@@ -1386,6 +2661,8 @@
       refreshStageOnly();
 
       // Mode & Close buttons
+      const pinChk = backdrop.querySelector('#mlrsPinPuckChk');
+      if (pinChk) pinChk.onchange = (e) => { pinTouchPuck = e.target.checked; refreshStageOnly(); };
       backdrop.querySelector('#mlrsModeEdit').onclick = () => { mode = 'edit'; renderModal(); };
       backdrop.querySelector('#mlrsModeTest').onclick = () => { mode = 'test'; lastTestReadout = 'Tap any multi-function device button to cycle steps (1→6), or Hold 0.6s to toggle ON/OFF!'; renderModal(); };
       backdrop.querySelector('#mlrsCloseBtn').onclick = () => backdrop.remove();
@@ -1573,7 +2850,18 @@
           const pr = presets[Number(btn.getAttribute('data-preset-idx'))];
           if (!pr) return;
           tz = normalizeTouchZones(JSON.parse(JSON.stringify(pr.touch_zones)));
-          Object.assign(draft, JSON.parse(JSON.stringify(pr.facia)));
+          const nextF = JSON.parse(JSON.stringify(pr.facia || {}));
+          Object.keys(draft).forEach(k => { delete draft[k]; });
+          Object.assign(draft, {
+            v: 2, enabled: true,
+            theme: baseModel.finish === 'black' ? 'matte_black' : 'pure_white',
+            monochrome: false, bgPattern: 'clean', sliderStyle: 'factory',
+            defaultPadStyle: 'keycap', hideLogo: true, showLedPinhole: true,
+            panelTitle: '', material: 'matte_vinyl_peelable', colors: {}, pads: {}
+          }, nextF, { enabled: true });
+          if (draft.bgImage && draft.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
+            draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, tz, draft.bgImage.presetId);
+          }
           selectedPadKey = Object.keys(draft.pads || {})[0] || selectedPadKey;
           step1Confirmed = true;
           lastTestReadout = `Loaded "${pr.name}" — inspect any slot or click 2. Interactive Test to scrub sliders live!`;
@@ -1618,7 +2906,19 @@
         sel.onchange = () => {
           const sk = sel.getAttribute('data-seg-count');
           tz[sk].segments = Number(sel.value);
+          if (sk === 'hue_ring') tz[sk].offset_deg = tz[sk].segments === 4 ? -45 : (-180 / tz[sk].segments);
           while (tz[sk].labels.length < tz[sk].segments) tz[sk].labels.push('');
+          if (draft.bgImage && draft.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
+            draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, tz, draft.bgImage.presetId);
+            // Refresh contrast ink for new slices if sunflower / perkins / env_zones
+            for (let si = 1; si <= tz[sk].segments; si++) {
+              const pKey = `hue_seg_${si}`;
+              if (!draft.pads[pKey]) draft.pads[pKey] = {};
+              if (draft.bgImage.presetId === 'sunflower_auto') { draft.pads[pKey].style = 'minimal'; draft.pads[pKey].color = '#0f172a'; }
+              else if (draft.bgImage.presetId === 'perkins_auto') { draft.pads[pKey].style = 'minimal'; draft.pads[pKey].color = (si % 2 === 1) ? '#09090b' : '#facc15'; }
+              else if (draft.bgImage.presetId === 'env_zones_auto') { draft.pads[pKey].style = 'minimal'; draft.pads[pKey].color = (si % 4 === 3) ? '#ffffff' : '#0f172a'; }
+            }
+          }
           renderModal();
         };
       });
@@ -1665,6 +2965,8 @@
       const padLumEl = backdrop.querySelector('#mlrsPadLuminous');
       if (padLumEl) padLumEl.onchange = (e) => { const p = ensurePad(); p.luminous = e.target.checked; refreshStageOnly(); };
       backdrop.querySelector('#mlrsMonoChk').onchange = (e) => { draft.monochrome = e.target.checked; renderModal(); };
+      const unusedEl = backdrop.querySelector('#mlrsShowUnusedChk');
+      if (unusedEl) unusedEl.onchange = (e) => { draft.showUnusedSlots = e.target.checked; renderModal(); };
       backdrop.querySelector('#mlrsLedHole').onchange = (e) => { draft.showLedPinhole = e.target.checked; refreshStageOnly(); };
 
       // Right Column Inspector
@@ -1702,16 +3004,56 @@
       const lumCardPrevBtn = backdrop.querySelector('#mlrsLumCardPreviewBtn');
       if (lumCardPrevBtn) lumCardPrevBtn.onclick = toggleNightPreview;
 
+      const sampleLabBtn = backdrop.querySelector('#mlrsOpenSampleLabBtn');
+      if (sampleLabBtn) { sampleLabBtn.onclick = () => { backdrop.remove(); openSampleRemotesBrowser(opts); }; }
+      const wipGalBtn = backdrop.querySelector('#mlrsOpenWipGalleryBtn');
+      if (wipGalBtn) {
+        wipGalBtn.onclick = () => {
+          backdrop.remove();
+          openWipDraftsManager(opts);
+        };
+      }
+      const pubQrBtn = backdrop.querySelector('#mlrsPublishQrBtn');
+      if (pubQrBtn) {
+        pubQrBtn.onclick = async () => {
+          const cleanName = (customModelName || '').trim() || `${baseModel.id} Published Remote`;
+          const pubId = `PUB_${baseModel.id.toUpperCase()}_${Date.now().toString(36).toUpperCase()}`;
+          const now = new Date();
+          const pubRec = {
+            id: pubId,
+            name: cleanName,
+            baseModelId: baseModel.id,
+            hexId,
+            hubBase,
+            facia: JSON.parse(JSON.stringify(draft)),
+            touchZones: JSON.parse(JSON.stringify(tz)),
+            publishedAt: now.toISOString(),
+            publishedAtShort: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          };
+          savePublishedRemoteRecord(pubRec);
+          if (typeof opts.onPublishWebRemote === 'function') {
+            try { await opts.onPublishWebRemote(pubRec); } catch (_) {}
+          }
+          openPublishQrModal(pubRec, opts);
+        };
+      }
+
       const bareBtn = backdrop.querySelector('#mlrsResetBareBtn');
       if (bareBtn) bareBtn.onclick = () => {
         tz = normalizeTouchZones(null);
-        draft.pads = {};
-        draft.panelTitle = '';
-        draft.luminous = { enabled: false, border: false, header: false, slots: false };
+        Object.keys(draft).forEach(k => { delete draft[k]; });
+        Object.assign(draft, {
+          v: 2, enabled: true,
+          theme: baseModel.finish === 'black' ? 'matte_black' : 'pure_white',
+          monochrome: false, bgPattern: 'clean', sliderStyle: 'factory',
+          defaultPadStyle: 'keycap', hideLogo: false, showLedPinhole: true,
+          panelTitle: '', material: 'matte_vinyl_peelable', colors: {}, pads: {},
+          luminous: { enabled: false, border: false, header: false, slots: false }
+        });
         luminousPreview = false;
         selectedPadKey = (bp.slots && bp.slots[0] && bp.slots[0].key) || 'zone_1';
         step1Confirmed = true;
-        lastTestReadout = `Reset to bare ${baseModel.id} panel — now click Next ▶ in the Guided Path to split a wheel or bar!`;
+        lastTestReadout = `Reset to bare ${baseModel.id} panel — click any slot or template above to customize!`;
         renderModal();
       };
 
@@ -1721,6 +3063,36 @@
         p.sliderPitch = Math.max(0, Math.min(8, Number(e.target.value ?? 2.2)));
         refreshStageOnly();
       };
+      const segTrackColEl = backdrop.querySelector('#mlrsSegTrackCol');
+      if (segTrackColEl) {
+        segTrackColEl.oninput = (ev) => {
+          const p = ensurePad();
+          p.sliderTrackColor = ev.target.value;
+          p.customTrack = true;
+          if (!p.segmentMode) p.segmentMode = 'slider';
+          refreshStageOnly();
+        };
+      }
+      const segTrackAutoBtn = backdrop.querySelector('#mlrsSegTrackColAuto');
+      if (segTrackAutoBtn) {
+        segTrackAutoBtn.onclick = () => {
+          delete ensurePad().sliderTrackColor;
+          renderModal();
+        };
+      }
+      const segGfxEl = backdrop.querySelector('#mlrsSegGraphic');
+      if (segGfxEl) {
+        segGfxEl.onchange = (ev) => {
+          const p = ensurePad();
+          p.sliderGraphic = ev.target.value;
+          p.customTrack = true;
+          if (!p.segmentMode) p.segmentMode = 'slider';
+          if (ev.target.value === 'height' && p.sliderMin === undefined && p.sliderMax === undefined) {
+            p.sliderMin = 100; p.sliderMax = 0;
+          }
+          renderModal();
+        };
+      }
       const segArrowsEl = backdrop.querySelector('#mlrsSegArrows');
       if (segArrowsEl) segArrowsEl.onchange = (e) => {
         const p = ensurePad();
@@ -1745,7 +3117,10 @@
         b.onclick = () => {
           const mVal = b.getAttribute('data-slot-mode');
           const p = ensurePad();
-          if (mVal === 'slider') {
+          if (mVal === 'toggle') {
+            p.segmentMode = 'toggle';
+            if (p.multifunc) p.multifunc.enabled = false;
+          } else if (mVal === 'slider') {
             p.segmentMode = 'slider';
             if (p.sliderMin === undefined) p.sliderMin = 0;
             if (p.sliderMax === undefined) p.sliderMax = 100;
@@ -1782,8 +3157,104 @@
       const mfU = backdrop.querySelector('#mlrsMfUnit');
       if (mfU) mfU.oninput = (e) => { ensurePad().multifunc.unit = e.target.value; refreshStageOnly(); };
 
+      const runIconifySearch = async (qStr) => {
+        const cleanQ = String(qStr || '').trim();
+        if (!cleanQ) return;
+        extIconQuery = cleanQ;
+        extIconLoading = true;
+        renderModal();
+        try {
+          const fetchMatches = async (term) => {
+            const u = `https://api.iconify.design/search?query=${encodeURIComponent(term)}&prefixes=${encodeURIComponent(extIconPack)}&limit=96`;
+            const r = await fetch(u);
+            const d = await r.json();
+            return Array.isArray(d && d.icons) ? d.icons : [];
+          };
+          let icons = await fetchMatches(cleanQ);
+          // Fallback: if multi-word phrase returned few hits, also try hyphenated stem (e.g. 'robot vacuum' -> 'robot-vacuum') & primary noun!
+          if (icons.length < 8 && cleanQ.includes(' ')) {
+            const hyph = await fetchMatches(cleanQ.replace(/\s+/g, '-'));
+            const lastWord = await fetchMatches(cleanQ.split(/\s+/).pop());
+            icons = Array.from(new Set([...icons, ...hyph, ...lastWord])).slice(0, 96);
+          }
+          const byPref = {};
+          icons.forEach(full => {
+            const [pr, nm] = full.split(':');
+            if (pr && nm) { (byPref[pr] = byPref[pr] || []).push(nm); }
+          });
+          const resolved = [];
+          for (const [pr, names] of Object.entries(byPref)) {
+            const jRes = await fetch(`https://api.iconify.design/${encodeURIComponent(pr)}.json?icons=${encodeURIComponent(names.join(','))}`);
+            const jData = await jRes.json();
+            const defW = Number((jData && jData.width) || 24);
+            const iconsMap = (jData && jData.icons) || {};
+            names.forEach(nm => {
+              const item = iconsMap[nm];
+              if (item && item.body) {
+                resolved.push({
+                  fullName: `${pr}:${nm}`,
+                  shortName: nm,
+                  body: item.body,
+                  vb: Number(item.width || item.height || defW || 24)
+                });
+              }
+            });
+          }
+          extIconResults = resolved;
+        } catch (err) {
+          lastTestReadout = 'Icon repository lookup failed (check internet connection): ' + err;
+        }
+        extIconLoading = false;
+        renderModal();
+      };
+
       backdrop.querySelector('#mlrsTabRoom').onclick = () => { iconTab = 'room'; renderModal(); };
       backdrop.querySelector('#mlrsTabDev').onclick = () => { iconTab = 'device'; renderModal(); };
+      const tabRepoBtn = backdrop.querySelector('#mlrsTabRepo');
+      if (tabRepoBtn) tabRepoBtn.onclick = () => {
+        iconTab = 'repo';
+        if (!extIconResults.length && !extIconLoading) runIconifySearch(extIconQuery || 'smart home');
+        else renderModal();
+      };
+
+      const repoPackSel = backdrop.querySelector('#mlrsRepoPackSel');
+      if (repoPackSel) repoPackSel.onchange = (e) => { extIconPack = e.target.value; if (extIconQuery) runIconifySearch(extIconQuery); };
+      const repoInp = backdrop.querySelector('#mlrsRepoSearchInp');
+      const repoBtn = backdrop.querySelector('#mlrsRepoSearchBtn');
+      if (repoInp) {
+        repoInp.oninput = (e) => { extIconQuery = e.target.value; };
+        repoInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); runIconifySearch(repoInp.value); } };
+      }
+      if (repoBtn && repoInp) repoBtn.onclick = () => runIconifySearch(repoInp.value);
+      backdrop.querySelectorAll('[data-repo-quick]').forEach(qb => {
+        qb.onclick = () => runIconifySearch(qb.getAttribute('data-repo-quick'));
+      });
+      const repoEndChk = backdrop.querySelector('#mlrsRepoToEndChk');
+      if (repoEndChk) repoEndChk.onchange = (e) => { extIconApplyToEnd = e.target.checked; };
+
+      backdrop.querySelectorAll('#mlrsRepoGrid [data-repo-idx]').forEach(cell => {
+        cell.onclick = () => {
+          const picked = extIconResults[Number(cell.getAttribute('data-repo-idx'))];
+          if (!picked) return;
+          const p = ensurePad();
+          if (extIconApplyToEnd && p.iconPos === 'both') {
+            p.iconEnd = picked.fullName;
+            p.customEndSvg = picked.body;
+            p.customEndVb = picked.vb;
+          } else {
+            p.icon = picked.fullName;
+            p.customSvg = picked.body;
+            p.customVb = picked.vb;
+            if (!p.label) {
+              const nice = picked.shortName.replace(/-(outline|filled|bold|duotone|linear|variant)$/i, '').replace(/-/g, ' ');
+              p.label = nice.charAt(0).toUpperCase() + nice.slice(1, 10);
+              syncLabelToTouchZone(selectedPadKey, p.label);
+            }
+          }
+          lastTestReadout = `Embedded "${picked.fullName}" vector SVG directly into slot ${selectedPadKey}!`;
+          renderModal();
+        };
+      });
       backdrop.querySelectorAll('#mlrsIconGrid .mlrs-icon-cell').forEach(btn => {
         btn.onclick = () => {
           const p = ensurePad();
@@ -1838,6 +3309,97 @@
             bgPickBtn.textContent = '+ Upload Image';
             alert('Could not load image: ' + err);
           }
+        };
+      }
+      const syncDynamicBgDataUrl = () => {
+        if (draft.bgImage && draft.bgImage.presetId && Cat.buildDynamicFaciaArtwork) {
+          draft.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(model, tz, draft.bgImage.presetId);
+        }
+      };
+      const bgGalSel = backdrop.querySelector('#mlrsBgGallerySel');
+      if (bgGalSel) {
+        bgGalSel.onchange = (e) => {
+          const gItem = (Cat.FACIA_BG_GALLERY || []).find(x => x.id === e.target.value);
+          if (!gItem) return;
+          // If the remote has a ring or bar and nothing is segmented yet, enable a sensible default split (4 for zones/Perkins, 6 for Sunflower)
+          const hasRingSlot = panelSurfaces.some(ps => ps.surf === 'hue_ring' && ps.type === 'ring');
+          if (hasRingSlot && !tz.hue_ring.enabled) {
+            tz.hue_ring.enabled = true;
+            tz.hue_ring.segments = gItem.id === 'sunflower_auto' ? 6 : 4;
+            tz.hue_ring.offset_deg = tz.hue_ring.segments === 4 ? -45 : (-180 / tz.hue_ring.segments);
+            while (tz.hue_ring.labels.length < tz.hue_ring.segments) tz.hue_ring.labels.push('');
+          } else if (hasRingSlot && tz.hue_ring.enabled) {
+            // Snap offset_deg cleanly so petals/wedges & touch segments share exact symmetry
+            tz.hue_ring.offset_deg = tz.hue_ring.segments === 4 ? -45 : (-180 / tz.hue_ring.segments);
+          } else if (!hasRingSlot && panelSurfaces.length && !panelSurfaces.some(ps => tz[ps.surf] && tz[ps.surf].enabled)) {
+            const sk0 = panelSurfaces[0].surf;
+            tz[sk0].enabled = true;
+            tz[sk0].segments = 4;
+          }
+
+          const genUrl = Cat.buildDynamicFaciaArtwork
+            ? Cat.buildDynamicFaciaArtwork(model, tz, gItem.id)
+            : gItem.dataUrl;
+
+          draft.bgImage = {
+            presetId: gItem.id,
+            name: gItem.name.replace(/^[^A-Za-z0-9]+/, '').trim(),
+            dataUrl: genUrl,
+            fit: 'stretch',
+            scale: 100, x: 0, y: 0,
+            opacity: gItem.opacity ?? 96,
+            padAlpha: gItem.padAlpha ?? 20
+          };
+          if (gItem.prefTheme && Cat.FACIA_THEMES[gItem.prefTheme]) {
+            draft.theme = gItem.prefTheme;
+            draft.colors = {};
+          }
+          if (gItem.prefInnerStyle) draft.defaultPadStyle = gItem.prefInnerStyle;
+
+          // Tune outer ring slice legibility to match the chosen artwork!
+          const segN = (tz.hue_ring && tz.hue_ring.enabled) ? Number(tz.hue_ring.segments || 4) : 0;
+          for (let si = 1; si <= segN; si++) {
+            const sk = `hue_seg_${si}`;
+            if (!draft.pads[sk]) draft.pads[sk] = {};
+            if (gItem.id === 'sunflower_auto') {
+              // Dark navy ink directly inside each bright golden outer petal!
+              draft.pads[sk].style = 'minimal';
+              draft.pads[sk].color = '#0f172a';
+            } else if (gItem.id === 'perkins_auto') {
+              draft.pads[sk].style = 'minimal';
+              draft.pads[sk].color = (si % 2 === 1) ? '#09090b' : '#facc15';
+            } else if (gItem.id === 'env_zones_auto') {
+              draft.pads[sk].style = 'minimal';
+              // Slice 3 (midnight indigo) gets crisp white text; bright sunrise/sky/emerald slices get dark navy text!
+              draft.pads[sk].color = (si % 4 === 3) ? '#ffffff' : '#0f172a';
+            } else {
+              draft.pads[sk].style = 'outline';
+              delete draft.pads[sk].color;
+            }
+          }
+
+          // Populate K6 inner buttons with smart-home badges if still factory-bare
+          if (baseModel.layout === 'k_display') {
+            const k6SmartDefaults = {
+              btn_on:  { style: 'dark_pill', icon: 'home_all',    label: 'Master',  luminous: true },
+              btn_bri: { style: 'dark_pill', icon: 'kettle',      label: 'Kettle' },
+              btn_cct: { style: 'dark_pill', icon: 'garage_door', label: 'Garage',  luminous: true },
+              btn_pal: { style: 'dark_pill', icon: 'gate',        label: 'Gate' },
+              btn_sat: { style: 'dark_pill', icon: 'robot_vac',   label: 'Vacuum' },
+              btn_m:   { style: 'dark_pill', icon: 'tv',          label: 'Cinema' },
+              btn_dly: { style: 'dark_pill', icon: 'shield_home', label: 'Alarm',   luminous: true }
+            };
+            Object.entries(k6SmartDefaults).forEach(([pk, defObj]) => {
+              if (!draft.pads[pk] || (!draft.pads[pk].label && !draft.pads[pk].icon)) {
+                draft.pads[pk] = Object.assign({}, defObj, draft.pads[pk] || {});
+              } else {
+                draft.pads[pk].style = 'dark_pill';
+              }
+            });
+          }
+
+          lastTestReadout = `Aligned "${draft.bgImage.name}" 1:1 to ${model.id}'s physical buttons & ${segN || 'active'} outer segments! Try changing segment count (3-8) on the left to watch the artwork adapt live.`;
+          renderModal();
         };
       }
       const bgClearBtn = backdrop.querySelector('#mlrsBgImgClearBtn');
@@ -1991,6 +3553,8 @@
           alert('Save failed: ' + err);
         }
       };
+
+      applyCollapsibleSidebarCards(backdrop, collapsedSecs);
     }
 
     document.body.appendChild(backdrop);
@@ -2186,17 +3750,17 @@
       calibration: opts.physicalCalibration || opts.calibration, activeZone: opts.activeZone ?? 1,
       onZoneChange: (z) => { if (opts.onZoneChange) opts.onZoneChange(z); },
       onScrubPreview: opts.onScrubPreview,
-      onAction: (act, val, z, lbl) => { if (opts.onPhysicalAction) opts.onPhysicalAction(act, val, z, lbl); else if (opts.onAction) opts.onAction(act, val, z, lbl); }
+      onAction: (act, val, z, lbl, meta) => { if (opts.onPhysicalAction) opts.onPhysicalAction(act, val, z, lbl, meta); else if (opts.onAction) opts.onAction(act, val, z, lbl, meta); }
     });
 
     const overCtrl = mountInteractiveStage(overEl, {
-      model: overlayModel, uid: `${opts.uid || 'peel'}_cust`, maxHeight: maxH,
+      model: overlayModel, uid: `${opts.uid || 'peel'}_cust`, maxHeight: maxH, squareHeight: opts.squareHeight,
       facia: opts.facia || (overlayModel && overlayModel.facia),
       touchZones: opts.touchZones || (overlayModel && overlayModel.touchZones),
-      calibration: opts.calibration, activeZone: opts.activeZone ?? 1,
+      calibration: opts.calibration, activeZone: opts.activeZone ?? 1, stepState: opts.stepState, pinTouchPuck: opts.pinTouchPuck, hasBoundDevice: true,
       onZoneChange: (z) => { if (opts.onZoneChange) opts.onZoneChange(z); },
       onScrubPreview: opts.onScrubPreview,
-      onAction: (act, val, z, lbl) => { if (opts.onCustomAction) opts.onCustomAction(act, val, z, lbl); else if (opts.onAction) opts.onAction(act, val, z, lbl); }
+      onAction: (act, val, z, lbl, meta) => { if (opts.onCustomAction) opts.onCustomAction(act, val, z, lbl, meta); else if (opts.onAction) opts.onAction(act, val, z, lbl, meta); }
     });
 
     function applyPeel(nextPct, isScrub) {
@@ -2262,6 +3826,46 @@
     setTimeout(() => form.remove(), 5000);
   }
 
+  async function triggerBrowserBlobOrDataDownload(safeName, text, mime) {
+    if (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function') {
+      try {
+        const ext = safeName.endsWith('.json') ? '.json' : '.svg';
+        const handle = await window.showSaveFilePicker({
+          suggestedName: safeName,
+          types: [{ description: ext === '.json' ? 'POD JSON' : '1:1 Vector SVG', accept: { [mime]: [ext] } }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(text);
+        await writable.close();
+        return true;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return false;
+      }
+    }
+    try {
+      const blob = new Blob([text], { type: mime || 'application/octet-stream' });
+      const bUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = bUrl;
+      a.setAttribute('download', safeName);
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(bUrl); }, 60000);
+      return true;
+    } catch (_) {
+      const b64 = btoa(unescape(encodeURIComponent(text)));
+      const a = document.createElement('a');
+      a.href = `data:${mime || 'application/octet-stream'};base64,${b64}`;
+      a.setAttribute('download', safeName);
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 4000);
+      return true;
+    }
+  }
+
   async function downloadTextFile(filename, content, mimeType, opts) {
     const safeName = String(filename || 'stencil_1to1.svg').replace(/[^a-zA-Z0-9._-]/g, '_');
     const mime = mimeType || 'image/svg+xml';
@@ -2280,47 +3884,20 @@
       } catch (_) {}
     }
     const postEndpoint = (opts && opts.downloadEndpoint)
-      || (opts && opts.hubBase ? `${String(opts.hubBase).replace(/\/+$/, '')}/api/remotes/download` : '/api/remotes/download');
-    if (postEndpoint && !root.__MLRS_STAGE_DOWNLOAD) {
-      submitPostDownloadForm(postEndpoint, safeName, text);
-      return true;
-    }
-    if (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function') {
+      || (opts && opts.hubBase ? `${String(opts.hubBase).replace(/\/+$/, '')}/api/remotes/download` : '');
+    if (postEndpoint && typeof fetch === 'function') {
       try {
-        const ext = safeName.endsWith('.json') ? '.json' : '.svg';
-        const handle = await window.showSaveFilePicker({
-          suggestedName: safeName,
-          types: [{ description: ext === '.json' ? 'POD JSON' : '1:1 Vector SVG', accept: { [mime]: [ext] } }]
-        });
-        const writable = await handle.createWritable();
-        await writable.write(text);
-        await writable.close();
-        return true;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return false;
-      }
+        const body = new URLSearchParams({ filename: safeName, content: text });
+        const resp = await fetch(postEndpoint, { method: 'POST', body });
+        if (resp && resp.ok) {
+          const respText = await resp.text();
+          if (respText && respText.length > 0 && !/^\s*<!doctype html/i.test(respText)) {
+            return await triggerBrowserBlobOrDataDownload(safeName, respText, mime);
+          }
+        }
+      } catch (_) {}
     }
-    try {
-      const b64 = btoa(unescape(encodeURIComponent(text)));
-      const a = document.createElement('a');
-      a.href = `data:application/octet-stream;base64,${b64}`;
-      a.setAttribute('download', safeName);
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => a.remove(), 4000);
-      return true;
-    } catch (_) {
-      const blob = new Blob([text], { type: 'application/octet-stream' });
-      const bUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = bUrl;
-      a.setAttribute('download', safeName);
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { a.remove(); URL.revokeObjectURL(bUrl); }, 120000);
-      return true;
-    }
+    return await triggerBrowserBlobOrDataDownload(safeName, text, mime);
   }
 
   function mountShowcaseTour(containerEl, opts) {
@@ -2480,11 +4057,55 @@
       .slice(0, 11) || 'Device';
   }
 
-  function synthesizeRemoteForDevices(modelId, selectedDevs) {
+  const GUIDED_APP_PRESETS = {
+    app_sonos: {
+      title: 'SONOS MEDIA CONTROLLER',
+      subtitle: 'Dedicated Sonos volume, transport, room grouping & WLED beat sync',
+      items: [
+        { entity_id: 'media_player.living_sonos_vol', name: 'Sonos Volume', domain: 'media_player', overrideKind: 'slider', customProf: { kind: 'slider', icon: 'speaker', iconEnd: 'music', sMin: 0, sMax: 80, arrows: 'dots', badge: 'Volume (0\u219280%)' } },
+        { entity_id: 'media_player.sonos_play_pause', name: 'Play / Pause', domain: 'media_player', overrideKind: 'button', customProf: { kind: 'button', icon: 'music', badge: 'Tap Play/Pause' } },
+        { entity_id: 'media_player.sonos_next', name: 'Next Track', domain: 'media_player', overrideKind: 'button', customProf: { kind: 'button', icon: 'sparkles', badge: 'Skip Next' } },
+        { entity_id: 'media_player.sonos_source', name: 'PlaylistCycle', domain: 'media_player', overrideKind: 'multistep', customProf: { kind: 'multistep', icon: 'speaker', steps: 5, unit: 'Fav', badge: '5 Playlists' } },
+        { entity_id: 'media_player.sonos_group', name: 'Room Group', domain: 'media_player', overrideKind: 'multistep', customProf: { kind: 'multistep', icon: 'tv', steps: 4, unit: 'Grp', badge: 'Speaker Group' } },
+        { entity_id: 'scene.wled_beat_party', name: 'Beat Party', domain: 'scene', overrideKind: 'button', customProf: { kind: 'button', icon: 'strip', badge: 'WLED Beat Sync' } },
+        { entity_id: 'light.lounge_downlights', name: 'Mood Dimmer', domain: 'light', dimmable: true, overrideKind: 'slider', customProf: { kind: 'slider', icon: 'lamp', iconEnd: 'sun', sMin: 5, sMax: 100, arrows: 'dots', badge: 'Mood Dimmer' } }
+      ]
+    },
+    app_cinema: {
+      title: 'HOME CINEMA SUITE',
+      subtitle: 'One-touch blackout blinds, bias lighting, Sonos TV soundbar & climate',
+      items: [
+        { entity_id: 'cover.living_roller_blinds', name: 'Blackout', domain: 'cover', overrideKind: 'slider', customProf: { kind: 'slider', icon: 'blinds', iconEnd: 'moon', sMin: 100, sMax: 0, arrows: 'chevron', badge: 'Shade 100\u21920%' } },
+        { entity_id: 'media_player.cinema_sonos', name: 'TV Audio', domain: 'media_player', overrideKind: 'slider', customProf: { kind: 'slider', icon: 'tv', iconEnd: 'speaker', sMin: 0, sMax: 85, arrows: 'dots', badge: 'Soundbar Vol' } },
+        { entity_id: 'light.cove_bias_strip', name: 'Bias Glow', domain: 'light', dimmable: true, overrideKind: 'slider', customProf: { kind: 'slider', icon: 'strip', iconEnd: 'sun', sMin: 5, sMax: 60, arrows: 'dots', badge: 'Bias 5\u219260%' } },
+        { entity_id: 'scene.movie_night', name: 'Movie Start', domain: 'scene', overrideKind: 'button', customProf: { kind: 'button', icon: 'sparkles', badge: 'Start Cinema' } },
+        { entity_id: 'scene.intermission', name: 'Pause / Snack', domain: 'scene', overrideKind: 'button', customProf: { kind: 'button', icon: 'coffee', badge: '25% Lights' } },
+        { entity_id: 'climate.split_system_ac', name: 'Quiet AC', domain: 'climate', overrideKind: 'multistep', customProf: { kind: 'multistep', icon: 'ac', steps: 4, unit: 'Temp', badge: 'Quiet Climate' } }
+      ]
+    },
+    app_care: {
+      title: 'EASY-LIVING BEDSIDE',
+      subtitle: 'Uncluttered high-contrast controls with Night Glow for effortless reach',
+      items: [
+        { entity_id: 'light.bedroom_main', name: 'Main Light', domain: 'light', dimmable: true, overrideKind: 'slider', customProf: { kind: 'slider', icon: 'bulb', iconEnd: 'sun', sMin: 10, sMax: 100, arrows: 'dots', badge: 'Easy Dimmer' } },
+        { entity_id: 'fan.ceiling_fan', name: 'Breeze Fan', domain: 'fan', overrideKind: 'multistep', customProf: { kind: 'multistep', icon: 'fan', steps: 4, unit: 'Spd', badge: 'Fan 1-4' } },
+        { entity_id: 'cover.sheer_curtains', name: 'Curtains', domain: 'cover', overrideKind: 'button', customProf: { kind: 'button', icon: 'curtains', badge: 'Open / Close' } },
+        { entity_id: 'scene.night_path', name: 'Night Path', domain: 'scene', overrideKind: 'button', customProf: { kind: 'button', icon: 'moon', badge: 'Hallway 10%' } },
+        { entity_id: 'scene.morning_tea', name: 'Morning', domain: 'scene', overrideKind: 'button', customProf: { kind: 'button', icon: 'coffee', badge: 'Kettle + Blinds' } }
+      ]
+    }
+  };
+
+  function synthesizeRemoteForDevices(modelId, selectedDevs, synthOpts) {
+    const so = synthOpts || {};
+    const usageMode = so.usageMode || 'wall';
+    const panelHeading = so.panelHeading || `${selectedDevs.length}-DEVICE SMART PANEL`;
     const Cat = root.MiBoxerCatalog;
-    const baseModel = Cat.MODELS.find(m => m.id === modelId && !m.isCustom) || Cat.MODELS[0];
-    const bp = Cat.getPanelBlueprint(baseModel);
-    const dims = Cat.getPhysicalDims(baseModel);
+    const baseModel = Cat.MODELS.find(m => m.id === modelId && !m.isCustom);
+    if (!baseModel) return null;
+    const bp = Cat.getPanelBlueprint ? Cat.getPanelBlueprint(baseModel) : null;
+    if (!bp || !Array.isArray(bp.slots) || !bp.slots.length) return null;
+    const dims = Cat.getPhysicalDims ? Cat.getPhysicalDims(baseModel) : { width_mm: 86, height_mm: 86, form_factor: 'panel' };
     const tz = normalizeTouchZones(null);
     const pads = {};
     const bindings = [];
@@ -2492,11 +4113,11 @@
     const sliders = [];
     const stepsAndBtns = [];
     selectedDevs.forEach(d => {
-      const prof = Object.assign({}, inferDeviceProfile(d), d.overrideKind ? { kind: d.overrideKind } : {});
+      const baseProf = d.customProf ? Object.assign({}, d.customProf) : inferDeviceProfile(d);
+      const prof = Object.assign({}, baseProf, d.overrideKind ? { kind: d.overrideKind } : {});
       const item = { dev: d, prof, shortLbl: cleanShortLabel(d.name) };
       if (prof.kind === 'slider') sliders.push(item);
       else if (prof.kind === 'slider_or_zone') {
-        // Put up to 3 primary dimmable lights onto sliders if space allows, rest onto zone rockers/buttons
         if (sliders.length < 3 && selectedDevs.length <= 8) sliders.push(Object.assign({}, item, { prof: Object.assign({}, prof, { kind: 'slider' }) }));
         else stepsAndBtns.push(item);
       } else {
@@ -2504,7 +4125,6 @@
       }
     });
 
-    // Discover physical surfaces on this candidate model
     const ringSlot = bp.slots.find(s => s.surf === 'hue_ring' && s.type === 'ring');
     const hHueSlot = bp.slots.find(s => s.surf === 'hue_ring' && s.type === 'hbar');
     const barSlots = bp.slots.filter(s => s.surf && s.surf !== 'hue_ring');
@@ -2519,14 +4139,12 @@
     const discreteSlots = bp.slots.filter(s => !s.surf && s.key !== 'btn_on' && s.key !== 'btn_off');
     const onOffSlots = bp.slots.filter(s => s.key === 'btn_on' || s.key === 'btn_off');
 
-    // Allocate sliders first across unsplit bars (if 1 slider fits a bar cleanly) or segmented rings/bars!
     const sliderQueue = sliders.slice();
     const btnQueue = stepsAndBtns.slice();
 
     allSegSurfaces.forEach(sf => {
       if (!sliderQueue.length && btnQueue.length <= discreteSlots.length) return;
-      if (sliderQueue.length >= 1 && !sf.isRing && sliderQueue.length === 1 && sf.slotKey) {
-        // Use full unsplit bar as a sleek dedicated Custom Stencil Slider!
+      if (sliderQueue.length === 1 && !sf.isRing && sf.slotKey) {
         const it = sliderQueue.shift();
         pads[sf.slotKey] = {
           customTrack: true, segmentMode: 'slider',
@@ -2535,10 +4153,9 @@
           sliderMin: it.prof.sMin ?? 0, sliderMax: it.prof.sMax ?? 100,
           sliderPitch: 2.0, sliderArrows: it.prof.arrows || 'chevron', luminous: true
         };
-        bindings.push({ slot: sf.slotKey, gesture: 'slider', entity_id: it.dev.entity_id, label: it.dev.name });
+        bindings.push({ slot: sf.slotKey, gesture: 'slider', entity_id: it.dev.entity_id, label: it.dev.name, twinZone: it.dev.twinZone, twinId: it.dev.twinId });
         return;
       }
-      // Otherwise segment this ring/bar to hold sliders + overflow step/toggle buttons
       const wantFromSliders = Math.min(sf.maxSlider, sliderQueue.length);
       const overflowBtns = Math.max(0, btnQueue.length - discreteSlots.length);
       const wantTotal = Math.min(sf.maxBtn, Math.max(wantFromSliders > 0 ? Math.max(2, wantFromSliders) : 0, wantFromSliders + Math.min(sf.maxBtn - wantFromSliders, overflowBtns)));
@@ -2564,23 +4181,22 @@
               sliderMin: it.prof.sMin ?? 0, sliderMax: it.prof.sMax ?? 100,
               sliderPitch: 2.1, sliderArrows: it.prof.arrows || 'chevron', luminous: i === 0
             };
-            bindings.push({ slot: sKey, gesture: 'slider', entity_id: it.dev.entity_id, label: it.dev.name });
+            bindings.push({ slot: sKey, gesture: 'slider', entity_id: it.dev.entity_id, label: it.dev.name, twinZone: it.dev.twinZone, twinId: it.dev.twinId });
           } else if (it.prof.kind === 'multistep') {
             pads[sKey] = {
               icon: it.prof.icon, iconPos: sf.isRing ? 'left' : 'top', label: it.shortLbl,
               sublabel: `1-${it.prof.steps || 5} \u2022 Hold`,
               multifunc: { enabled: true, steps: it.prof.steps || 5, unit: it.prof.unit || 'Spd' }
             };
-            bindings.push({ slot: sKey, gesture: 'single_tap', entity_id: it.dev.entity_id, label: it.dev.name });
+            bindings.push({ slot: sKey, gesture: 'single_tap', entity_id: it.dev.entity_id, label: it.dev.name, twinZone: it.dev.twinZone, twinId: it.dev.twinId });
           } else {
             pads[sKey] = { icon: it.prof.icon, iconPos: sf.isRing ? 'left' : 'top', label: it.shortLbl };
-            bindings.push({ slot: sKey, gesture: 'single_tap', entity_id: it.dev.entity_id, label: it.dev.name });
+            bindings.push({ slot: sKey, gesture: 'single_tap', entity_id: it.dev.entity_id, label: it.dev.name, twinZone: it.dev.twinZone, twinId: it.dev.twinId });
           }
         }
       }
     });
 
-    // Any remaining slider items degrade gracefully to multi-step pads on discrete buttons
     const remAll = sliderQueue.concat(btnQueue);
     const allBtnTargets = discreteSlots.concat(onOffSlots);
     if (onOffSlots.find(s => s.key === 'btn_on') && remAll.length <= discreteSlots.length) {
@@ -2594,7 +4210,6 @@
       if (pads[sl.key]) return;
       const it = remAll.shift();
       if (!it) {
-        // Mask unused extra buttons cleanly so the stencil looks bespoke!
         pads[sl.key] = { style: 'blank' };
         return;
       }
@@ -2606,36 +4221,65 @@
       } else {
         pads[sl.key] = { icon: it.prof.icon, label: it.shortLbl };
       }
-      bindings.push({ slot: sl.key, gesture: 'single_tap', entity_id: it.dev.entity_id, label: it.dev.name });
+      bindings.push({ slot: sl.key, gesture: 'single_tap', entity_id: it.dev.entity_id, label: it.dev.name, twinZone: it.dev.twinZone, twinId: it.dev.twinId });
     });
 
     const unplacedCount = remAll.length;
     const totalCap = allBtnTargets.length + allSegSurfaces.reduce((acc, s) => acc + s.maxBtn, 0);
-    // Score fit quality (0..99)
-    let score = 96;
+
+    let score = 92;
     if (unplacedCount > 0) score -= unplacedCount * 18;
     const ratio = selectedDevs.length / Math.max(1, discreteSlots.length + allSegSurfaces.length * 3);
-    if (ratio < 0.32) score -= Math.round((0.32 - ratio) * 45); // Penalize oversized remote for 1-2 devices
-    if (sliders.length > 0 && allSegSurfaces.length === 0) score -= 25;
-    if (sliders.length >= 3 && baseModel.id === 'B8') score += 5;
-    if (selectedDevs.length <= 5 && (baseModel.id === 'B0' || baseModel.id === 'B3' || baseModel.id === 'K6')) score += 4;
-    score = Math.max(35, Math.min(99, score));
+    if (ratio < 0.30) score -= Math.round((0.30 - ratio) * 40);
+    if (sliders.length > 0 && allSegSurfaces.length === 0) score -= 24;
+
+    const mid = baseModel.id;
+    const isWallGlass = /^(B[0-8]|U[1-3]|M4)/.test(mid);
+    let usageBadge = '';
+
+    if (usageMode === 'wall') {
+      if (isWallGlass) { score += 7; usageBadge = 'Wall Glass Fit'; }
+      else if (mid === 'K6') { score += 5; usageBadge = 'Rotary Wall Dial'; }
+      else { score -= 18; usageBadge = 'Handheld (Not Wall)'; }
+    } else if (usageMode === 'sofa') {
+      if (/^(FUT089|FUT089S|C8)/.test(mid)) { score += 8; usageBadge = 'Ergonomic Sofa Remote'; }
+      else if (/^(K6|K3S|S2)/.test(mid)) { score += 7; usageBadge = 'Coffee-Table / Bedside Puck'; }
+      else { score -= 14; usageBadge = 'Wall Plate Form Factor'; }
+    } else if (usageMode === 'phone_qr') {
+      if (mid === 'B8' && sliders.length >= 2) { score += 8; usageBadge = 'Ideal Mobile Portrait Layout'; }
+      else if (mid === 'B0' || mid === 'K6' || mid === 'B4') { score += 6; usageBadge = 'Thumb-Friendly Phone Kiosk'; }
+      else if (/^FUT/.test(mid)) { score += 3; usageBadge = 'Tall Phone Remote'; }
+    }
+
+    if (so.purposeMode === 'room' && so.subChoice === 'Whole House') {
+      if (mid === 'B8' && usageMode !== 'sofa') { score += 11; usageBadge = '8-Zone Whole-Home Master Glass'; }
+      else if ((mid === 'FUT089' || mid === 'C8') && usageMode === 'sofa') { score += 11; usageBadge = '8-Zone Whole-Home Sofa Master'; }
+      else if (baseModel.zones < 8) { score -= 8; }
+    } else if (so.purposeMode === 'room' && (so.subChoice === 'Garage' || so.subChoice === 'Garden & Patio' || so.subChoice === 'AC & Fan Room')) {
+      if (usageMode === 'wall' && (mid === 'B0' || mid === 'B3' || mid === 'B4' || mid === 'K6')) { score += 8; }
+      if (usageMode === 'sofa' && (mid === 'K6' || mid === 'S2W+')) { score += 10; usageBadge = 'Compact Rotary / Table Dial'; }
+      if (mid === 'B8' && selectedDevs.length <= 5) { score -= 9; }
+    }
+    if (so.purposeMode === 'app' && so.subChoice === 'app_sonos' && (mid === 'K6' || mid === 'B0' || mid === 'FUT089')) {
+      score += 4;
+    }
+    score = Math.max(30, Math.min(99, score));
 
     const facia = {
       v: 2, enabled: true,
-      theme: baseModel.finish === 'black' ? 'matte_black' : 'pure_white',
+      theme: (usageMode === 'phone_qr' || usageMode === 'sofa' || baseModel.finish === 'black') ? 'matte_black' : 'pure_white',
       fontFamily: 'geometric', fontScale: 100,
-      panelTitle: `${selectedDevs.length}-DEVICE SMART PANEL`,
+      panelTitle: String(panelHeading).slice(0, 26).toUpperCase(),
       defaultPadStyle: 'keycap', showLedPinhole: true, hideLogo: true,
-      luminous: { enabled: true, border: true, header: true, slots: false },
+      luminous: { enabled: true, border: true, header: true, slots: usageMode === 'sofa' },
       pads
     };
 
     const summaryReason = unplacedCount === 0
-      ? `Fits all ${selectedDevs.length} selected device(s) (${sliders.length} variable slider${sliders.length === 1 ? '' : 's'} + ${selectedDevs.length - sliders.length} tap/step pad${selectedDevs.length - sliders.length === 1 ? '' : 's'}) on ${dims.width_mm}\u00d7${dims.height_mm} mm ${dims.form_factor || 'glass'}.`
-      : `Places ${selectedDevs.length - unplacedCount} of ${selectedDevs.length} devices (${unplacedCount} overflow \u2014 pick B8 or FUT089 for higher capacity).`;
+      ? `${usageBadge ? usageBadge + ' \u2022 ' : ''}Fits all ${selectedDevs.length} controls (${sliders.length} variable slider${sliders.length === 1 ? '' : 's'} + ${selectedDevs.length - sliders.length} tap/step pad${selectedDevs.length - sliders.length === 1 ? '' : 's'}) on ${dims.width_mm}\u00d7${dims.height_mm} mm.`
+      : `Places ${selectedDevs.length - unplacedCount} of ${selectedDevs.length} controls (${unplacedCount} overflow \u2014 pick higher-capacity layout).`;
 
-    return { model: baseModel, dims, score, unplacedCount, totalCap, tz, facia, bindings, summaryReason };
+    return { model: baseModel, dims, score, unplacedCount, totalCap, tz, facia, bindings, summaryReason, usageBadge, sliderCount: sliders.length };
   }
 
   function openDeviceRecommenderWizard(opts) {
@@ -2643,145 +4287,278 @@
     const o = opts || {};
     const Cat = root.MiBoxerCatalog;
 
-    // Seed device list from HA / Homebridge entities (or rich starter catalog if standalone/empty)
-    let rawDevs = Array.isArray(o.devices) ? o.devices.slice() : [];
-    if (!rawDevs.length) {
-      rawDevs = [
-        { entity_id: 'cover.living_roller_blinds', name: 'Living Blinds', domain: 'cover' },
-        { entity_id: 'cover.sheer_curtains', name: 'Sheer Curtains', domain: 'cover' },
-        { entity_id: 'fan.ceiling_fan', name: 'Ceiling Fan', domain: 'fan' },
-        { entity_id: 'climate.split_system_ac', name: 'Split AC', domain: 'climate' },
-        { entity_id: 'light.lounge_downlights', name: 'Lounge Lights', domain: 'light', dimmable: true },
-        { entity_id: 'light.kitchen_island', name: 'Kitchen Pendant', domain: 'light', dimmable: true },
-        { entity_id: 'media_player.living_sonos', name: 'Living Sonos', domain: 'media_player' },
-        { entity_id: 'scene.movie_night', name: 'Cinema Scene', domain: 'scene' }
-      ];
-    }
+    const twinStarterDevs = [
+      // Climate Suite (AC + Ceiling Fan Room)
+      { entity_id: 'climate.bedroom_split_ac', name: 'Split System AC (16–28°C)', domain: 'climate', room: 'AC & Fan Room', twinZone: 3, twinId: 'z3_ac' },
+      { entity_id: 'fan.lounge_fan', name: 'Ceiling Fan (6-Speed / RPM)', domain: 'fan', room: 'AC & Fan Room', twinZone: 4, twinId: 'z4_fan' },
+      { entity_id: 'cover.study_blinds', name: 'Room Roller Blinds', domain: 'cover', room: 'AC & Fan Room', twinZone: 2, twinId: 'z2_blinds' },
+      { entity_id: 'light.lounge_downlights', name: 'Room Downlights', domain: 'light', dimmable: true, room: 'AC & Fan Room', twinZone: 1, twinId: 'z1_curtains' },
+      // Garage & Driveway
+      { entity_id: 'cover.garage_door', name: 'Garage Roller Door', domain: 'cover', room: 'Garage', overrideKind: 'button', twinZone: 6, twinId: 'z6_garage', customProf: { kind: 'button', icon: 'garage_door', badge: 'Door Open/Shut' } },
+      { entity_id: 'cover.entrance_gate', name: 'Driveway Entrance Gate', domain: 'cover', room: 'Garage', overrideKind: 'button', twinZone: 7, twinId: 'z7_gate', customProf: { kind: 'button', icon: 'gate', badge: 'Gate Slide' } },
+      { entity_id: 'light.driveway_lights', name: 'Garage & Driveway Floods', domain: 'light', dimmable: true, room: 'Garage', twinZone: 0, twinId: 'z0_driveway' },
+      { entity_id: 'scene.garage_lockdown', name: 'Night Security Lockdown', domain: 'scene', room: 'Garage', twinZone: 0, twinId: 'master_all', customProf: { kind: 'button', icon: 'shield_home', badge: 'Lockdown Tap' } },
+      // Garden & Patio
+      { entity_id: 'switch.lawn_sprinklers', name: 'Lawn Pop-Up Sprinklers', domain: 'switch', room: 'Garden & Patio', overrideKind: 'slider', twinZone: 8, twinId: 'z8_sprinklers', customProf: { kind: 'slider', icon: 'sprinkler', iconEnd: 'sun', sMin: 0, sMax: 100, arrows: 'dots', badge: 'Water Throw 0–100%' } },
+      { entity_id: 'cover.living_curtains', name: 'Patio Curtains / Awning', domain: 'cover', room: 'Garden & Patio', twinZone: 1, twinId: 'z1_curtains' },
+      { entity_id: 'light.garden_pathway', name: 'Garden & Pathway Lights', domain: 'light', dimmable: true, room: 'Garden & Patio', twinZone: 0, twinId: 'z0_driveway', customProf: { kind: 'slider', icon: 'garden', iconEnd: 'sun', sMin: 10, sMax: 100, arrows: 'chevron', badge: 'Dimmer 10–100%' } },
+      { entity_id: 'scene.scene_beat_mode', name: 'Sunset / Beat Party Scene', domain: 'scene', room: 'Garden & Patio', twinZone: 9, twinId: 'scene_mode', customProf: { kind: 'button', icon: 'sparkles', badge: 'Scene Cycle' } },
+      // Additional Whole-House / Hallway & Audio
+      { entity_id: 'climate.hall_radiator', name: 'Hallway Hydronic Radiator', domain: 'climate', room: 'Living & Hall', twinZone: 5, twinId: 'z5_radiator' },
+      { entity_id: 'media_player.living_sonos', name: 'Lounge Sonos Audio', domain: 'media_player', room: 'Living & Hall', twinZone: 9, twinId: 'scene_mode' }
+    ];
 
-    const selectedMap = new Map();
-    // Pre-select up to 5 diverse sample devices on first open so recommendations render live immediately!
-    const seenDom = new Set();
-    rawDevs.forEach(d => {
-      if (selectedMap.size < 5 && !seenDom.has(d.domain)) {
-        seenDom.add(d.domain);
-        selectedMap.set(d.entity_id, Object.assign({}, d));
-      }
-    });
-    if (selectedMap.size < 3) {
-      rawDevs.slice(0, 4).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
-    }
+    let rawDevs = Array.isArray(o.devices) && o.devices.length ? o.devices.map(d => {
+      const nm = `${d.name || ''} ${d.entity_id || ''}`.toLowerCase();
+      const guessedRoom = d.room || (/bed|bath|hall/.test(nm) ? 'Bedroom & Bath' : (/garag|gate|drive|lawn|patio|front/.test(nm) ? 'Garage & Exterior' : 'Living & Study'));
+      return Object.assign({}, d, { room: guessedRoom });
+    }) : twinStarterDevs.slice();
 
-    let filterDom = 'all';
+    let purposeMode = o.initialPurpose || 'room';
+    let subChoice = o.initialSubChoice || 'Whole House';
+    let usageMode = o.initialUsage || 'wall';
     let searchTxt = '';
-    const candidateModelIds = ['B8', 'B0', 'B4', 'B3', 'U3', 'M4', 'K6', 'FUT089'];
+    const selectedMap = new Map();
 
+    function applyGuidedPresetSelection() {
+      selectedMap.clear();
+      if (purposeMode === 'app') {
+        const preset = GUIDED_APP_PRESETS[subChoice] || GUIDED_APP_PRESETS.app_sonos;
+        preset.items.forEach(it => {
+          if (!rawDevs.some(r => r.entity_id === it.entity_id)) rawDevs.unshift(Object.assign({}, it, { room: 'Application' }));
+          selectedMap.set(it.entity_id, Object.assign({}, it));
+        });
+      } else if (purposeMode === 'room') {
+        const targetRoom = subChoice || 'Whole House';
+        if (targetRoom === 'Whole House') {
+          // Curated 8-zone Whole-House Master selection spanning every 3D House subsystem!
+          const whOrder = [
+            'cover.living_curtains', 'cover.study_blinds', 'climate.bedroom_split_ac', 'fan.lounge_fan',
+            'climate.hall_radiator', 'cover.garage_door', 'cover.entrance_gate', 'switch.lawn_sprinklers',
+            'light.driveway_lights', 'scene.scene_beat_mode'
+          ];
+          const picked = whOrder.map(id => rawDevs.find(d => d.entity_id === id)).filter(Boolean);
+          (picked.length >= 4 ? picked : rawDevs.slice(0, 9)).slice(0, 10).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
+        } else if (targetRoom === 'Garage') {
+          const gIds = ['cover.garage_door', 'cover.entrance_gate', 'light.driveway_lights', 'scene.garage_lockdown'];
+          const matches = rawDevs.filter(d => d.room === 'Garage' || gIds.includes(d.entity_id) || /garag|gate|drive/i.test(d.name));
+          (matches.length ? matches : rawDevs.slice(0, 4)).slice(0, 6).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
+        } else if (targetRoom === 'Garden & Patio') {
+          const pIds = ['switch.lawn_sprinklers', 'cover.entrance_gate', 'light.garden_pathway', 'cover.living_curtains', 'scene.scene_beat_mode'];
+          const matches = pIds.map(id => rawDevs.find(d => d.entity_id === id)).filter(Boolean);
+          const extra = rawDevs.filter(d => d.room === 'Garden & Patio' && !matches.includes(d));
+          (matches.concat(extra).length ? matches.concat(extra) : rawDevs.slice(0, 4)).slice(0, 6).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
+        } else {
+          const matches = rawDevs.filter(d => d.room === targetRoom);
+          (matches.length ? matches : rawDevs.slice(0, 5)).slice(0, 8).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
+        }
+      } else if (purposeMode === 'group') {
+        const grpFilter = {
+          grp_shades: d => d.domain === 'cover' || /blind|curtain|shade|garag|gate/i.test(d.name),
+          grp_climate: d => d.domain === 'climate' || d.domain === 'fan' || /ac|fan|radiator|heat/i.test(d.name),
+          grp_lighting: d => d.domain === 'light' || d.domain === 'scene' || /light|lamp|strip|scene/i.test(d.name),
+          grp_exterior: d => d.room === 'Garage & Exterior' || /garag|gate|drive|sprinkler|lock/i.test(d.name)
+        }[subChoice] || (d => d.domain === 'cover');
+        const matches = rawDevs.filter(grpFilter);
+        (matches.length ? matches : rawDevs.slice(0, 4)).slice(0, 8).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
+      } else {
+        rawDevs.slice(0, 5).forEach(d => selectedMap.set(d.entity_id, Object.assign({}, d)));
+      }
+    }
+
+    applyGuidedPresetSelection();
+
+    const allCandidateIds = ['B8', 'B0', 'B4', 'B3', 'U3', 'K6', 'K3S', 'FUT089S', 'FUT089', 'C8', 'S2W+'];
     const backdrop = document.createElement('div');
     backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
 
+    function currentPanelHeading() {
+      if (purposeMode === 'app') return (GUIDED_APP_PRESETS[subChoice] || GUIDED_APP_PRESETS.app_sonos).title;
+      if (purposeMode === 'room') {
+        const hMap = { 'Whole House': 'WHOLE-HOUSE MASTER', 'Garage': 'GARAGE & GATE', 'Garden & Patio': 'GARDEN & PATIO', 'AC & Fan Room': 'CLIMATE & FAN SUITE' };
+        return hMap[subChoice] || `${subChoice || 'ROOM'} CONTROLLER`;
+      }
+      if (purposeMode === 'group') {
+        const map = { grp_shades: 'SHADES & ACCESS', grp_climate: 'CLIMATE & FANS', grp_lighting: 'LIGHTING & SCENES', grp_exterior: 'GARAGE & EXTERIOR' };
+        return map[subChoice] || 'GROUP CONTROLLER';
+      }
+      return `${selectedMap.size}-CONTROL SMART REMOTE`;
+    }
+
     function renderWiz() {
       const selArr = Array.from(selectedMap.values());
-      const recs = candidateModelIds
-        .map(mid => synthesizeRemoteForDevices(mid, selArr))
+      const heading = currentPanelHeading();
+
+      let nSliders = 0, nSteps = 0, nBtns = 0;
+      selArr.forEach(d => {
+        const p = d.customProf || inferDeviceProfile(d);
+        const k = d.overrideKind || (p.kind === 'slider_or_zone' ? 'slider' : p.kind);
+        if (k === 'slider') nSliders++;
+        else if (k === 'multistep') nSteps++;
+        else nBtns++;
+      });
+
+      const recs = allCandidateIds
+        .map(mid => synthesizeRemoteForDevices(mid, selArr, { usageMode, purposeMode, subChoice, panelHeading: heading }))
+        .filter(Boolean)
         .sort((a, b) => b.score - a.score)
         .slice(0, 3);
 
-      const domains = ['all', ...Array.from(new Set(rawDevs.map(d => d.domain)))];
+      const roomsList = Array.from(new Set(['Living & Study', 'Bedroom & Bath', 'Garage & Exterior', ...rawDevs.map(d => d.room).filter(r => r && r !== 'Application')]));
       const filteredDevs = rawDevs.filter(d => {
-        if (filterDom !== 'all' && d.domain !== filterDom) return false;
-        if (searchTxt && !`${d.name} ${d.entity_id} ${d.domain}`.toLowerCase().includes(searchTxt.toLowerCase())) return false;
+        if (searchTxt && !`${d.name} ${d.entity_id} ${d.domain} ${d.room || ''}`.toLowerCase().includes(searchTxt.toLowerCase())) return false;
         return true;
       });
 
+      let subPillsHtml = '';
+      if (purposeMode === 'room') {
+        subPillsHtml = roomsList.map(rm => `<button type="button" class="mlrs-btn ${subChoice === rm ? 'primary' : ''}" data-sub-choice="${rm.replace(/"/g, '&quot;')}" style="padding:4px 10px;font-size:11.5px">\uD83C\uDFE0 ${rm}</button>`).join('');
+      } else if (purposeMode === 'group') {
+        const grps = [
+          ['grp_shades', '\uD83E\uDE9F Blinds, Curtains & Doors'],
+          ['grp_climate', '\u2744\uFE0F AC, Fans & Heating'],
+          ['grp_lighting', '\uD83D\uDCA1 Lighting & Scenes'],
+          ['grp_exterior', '\uD83D\uDE97 Garage, Gate & Lawn']
+        ];
+        subPillsHtml = grps.map(([gid, glbl]) => `<button type="button" class="mlrs-btn ${subChoice === gid ? 'primary' : ''}" data-sub-choice="${gid}" style="padding:4px 10px;font-size:11.5px">${glbl}</button>`).join('');
+      } else if (purposeMode === 'app') {
+        const apps = [
+          ['app_sonos', '\uD83C\uDFB5 Sonos Media & Beat Sync'],
+          ['app_cinema', '\uD83C\uDFAC Home Cinema Suite'],
+          ['app_care', '\uD83D\uDECF\uFE0F Easy Bedside / Care']
+        ];
+        subPillsHtml = apps.map(([aid, albl]) => `<button type="button" class="mlrs-btn ${subChoice === aid ? 'primary' : ''}" data-sub-choice="${aid}" style="padding:4px 10px;font-size:11.5px">${albl}</button>`).join('');
+      }
+
       backdrop.innerHTML = `
-        <div class="mlrs-modal" style="max-width:1440px;height:90vh" onclick="event.stopPropagation()">
+        <div class="mlrs-modal" style="max-width:1460px;height:92vh" onclick="event.stopPropagation()">
           <div class="mlrs-topbar">
             <div>
-              <div style="font-size:16px;font-weight:800">\uD83E\uDE84 Smart Device-to-Remote Recommender &amp; Auto-Builder</div>
-              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Tick the Home Assistant / Homebridge devices you want on one remote \u2014 we rank the best-fit MiBoxer hardware &amp; pre-build your custom stencil!</div>
+              <div style="font-size:16px;font-weight:800">\uD83E\uDDED Guided Smart Remote Selector &amp; Auto-Builder</div>
+              <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Tell us what the remote controls and where it lives \u2014 we size the sliders/buttons, pick the best template &amp; generate a live QR or wall stencil!</div>
             </div>
             <button type="button" class="mlrs-btn" id="mlrsWizClose">\u2715 Close</button>
           </div>
 
-          <div style="display:grid;grid-template-columns:minmax(330px, 410px) 1fr;flex:1;min-height:0;overflow:hidden">
-            <!-- LEFT: Device Picker & Custom Slot Adder -->
-            <div class="mlrs-col" style="display:flex;flex-direction:column;gap:8px">
-              <div class="mlrs-sec-title" style="margin:0">1. Select Devices to Put on One Remote (${selArr.length} chosen)</div>
-              <div style="display:flex;gap:6px">
-                <input type="text" class="mlrs-input" id="mlrsWizSearch" placeholder="Search lights, blinds, fans, AC, Sonos\u2026" value="${searchTxt.replace(/"/g, '&quot;')}"/>
-                <button type="button" class="mlrs-btn" id="mlrsWizClearSel" style="white-space:nowrap;padding:4px 8px;font-size:11px">Clear</button>
+          <div style="padding:10px 16px;border-bottom:1px solid var(--mlrs-border);background:var(--mlrs-bg);display:grid;grid-template-columns:1.25fr 1fr;gap:14px;align-items:start">
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;color:var(--mlrs-muted-fg);margin-bottom:5px">Step 1 \u2014 What is this remote for?</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:${subPillsHtml ? '7px' : '0'}">
+                <button type="button" class="mlrs-btn ${purposeMode === 'room' ? 'active-tab' : ''}" data-purp="room" style="padding:5px 10px;font-size:12px;font-weight:700">\uD83C\uDFE0 Specific Room</button>
+                <button type="button" class="mlrs-btn ${purposeMode === 'group' ? 'active-tab' : ''}" data-purp="group" style="padding:5px 10px;font-size:12px;font-weight:700">\u26A1 Functional Group</button>
+                <button type="button" class="mlrs-btn ${purposeMode === 'app' ? 'active-tab' : ''}" data-purp="app" style="padding:5px 10px;font-size:12px;font-weight:700">\uD83C\uDFB5 Dedicated App (Sonos / Cinema)</button>
+                <button type="button" class="mlrs-btn ${purposeMode === 'custom' ? 'active-tab' : ''}" data-purp="custom" style="padding:5px 10px;font-size:12px;font-weight:700">\uD83C\uDF9B\uFE0F Custom Mix</button>
               </div>
-              <div style="display:flex;gap:4px;flex-wrap:wrap">
-                ${domains.map(dm => `<button type="button" class="mlrs-btn ${filterDom === dm ? 'active-tab' : ''}" data-wiz-dom="${dm}" style="padding:3px 8px;font-size:11px;text-transform:capitalize">${dm === 'all' ? 'All (' + rawDevs.length + ')' : dm}</button>`).join('')}
+              ${subPillsHtml ? `<div style="display:flex;gap:5px;flex-wrap:wrap">${subPillsHtml}</div>` : ''}
+            </div>
+
+            <div>
+              <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;color:var(--mlrs-muted-fg);margin-bottom:5px">Step 2 \u2014 How will this remote be placed &amp; used?</div>
+              <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px">
+                <button type="button" class="mlrs-btn ${usageMode === 'wall' ? 'primary' : ''}" data-usage="wall" style="flex-direction:column;align-items:flex-start;padding:6px 9px;gap:2px">
+                  <span style="font-size:12px;font-weight:800">\uD83D\uDDBC\uFE0F Wall Panel</span>
+                  <span style="font-size:10px;opacity:0.85;text-align:left">Entryway glass + POD stencil</span>
+                </button>
+                <button type="button" class="mlrs-btn ${usageMode === 'sofa' ? 'primary' : ''}" data-usage="sofa" style="flex-direction:column;align-items:flex-start;padding:6px 9px;gap:2px">
+                  <span style="font-size:12px;font-weight:800">\uD83D\uDECB\uFE0F Sofa / Bedside</span>
+                  <span style="font-size:10px;opacity:0.85;text-align:left">Handheld or rotary puck</span>
+                </button>
+                <button type="button" class="mlrs-btn ${usageMode === 'phone_qr' ? 'primary' : ''}" data-usage="phone_qr" style="flex-direction:column;align-items:flex-start;padding:6px 9px;gap:2px">
+                  <span style="font-size:12px;font-weight:800">\uD83D\uDCF1 Phone QR Kiosk</span>
+                  <span style="font-size:10px;opacity:0.85;text-align:left">Zero-hardware Wi-Fi remote</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:minmax(320px, 395px) 1fr;flex:1;min-height:0;overflow:hidden">
+            <div class="mlrs-col" style="display:flex;flex-direction:column;gap:7px">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <div class="mlrs-sec-title" style="margin:0">Step 3 \u2014 Controls Included (${selArr.length})</div>
+                <button type="button" class="mlrs-btn" id="mlrsWizClearSel" style="padding:2px 7px;font-size:10.5px">Clear</button>
               </div>
 
-              <div style="flex:1;min-height:160px;overflow-y:auto;border:1px solid var(--mlrs-border);border-radius:8px;padding:6px;background:var(--mlrs-muted)">
+              <div style="padding:6px 9px;border-radius:7px;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);font-size:11px;display:flex;gap:8px;flex-wrap:wrap">
+                <span><b>\uD83C\uDF9A\uFE0F ${nSliders}</b> Slider${nSliders === 1 ? '' : 's'}</span>
+                <span>\u2022</span>
+                <span><b>\uD83D\uDD22 ${nSteps}</b> Step-Cycle${nSteps === 1 ? '' : 's'}</span>
+                <span>\u2022</span>
+                <span><b>\uD83D\uDD18 ${nBtns}</b> Tap/Hold</span>
+              </div>
+
+              <input type="text" class="mlrs-input" id="mlrsWizSearch" placeholder="Filter or add household devices\u2026" value="${searchTxt.replace(/"/g, '&quot;')}"/>
+
+              <div style="flex:1;min-height:140px;overflow-y:auto;border:1px solid var(--mlrs-border);border-radius:8px;padding:6px;background:var(--mlrs-muted)">
                 ${filteredDevs.slice(0, 80).map(d => {
                   const checked = selectedMap.has(d.entity_id);
                   const chosenObj = selectedMap.get(d.entity_id) || d;
-                  const prof = inferDeviceProfile(chosenObj);
+                  const prof = chosenObj.customProf || inferDeviceProfile(chosenObj);
                   const effKind = chosenObj.overrideKind || (prof.kind === 'slider_or_zone' ? 'slider' : prof.kind);
-                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 7px;margin-bottom:4px;border-radius:6px;background:var(--mlrs-bg);border:1px solid ${checked ? '#0284c7' : 'var(--mlrs-border)'}">
+                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 7px;margin-bottom:4px;border-radius:6px;background:var(--mlrs-bg);border:1px solid ${checked ? '#0284c7' : 'var(--mlrs-border)'}">
                     <label style="display:flex;align-items:center;gap:7px;cursor:pointer;min-width:0;flex:1;margin:0">
                       <input type="checkbox" data-wiz-chk="${d.entity_id.replace(/"/g, '&quot;')}" ${checked ? 'checked' : ''}/>
                       <span style="min-width:0;flex:1">
                         <span style="display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.name}</span>
-                        <span style="display:block;font-size:10px;color:var(--mlrs-muted-fg)">${d.domain} \u2022 ${d.entity_id}</span>
+                        <span style="display:block;font-size:10px;color:var(--mlrs-muted-fg)">${d.room || d.domain} \u2022 ${prof.badge || d.domain}</span>
                       </span>
                     </label>
                     ${checked ? `
-                      <select class="mlrs-select" data-wiz-kind="${d.entity_id.replace(/"/g, '&quot;')}" style="width:108px;padding:2px 5px;font-size:10.5px">
+                      <select class="mlrs-select" data-wiz-kind="${d.entity_id.replace(/"/g, '&quot;')}" style="width:104px;padding:2px 4px;font-size:10.5px">
                         <option value="slider" ${effKind === 'slider' ? 'selected' : ''}>\uD83C\uDF9A\uFE0F Slider</option>
-                        <option value="multistep" ${effKind === 'multistep' ? 'selected' : ''}>\uD83D\uDD22 Step Cycle</option>
-                        <option value="button" ${effKind === 'button' ? 'selected' : ''}>\uD83D\uDD18 Tap Button</option>
+                        <option value="multistep" ${effKind === 'multistep' ? 'selected' : ''}>\uD83D\uDD22 Step</option>
+                        <option value="button" ${effKind === 'button' ? 'selected' : ''}>\uD83D\uDD18 Button</option>
                       </select>
-                    ` : `<span style="font-size:10px;color:var(--mlrs-muted-fg);white-space:nowrap">${prof.badge}</span>`}
+                    ` : ''}
                   </div>`;
                 }).join('')}
               </div>
 
               <div class="mlrs-box-sub" style="margin:0">
-                <div style="font-size:11px;font-weight:700;margin-bottom:4px">Planning ahead? Add a custom device slot:</div>
+                <div style="font-size:10.5px;font-weight:700;margin-bottom:4px">+ Add custom control or future device:</div>
                 <div style="display:flex;gap:5px">
-                  <input type="text" class="mlrs-input" id="mlrsWizCustomName" placeholder="e.g. Patio Pergola Louvres" style="padding:4px 7px;font-size:11.5px"/>
-                  <select class="mlrs-select" id="mlrsWizCustomDom" style="width:98px;padding:4px 5px;font-size:11px">
+                  <input type="text" class="mlrs-input" id="mlrsWizCustomName" placeholder="e.g. Sonos Patio / Pergola" style="padding:4px 7px;font-size:11.5px"/>
+                  <select class="mlrs-select" id="mlrsWizCustomDom" style="width:94px;padding:4px 5px;font-size:11px">
+                    <option value="media_player">Audio</option>
                     <option value="cover">Blinds</option>
                     <option value="light">Light</option>
                     <option value="fan">Fan</option>
                     <option value="climate">AC</option>
-                    <option value="media_player">Audio</option>
                     <option value="scene">Scene</option>
                   </select>
-                  <button type="button" class="mlrs-btn primary" id="mlrsWizAddCustom" style="padding:4px 9px;font-size:11.5px">+ Add</button>
+                  <button type="button" class="mlrs-btn primary" id="mlrsWizAddCustom" style="padding:4px 8px;font-size:11.5px">+ Add</button>
                 </div>
               </div>
             </div>
 
-            <!-- RIGHT: Top 3 Ranked MiBoxer Remotes + Live Pre-Configured Stencil Previews -->
-            <div style="padding:14px 18px;overflow-y:auto;background:var(--mlrs-muted)">
-              <div class="mlrs-sec-title">2. Best-Fit MiBoxer Remotes &amp; Auto-Built Stencil Layouts (Click to Use or Edit)</div>
-              ${selArr.length === 0 ? `<div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:24px;text-align:center">Tick one or more devices on the left to generate ranked hardware &amp; stencil recommendations!</div>` : `
-                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:12px">
+            <div style="padding:12px 16px;overflow-y:auto;background:var(--mlrs-muted)">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+                <div class="mlrs-sec-title" style="margin:0">Step 4 \u2014 Tailored Remote Recommendations for "${heading}"</div>
+                <span style="font-size:11px;color:var(--mlrs-muted-fg)">Ranked for <b>${usageMode === 'wall' ? 'Wall Mounting' : (usageMode === 'sofa' ? 'Sofa / Bedside Ergonomics' : 'Fullscreen Phone QR')}</b></span>
+              </div>
+              ${selArr.length === 0 ? `<div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:24px;text-align:center">Pick a preset above or tick controls on the left to build your tailored remote!</div>` : `
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(295px, 1fr));gap:12px">
                   ${recs.map((rc, rIdx) => {
                     const svgHtml = Cat.renderCapacitiveStencilSvg(rc.model, {
                       size: 'large', uid: `wiz_rec_${rIdx}`, facia: rc.facia, touchZones: rc.tz, activeZone: 1
                     });
-                    return `<div style="background:var(--mlrs-bg);border:${rIdx === 0 ? '2px solid #0284c7' : '1px solid var(--mlrs-border)'};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 3px 10px rgba(15,23,42,0.05)">
+                    return `<div style="background:var(--mlrs-bg);border:${rIdx === 0 ? '2px solid #0284c7' : '1px solid var(--mlrs-border)'};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 3px 10px rgba(15,23,42,0.06)">
                       <div>
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
-                          <span style="font-size:13.5px;font-weight:800">${rIdx === 0 ? '\uD83C\uDFC6 #1 Best Match: ' : '#' + (rIdx + 1) + ' '}MiBoxer ${rc.model.id}</span>
-                          <span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:${rIdx === 0 ? '#dcfce7' : '#e0f2fe'};color:${rIdx === 0 ? '#166534' : '#0369a1'}">${rc.score}% Fit</span>
+                          <span style="font-size:13.5px;font-weight:800">${rIdx === 0 ? '\uD83C\uDFC6 #1 Recommended: ' : '#' + (rIdx + 1) + ' '}${rc.model.id}</span>
+                          <span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:${rIdx === 0 ? '#dcfce7' : '#e0f2fe'};color:${rIdx === 0 ? '#166534' : '#0369a1'}">${rc.score}% Match</span>
                         </div>
                         <div style="font-size:11px;color:var(--mlrs-muted-fg);margin-bottom:8px;line-height:1.38">${rc.summaryReason}</div>
-                        <div style="display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:9px;padding:10px;height:275px;overflow:hidden">
-                          <div style="height:100%;display:flex;align-items:center;justify-content:center">${svgHtml.replace(/<svg /, '<svg style="max-height:252px;width:auto;max-width:100%" ')}</div>
+                        <div style="display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:9px;padding:10px;height:265px;overflow:hidden">
+                          <div style="height:100%;display:flex;align-items:center;justify-content:center">${svgHtml.replace(/<svg /, '<svg style="max-height:245px;width:auto;max-width:100%" ')}</div>
                         </div>
                         <div style="margin-top:8px;font-size:10.5px;color:var(--mlrs-muted-fg)">
-                          <b>Auto-mapped (${rc.bindings.length}):</b> ${rc.bindings.slice(0, 6).map(b => `<code style="background:var(--mlrs-muted);padding:1px 4px;border-radius:3px">${b.slot}\u2192${cleanShortLabel(b.label)}</code>`).join(' ')}${rc.bindings.length > 6 ? ` +${rc.bindings.length - 6} more` : ''}
+                          <b>Configured (${rc.bindings.length}):</b> ${rc.bindings.slice(0, 6).map(b => `<code style="background:var(--mlrs-muted);padding:1px 4px;border-radius:3px">${b.slot}\u2192${cleanShortLabel(b.label)}</code>`).join(' ')}${rc.bindings.length > 6 ? ` +${rc.bindings.length - 6}` : ''}
                         </div>
                       </div>
                       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
-                        <button type="button" class="mlrs-btn primary" data-wiz-edit="${rIdx}" style="flex:1;justify-content:center;font-size:11.5px">\uD83C\uDFA8 Open &amp; Edit in Stencil Studio</button>
-                        <button type="button" class="mlrs-btn" data-wiz-apply="${rIdx}" style="justify-content:center;font-size:11.5px;border-color:#059669;color:#059669;font-weight:700">\u2705 Use As-Is</button>
+                        <button type="button" class="mlrs-btn ${usageMode === 'phone_qr' ? 'primary' : ''}" data-wiz-qr="${rIdx}" style="flex:1;justify-content:center;font-size:11.5px;font-weight:700">\uD83D\uDCF1 Publish &amp; Scan QR</button>
+                        <button type="button" class="mlrs-btn ${usageMode !== 'phone_qr' ? 'primary' : ''}" data-wiz-edit="${rIdx}" style="flex:1;justify-content:center;font-size:11.5px">\uD83C\uDFA8 Edit Stencil</button>
+                        <button type="button" class="mlrs-btn" data-wiz-apply="${rIdx}" style="justify-content:center;font-size:11px;border-color:#059669;color:#059669;font-weight:700">\u2705 Save</button>
                       </div>
                     </div>`;
                   }).join('')}
@@ -2792,14 +4569,35 @@
         </div>`;
 
       backdrop.querySelector('#mlrsWizClose').onclick = () => backdrop.remove();
+      backdrop.querySelectorAll('[data-purp]').forEach(btn => {
+        btn.onclick = () => {
+          purposeMode = btn.getAttribute('data-purp');
+          if (purposeMode === 'room') subChoice = 'Whole House';
+          else if (purposeMode === 'group') subChoice = 'grp_shades';
+          else if (purposeMode === 'app') subChoice = 'app_sonos';
+          applyGuidedPresetSelection();
+          renderWiz();
+        };
+      });
+      backdrop.querySelectorAll('[data-sub-choice]').forEach(btn => {
+        btn.onclick = () => {
+          subChoice = btn.getAttribute('data-sub-choice');
+          applyGuidedPresetSelection();
+          renderWiz();
+        };
+      });
+      backdrop.querySelectorAll('[data-usage]').forEach(btn => {
+        btn.onclick = () => {
+          usageMode = btn.getAttribute('data-usage');
+          renderWiz();
+        };
+      });
+
       const sInp = backdrop.querySelector('#mlrsWizSearch');
       if (sInp) {
         sInp.oninput = (e) => { searchTxt = e.target.value; renderWiz(); const el2 = backdrop.querySelector('#mlrsWizSearch'); if (el2) { el2.focus(); el2.setSelectionRange(searchTxt.length, searchTxt.length); } };
       }
-      backdrop.querySelector('#mlrsWizClearSel').onclick = () => { selectedMap.clear(); renderWiz(); };
-      backdrop.querySelectorAll('[data-wiz-dom]').forEach(b => {
-        b.onclick = () => { filterDom = b.getAttribute('data-wiz-dom'); renderWiz(); };
-      });
+      backdrop.querySelector('#mlrsWizClearSel').onclick = () => { purposeMode = 'custom'; selectedMap.clear(); renderWiz(); };
       backdrop.querySelectorAll('[data-wiz-chk]').forEach(chk => {
         chk.onchange = () => {
           const eid = chk.getAttribute('data-wiz-chk');
@@ -2821,13 +4619,35 @@
         const dm = backdrop.querySelector('#mlrsWizCustomDom').value || 'light';
         if (!nm) return;
         const eid = `${dm}.custom_${nm.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-        const newDev = { entity_id: eid, name: nm, domain: dm, dimmable: true };
+        const newDev = { entity_id: eid, name: nm, domain: dm, dimmable: true, room: 'Custom' };
         rawDevs.unshift(newDev);
         selectedMap.set(eid, newDev);
         renderWiz();
       };
 
-      // Action 1: Open in Stencil Studio to fine-tune (background photo, glow, labels)
+      backdrop.querySelectorAll('[data-wiz-qr]').forEach(btn => {
+        btn.onclick = () => {
+          const rc = recs[Number(btn.getAttribute('data-wiz-qr'))];
+          if (!rc) return;
+          const pubName = `${heading} (${rc.model.id})`;
+          const pubId = `guided_${rc.model.id.toLowerCase()}_${heading.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 22)}`;
+          const entry = {
+            id: pubId,
+            name: pubName,
+            baseModelId: rc.model.id,
+            hexId: o.hexId || '0xV100',
+            hubBase: o.hubUrl || 'http://192.168.7.121',
+            touchZones: rc.tz,
+            facia: rc.facia,
+            bindings: rc.bindings,
+            publishedAt: new Date().toISOString()
+          };
+          savePublishedRemoteRecord(entry);
+          backdrop.remove();
+          openPublishQrModal(entry, o);
+        };
+      });
+
       backdrop.querySelectorAll('[data-wiz-edit]').forEach(btn => {
         btn.onclick = () => {
           const rc = recs[Number(btn.getAttribute('data-wiz-edit'))];
@@ -2836,7 +4656,7 @@
           openFaciaDesigner({
             model: rc.model,
             hexId: o.hexId || '',
-            remoteName: `${rc.model.id} ${selArr.length}-Device Custom`,
+            remoteName: `${heading} (${rc.model.id})`,
             facia: rc.facia,
             touchZones: rc.tz,
             hubUrl: o.hubUrl || '',
@@ -2849,12 +4669,11 @@
         };
       });
 
-      // Action 2: Use As-Is right away!
       backdrop.querySelectorAll('[data-wiz-apply]').forEach(btn => {
         btn.onclick = async () => {
           const rc = recs[Number(btn.getAttribute('data-wiz-apply'))];
           if (!rc) return;
-          const cleanName = `${rc.model.id} ${selArr.length}-Device Smart Panel`;
+          const cleanName = `${heading} (${rc.model.id})`;
           const targetId = slugifyCustomId(rc.model.id, cleanName);
           const payload = {
             id: targetId,
@@ -2879,6 +4698,7 @@
     return backdrop;
   }
 
+
   function mountWorkflowLauncher(containerEl, handlers) {
     injectStudioStyles(containerEl);
     if (!containerEl) return null;
@@ -2889,9 +4709,16 @@
     const wipCount = loadWipDrafts().length;
     const items = [
       {
+        id: 'sample_catalog',
+        icon: '\uD83E\uDDE9',
+        title: 'Browse Sample Remotes & Stencils',
+        desc: 'Explore ready-made K6, B8, B0, B4 & handheld sample remotes with their custom stencils!',
+        run: () => openSampleRemotesBrowser(h)
+      },
+      {
         id: 'recommender',
         icon: '\uD83E\uDE84',
-        title: 'Recommend Remote for My Devices',
+        title: 'Guided Remote Selector & Builder',
         desc: 'Pick your lights, blinds, fans & AC \u2014 auto-ranks the best MiBoxer remotes & builds the stencil!',
         run: () => h.onOpenRecommender ? h.onOpenRecommender() : openDeviceRecommenderWizard({})
       },
@@ -2907,7 +4734,7 @@
         icon: wipCount > 0 ? '\uD83D\uDCC2' : '\u2728',
         title: wipCount > 0 ? `Resume WIP Draft (${wipCount}) or Template` : 'Create from Starter Template',
         desc: wipCount > 0 ? `Jump right back into your saved work-in-progress stencil draft (or pick a template).` : 'Start from a Hybrid Arc + Bar Slider or Room Rocker template and customise labels & glow.',
-        run: () => h.onOpenStencil && h.onOpenStencil(wipCount > 0 ? 'resume_draft' : 'template_edit')
+        run: () => wipCount > 0 ? openWipDraftsManager(h) : (h.onOpenStencil && h.onOpenStencil('template_edit'))
       },
       {
         id: 'mapper',
@@ -2983,6 +4810,18 @@
   root.MiLightRemoteStudio = {
     version: '2.5.0',
     normalizeTouchZones, defaultCalibration, resolvePhysicalToCustomAction, resolveCustomToPhysicalAction, mountInteractiveStage, mountPeelableStage, downloadTextFile, mountShowcaseTour, mountWorkflowLauncher,
-    buildPodOrderPayload, buildOneToOnePrintSvg, openPrintSheetWindow, openFaciaDesigner, openDeviceRecommenderWizard, loadWipDrafts
+    buildPodOrderPayload, buildOneToOnePrintSvg, openPrintSheetWindow, openFaciaDesigner, openSampleRemotesBrowser, openDeviceRecommenderWizard, loadWipDrafts, loadPublishedRemotes, openWipDraftsManager, openPublishQrModal, mountPublishedWebRemoteView, dispatchTo3dTwin: (typeof mlrsDispatchTo3dTwin === 'function' ? mlrsDispatchTo3dTwin : null)
   };
+
+  if (typeof window !== 'undefined' && window.location && window.location.search) {
+    try {
+      const qParams = new URLSearchParams(window.location.search);
+      const autoWebId = qParams.get('mlrs_web_remote');
+      if (autoWebId) {
+        const bootFn = () => mountPublishedWebRemoteView(autoWebId, {});
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootFn);
+        else setTimeout(bootFn, 250);
+      }
+    } catch (_) {}
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -29,7 +29,10 @@
   .zpill.active { background:var(--hb-orange); border-color:var(--hb-orange); color:#fff; }
   .ztarget-hint { font-size:11px; font-weight:700; color:var(--blue); margin-bottom:6px; text-align:center; }
   .svg-stage { width:100%; min-height:242px; background:var(--stage); border:1px solid var(--border); border-radius:8px; padding:10px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
-  .svg-stage svg { max-height:225px; max-width:190px; width:auto!important; height:auto!important; display:block; user-select:none; }
+  .svg-stage svg { max-height:225px; max-width:190px; width:auto; height:auto; display:block; user-select:none; }
+  #hbSingleStageWrap { flex: 1 1 auto !important; width: 100% !important; justify-content: center !important; padding: 8px 0 !important; }
+  #hbSingleStage { width: 100% !important; flex: 1 1 auto !important; min-height: 440px !important; padding: 18px !important; }
+  #hbSingleStage svg { width: auto !important; height: clamp(390px, calc(var(--hb-fixed-h, 700px) - 240px), 500px) !important; max-height: none !important; max-width: 100% !important; }
   .rcard-foot { width:100%; margin-top:8px; padding:6px 8px; border-radius:6px; background:#fff; border:1px solid var(--border); font-family:monospace; font-size:11px; color:var(--muted); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mbx-hit { cursor:pointer; }
   .mbx-hit.zone-active > circle, .mbx-hit.zone-active > rect, circle.mbx-hit.zone-active, rect.mbx-hit.zone-active { stroke:var(--hb-orange)!important; stroke-width:2.5px!important; }
@@ -91,7 +94,7 @@
   #tab_remotes, #tab_sandbox, #tab_real, #tab_3d, #tab_settings { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
   @media (max-width: 1060px) { .hb-cockpit { grid-template-columns: 1fr; } }
   .hb-pane { background: var(--stage); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; box-sizing: border-box; }
-  .hb-rem-list { display: flex; flex-direction: column; gap: 7px; max-height: 540px; overflow-y: auto; padding-right: 3px; }
+  .hb-rem-list { display: flex; flex-direction: column; gap: 7px; flex: 1 1 0px !important; min-height: 0 !important; max-height: none !important; overflow-y: auto; padding: 4px 4px 6px 2px; }
   .hb-rem-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border-radius: 10px; background: #fff; border: 1.5px solid var(--border); cursor: pointer; transition: border-color .14s; }
   .hb-rem-item.active { border-color: var(--hb-orange); box-shadow: 0 0 0 2px rgba(245,158,11,0.18); }
   .hb-subtabs { display: flex; gap: 5px; background: #fff; padding: 4px; border-radius: 9px; border: 1px solid var(--border); margin-bottom: 12px; flex-wrap: wrap; }
@@ -99,7 +102,36 @@
   .hb-subtab.active { background: var(--hb-orange); color: #fff; }
   .hb-subbody { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px; flex: 0 1 auto; }
 
-</style>
+
+    /* Mini Remote Thumbnail in 1. Registered Remotes + Full-Size Center Hero Stage */
+    .hb-rem-thumb {
+      width: 38px !important;
+      height: 50px !important;
+      min-width: 38px !important;
+      flex: 0 0 38px !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 2px;
+      overflow: hidden;
+    }
+    .hb-rem-thumb svg {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: 34px !important;
+      max-height: 46px !important;
+      min-height: 0 !important;
+      display: block !important;
+      flex-shrink: 0 !important;
+    }
+    #heroStage, .hero-stage, [id*="Stage" i] > svg {
+      max-height: none !important;
+    }
+
+  </style>
 </head>
 <body>
 <div class="hb-app-frame">
@@ -357,8 +389,8 @@
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=1795659607"></script>
-<script src="./remote_studio.js?v=1795659607"></script>
+<script src="./miboxer_catalog.js?v=1795763666"></script>
+<script src="./remote_studio.js?v=1795763666"></script>
 <script src="./three.min.js"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -755,7 +787,7 @@ function renderHbLinkedStudio() {
       physicalModel: pMod,
       uid: `hbp_${cId}`,
       maxHeight: 'clamp(360px, calc(var(--hb-fixed-h, 700px) - 255px), 580px)',
-      squareHeight: 'clamp(330px, calc(var(--hb-fixed-h, 700px) - 275px), 500px)',
+      squareHeight: 'clamp(390px, calc(var(--hb-fixed-h, 700px) - 245px), 500px)',
       facia: custObj.facia,
       touchZones: custObj.touch_zones,
       calibration: custObj.calibration,
@@ -796,19 +828,22 @@ function renderRemotesGrid() {
     const linkedFirst = remotes.find((x) => findHbLinkedPair(x));
     hbSelectedDevId = getDevId(linkedFirst || remotes[0]);
   }
-  g.innerHTML = remotes.map((r) => {
+  g.innerHTML = remotes.map((r, _rIdx) => {
     const devId = getDevId(r), hex = getHex(devId), vm = r.visual_model || r.model || 'FUT089';
     if (activeZoneByDev[devId] === undefined) activeZoneByDev[devId] = 1;
     const isSel = Number(hbSelectedDevId) === devId;
     const p = findHbLinkedPair(r);
     const linkTag = p ? (isHbCustomRem(r) ? `<div style="color:#16a34a;font-size:10.5px;font-weight:800">🔗 Live ${getHex(getDevId(p.physical))}</div>` : `<div style="color:#0284c7;font-size:10.5px;font-weight:800">🔗 Overlay ${getHex(getDevId(p.custom))}</div>`) : '';
     return `<div class="hb-rem-item ${isSel ? 'active' : ''}" onclick="hbSelectStudioRemote(${devId})">
-      <div style="min-width:0">
-        <div style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name || vm}</div>
-        <div style="font-size:11px;color:var(--muted);font-family:monospace">${vm} • ${hex}</div>
-        ${linkTag}
+      <div style="display:flex;align-items:center;gap:9px;width:100%;min-width:0">
+        ${renderSidebarThumbSvg(r, _rIdx)}
+        <div style="flex:1;min-width:0">
+          <div style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name || vm}</div>
+          <div style="font-size:11px;color:var(--muted);font-family:monospace">${vm} &bull; ${hex}</div>
+          ${linkTag}
+        </div>
+        <span class="src-pill" id="spill_${devId}" style="flex-shrink:0">Z${activeZoneByDev[devId]}</span>
       </div>
-      <span class="src-pill" id="spill_${devId}">Z${activeZoneByDev[devId]}</span>
     </div>`;
   }).join('');
 
@@ -842,7 +877,7 @@ function renderRemotesGrid() {
       singleWrap.style.display = 'flex';
       mountSvgInto('hbSingleStage', cur, `hb_full_${curId}`);
       const sSvg = document.querySelector('#hbSingleStage svg');
-      if (sSvg) { sSvg.style.maxHeight = '465px'; sSvg.style.height = '100%'; sSvg.style.width = 'auto'; }
+      if (sSvg) { sSvg.removeAttribute('width'); sSvg.removeAttribute('height'); }
     }
   } else if (singleWrap) {
     singleWrap.style.display = 'none';
@@ -1763,6 +1798,30 @@ function createCutawaySmartHome3D(opts) {
   };
 })();
 window.addEventListener('DOMContentLoaded', initUi);
-</script>
+
+    function renderSidebarThumbSvg(rem, idx) {
+      const Cat = window.MiBoxerCatalog;
+      if (!Cat || !Cat.renderModelSvg) return '';
+      const rawId = rem.visual_model || rem.model || 'FUT089';
+      let mod = (Cat.MODELS || []).find(m => m.id === rawId);
+      if (!mod) {
+        const mBase = String(rawId).match(/^CUST_([A-Z0-9]+?)_/i);
+        const guessId = (rem.base_model || rem.baseModel || (mBase && mBase[1]) || 'B8').toUpperCase();
+        mod = (Cat.MODELS || []).find(m => m.id === guessId) || Cat.MODELS[0];
+      }
+      try {
+        return `<div class="hb-rem-thumb">${Cat.renderModelSvg(mod, {
+          size: 'thumb',
+          uid: 'hb_side_' + idx,
+          facia: rem.facia || mod.facia || null,
+          touchZones: rem.touch_zones || rem.touchZones || mod.touchZones || null,
+          activeZone: Number(rem.activeZone ?? 1)
+        })}</div>`;
+      } catch (e) {
+        return '';
+      }
+    }
+
+  </script>
 </body>
 </html>
