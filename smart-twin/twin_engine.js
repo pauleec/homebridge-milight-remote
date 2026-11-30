@@ -506,7 +506,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       targetBar = tz.cct_bar; pref = 'cct_seg_';
     } else if ((a === 'color_temp' || a === 'kelvin') && tz.sat_bar && tz.sat_bar.enabled && ((tz.sat_bar.zone_mask ?? 65535) & zBit)) {
       targetBar = tz.sat_bar; pref = 'sat_seg_';
-    } else if ((a === 'brightness' || a === 'level') && tz.bri_bar && tz.bri_bar.enabled && ((tz.bri_bar.zone_mask ?? 65535) & zBit)) {
+    } else if (a === 'brightness' || a === 'level') { if (tz.bri_bar && tz.bri_bar.enabled && ((tz.bri_bar.zone_mask ?? 65535) & zBit)) { targetBar = tz.bri_bar; pref = 'bri_seg_'; } else if (String((linkedRem && linkedRem.hex_id) || '').toUpperCase() === '0X3DB8') { return 'brightness'; } } if (false) {
       targetBar = tz.bri_bar; pref = 'bri_seg_';
     }
 
@@ -583,7 +583,7 @@ class SmartHomeTwinEngine extends EventEmitter {
     const sig = `${hex}:${z}:${act}:${val}`;
     const now = Date.now();
     if (!this._rawDedup) this._rawDedup = new Map();
-    if (now - (this._rawDedup.get(sig) || 0) < 130) return true;
+    if (now - (this._rawDedup.get(sig) || 0) < 420) return true;
     this._rawDedup.set(sig, now);
     const mark = this.uiTxMarks.get(`${hex.toUpperCase()}:${z}`) || this.uiTxMarks.get(`${hex}:${z}`);
     if (mark && (now - mark.ts < 950)) return true;
@@ -692,6 +692,14 @@ class SmartHomeTwinEngine extends EventEmitter {
     if (this.mqtt) this.mqtt.publish('milight/ha_events', JSON.stringify(this.lastEvent), false);
 
     const linkedList = (this.hubLinksByPhysHex && this.hubLinksByPhysHex.get(String(rem.hex || '').toUpperCase())) || [];
+    if (srcKind === 'rf') {
+      if (!this._rfActDebounce) this._rfActDebounce = new Map();
+      const isContinuous = (normAct === 'hue' || normAct === 'brightness' || normAct === 'kelvin' || normAct === 'color_temp' || normAct === 'saturation');
+      const dbKey = `${String(rem.hex || '').toUpperCase()}:${z}:${normAct}`;
+      const prevTs = this._rfActDebounce.get(dbKey) || 0;
+      if (!isContinuous && (Date.now() - prevTs) < 420) return;
+      this._rfActDebounce.set(dbKey, Date.now());
+    }
     let touched = [];
     if (srcKind === 'rf' && linkedList.length) {
       this.lastEvent.linkedTargets = [];
