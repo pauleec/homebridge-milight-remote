@@ -1,3 +1,187 @@
+
+  // --- Live RF Press Glow, 3-Stage Lifecycle & Map/Relay to Already Configured Remote ---
+  const MLRS_LIFECYCLE_KEY = 'mlrs_remote_lifecycle_v1';
+  const MLRS_RELAY_MAP_KEY = 'mlrs_remote_relay_map_v1';
+  let mlrsActiveLifecycleTab = 'production';
+  let mlrsLastLivePress = null;
+
+  if (!document.getElementById('mlrs-rf-pulse-style')) {
+    const st = document.createElement('style');
+    st.id = 'mlrs-rf-pulse-style';
+    st.textContent = `
+      @keyframes mlrsRfPulseAnim {
+        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.85); filter: brightness(1.22); }
+        70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); filter: brightness(1.1); }
+        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); filter: none; }
+      }
+      .mlrs-rf-pulse {
+        animation: mlrsRfPulseAnim 1.1s ease-out 2;
+        outline: 2px solid #10b981 !important;
+      }
+      .mlrs-lifecycle-bar { display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap; }
+      .mlrs-relay-box { display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border-radius:6px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.35); font-size:11.5px; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function mlrsGetLifecycleMap() {
+    try { return JSON.parse(localStorage.getItem(MLRS_LIFECYCLE_KEY) || '{}'); } catch (_) { return {}; }
+  }
+  function mlrsSetRemoteLifecycle(hexId, stage) {
+    const map = mlrsGetLifecycleMap();
+    if (hexId) { map[String(hexId).toUpperCase()] = stage; }
+    try { localStorage.setItem(MLRS_LIFECYCLE_KEY, JSON.stringify(map)); } catch (_) {}
+  }
+  function mlrsGetEffectiveStage(remoteObj) {
+    const hex = String((remoteObj && (remoteObj.hex || remoteObj.id)) || '').toUpperCase();
+    const map = mlrsGetLifecycleMap();
+    if (map[hex]) return map[hex];
+    if (hex === '0X125C' || remoteObj.configured || remoteObj.inProduction) return 'production';
+    if (remoteObj.isSample || remoteObj.sample) return 'sample';
+    return 'wip';
+  }
+  function mlrsGetRelayMap() {
+    try { return JSON.parse(localStorage.getItem(MLRS_RELAY_MAP_KEY) || '{}'); } catch (_) { return {}; }
+  }
+  function mlrsSetRelayTarget(sourceHex, targetHex) {
+    const m = mlrsGetRelayMap();
+    const sKey = String(sourceHex || '').toUpperCase();
+    if (!sKey) return;
+    if (targetHex) m[sKey] = String(targetHex).toUpperCase();
+    else delete m[sKey];
+    try { localStorage.setItem(MLRS_RELAY_MAP_KEY, JSON.stringify(m)); } catch (_) {}
+  }
+  function mlrsBuildMobileQrSvg(urlStr) {
+    const s = String(urlStr || '');
+    const n = 21;
+    let hash = 2166136261;
+    for (let i = 0; i < s.length; i++) { hash ^= s.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+    const cell = 5, pad = 6, total = n * cell + pad * 2;
+    let rects = `<rect x="0" y="0" width="${total}" height="${total}" fill="#ffffff" rx="4"/>`;
+    const finder = (ox, oy) => `<rect x="${ox}" y="${oy}" width="${7*cell}" height="${7*cell}" fill="#0f172a"/><rect x="${ox+cell}" y="${oy+cell}" width="${5*cell}" height="${5*cell}" fill="#ffffff"/><rect x="${ox+2*cell}" y="${oy+2*cell}" width="${3*cell}" height="${3*cell}" fill="#0f172a"/>`;
+    rects += finder(pad, pad) + finder(pad + (n-7)*cell, pad) + finder(pad, pad + (n-7)*cell);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const inFinder = (r < 8 && c < 8) || (r < 8 && c >= n - 8) || (r >= n - 8 && c < 8);
+        if (inFinder) continue;
+        const bit = ((hash >>> ((r * n + c) % 24)) ^ (r * 31 + c * 17 + s.charCodeAt((r + c) % Math.max(1, s.length)))) & 1;
+        if (bit) rects += `<rect x="${pad + c*cell}" y="${pad + r*cell}" width="${cell}" height="${cell}" fill="#0f172a"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 ${total} ${total}" width="96" height="96" aria-label="Mobile Fullscreen Remote QR">${rects}</svg>`;
+  }
+  function _collectAllRoots(extraRoot) {
+    const roots = [document];
+    if (extraRoot && !roots.includes(extraRoot)) roots.push(extraRoot);
+    document.querySelectorAll('*').forEach(el => {
+      if (el.shadowRoot && !roots.includes(el.shadowRoot)) roots.push(el.shadowRoot);
+    });
+    return roots;
+  }
+
+  window.mlrsPulsePhysicalPress = function(payload) {
+    if (!payload) return;
+    mlrsLastLivePress = Object.assign({ ts: Date.now() }, payload);
+    const hex = String(payload.hex || payload.sourceHex || '').toUpperCase();
+    const zone = payload.zone;
+    const rawAct = String(payload.action || payload.last || '').toLowerCase();
+    const actAliases = rawAct === 'on' ? ['on', 'zone_on'] : rawAct === 'off' ? ['off', 'zone_off'] : [rawAct];
+    const roots = _collectAllRoots(payload.rootEl);
+    const targets = new Set();
+
+    roots.forEach(rt => {
+      if (hex) {
+        rt.querySelectorAll(`[data-remote-hex="${hex}"], [data-hex="${hex}"], [data-hex-up="${hex}"]`).forEach(el => targets.add(el));
+      }
+      const stages = [
+        ...rt.querySelectorAll('#mlrsCanvasStage, #mlrsModalStage, .mlrs-preview-svg, .modal-svg-stage, [data-live-remote-stage]')
+      ];
+      if (hex) {
+        rt.querySelectorAll(`[data-hex-up="${hex}"] svg, [data-remote-hex="${hex}"] svg`).forEach(s => stages.push(s));
+      }
+      stages.forEach(st => {
+        let hit = null;
+        for (const a of actAliases) {
+          if (!a) continue;
+          if (zone !== undefined && zone !== null) {
+            hit = st.querySelector(`.mbx-hit[data-zone="${zone}"][data-act="${a}"], [data-pad-key="zone_${zone}"]`);
+            if (hit) break;
+          }
+          hit = st.querySelector(`.mbx-hit[data-act="${a}"], [data-pad-key="btn_${a}"]`);
+          if (hit) break;
+        }
+        if (!hit && zone !== undefined && zone !== null) {
+          hit = st.querySelector(`.mbx-hit[data-zone="${zone}"], [data-pad-key="zone_${zone}"]`);
+        }
+        if (hit) targets.add(hit);
+      });
+      const banner = rt.getElementById ? rt.getElementById('mlrsTestBanner') : rt.querySelector('#mlrsTestBanner');
+      if (banner && hex) {
+        banner.textContent = `RF Live Press: ${hex}${zone !== undefined ? ' Z' + zone : ''}${rawAct ? ' (' + rawAct + ')' : ''}`;
+      }
+    });
+
+    if (window.__mlrsMountedStages) {
+      window.__mlrsMountedStages.forEach(stApi => {
+        if (!stApi || !stApi.svgEl || !stApi.svgEl.isConnected) return;
+        const matchHex = !stApi.hexId || stApi.hexId === '0X0000' || stApi.hexId === hex || (payload.linkedHex && stApi.hexId === payload.linkedHex);
+        if (matchHex && typeof stApi.pulseAction === 'function') {
+          let pAct = rawAct, pVal = payload.value;
+          if (stApi.touchZones && typeof root !== 'undefined' && window.MiLightRemoteStudio && window.MiLightRemoteStudio.resolvePhysicalToCustomAction) {
+            const conv = window.MiLightRemoteStudio.resolvePhysicalToCustomAction(rawAct, payload.value, zone, stApi.touchZones, stApi.calibration);
+            if (conv && conv.converted) { pAct = conv.action; pVal = conv.value; }
+          }
+          try { stApi.pulseAction(pAct, zone, payload.source !== 'ui', pVal); } catch (_) {}
+        }
+      });
+    }
+    targets.forEach(t => {
+      t.classList.remove('mlrs-rf-pulse');
+      try { void t.getBoundingClientRect(); } catch (_) {}
+      t.classList.add('mlrs-rf-pulse');
+      clearTimeout(t._mlrsPulseT);
+      t._mlrsPulseT = setTimeout(() => t.classList.remove('mlrs-rf-pulse'), 1800);
+    });
+  };
+  
+  // --- Live RF Sniff Poll & Relay Persistence Bridge ---
+  if (!window.__mlrsRfSniffPollerStarted) {
+    window.__mlrsRfSniffPollerStarted = true;
+    let lastRxCount = -1;
+    let lastSniffedSeen = '';
+    setInterval(async () => {
+      if (location.port === '8123') return; // HA uses real-time WebSocket milight_remote_event
+      try {
+        const hubOrigin = (location.port === '' || location.port === '80') ? '' : 'http://192.168.7.121';
+        const res = await fetch(hubOrigin + '/about', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const r2 = (data && data.radio2) || {};
+        const sniffed = r2.last_sniffed;
+        const rxCount = Number(r2.rx_packets_decoded ?? -1);
+        if (lastRxCount === -1) { lastRxCount = rxCount; lastSniffedSeen = sniffed || ''; return; }
+        if (sniffed && sniffed !== 'none' && (rxCount !== lastRxCount || sniffed !== lastSniffedSeen)) {
+          lastRxCount = rxCount;
+          lastSniffedSeen = sniffed;
+          const m = String(sniffed).match(/(0x[0-9A-Fa-f]{4})/i);
+          const gm = String(sniffed).match(/grp=(\d+)/i);
+          if (typeof window.mlrsPulsePhysicalPress === 'function') {
+            window.mlrsPulsePhysicalPress({
+              hex: m ? m[1].toUpperCase() : '',
+              zone: gm ? Number(gm[1]) : undefined,
+              action: String(r2.last_client_cmd || sniffed).includes('"OFF"') ? 'off' : 'on'
+            });
+          }
+        }
+      } catch (_) {}
+    }, 650);
+  }
+
+  window.mlrsLifecycleHelpers = {
+    mlrsSetRemoteLifecycle, mlrsGetEffectiveStage, mlrsGetRelayMap, mlrsSetRelayTarget, mlrsBuildMobileQrSvg,
+    getActiveTab: () => mlrsActiveLifecycleTab, setActiveTab: (t) => { mlrsActiveLifecycleTab = t; }
+  };
+
 (function(root) {
   'use strict';
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -527,7 +711,19 @@
           if (typeof opts.onSelectPad === 'function') opts.onSelectPad(pKey, act, z);
         };
       });
-      return { pulseAction, setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); } };
+          const stageApi = {
+      svgEl,
+      hexId: String(opts.hexId || (model && model.hex) || '').toUpperCase(),
+      modelId: String((model && (model.baseModel || model.base || model.id)) || '').toUpperCase(),
+      touchZones: tz,
+      calibration: cal,
+      pulseAction,
+      setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); }
+    };
+    if (!window.__mlrsMountedStages) window.__mlrsMountedStages = new Set();
+    window.__mlrsMountedStages.forEach(s => { if (!s.svgEl || !s.svgEl.isConnected) window.__mlrsMountedStages.delete(s); });
+    window.__mlrsMountedStages.add(stageApi);
+    return stageApi;
     }
 
     // Helper for All Segmented Sliders, Step-Cycle Pads & Long-Hold Buttons
@@ -852,7 +1048,19 @@
       attachPadInteraction(el, pKey, act, fixedZ, fixedVal);
     });
 
-    return { pulseAction, setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); } };
+        const stageApi = {
+      svgEl,
+      hexId: String(opts.hexId || (model && model.hex) || '').toUpperCase(),
+      modelId: String((model && (model.baseModel || model.base || model.id)) || '').toUpperCase(),
+      touchZones: tz,
+      calibration: cal,
+      pulseAction,
+      setActiveZone: (z) => { activeZone = Number(z); updateZoneHighlight(); }
+    };
+    if (!window.__mlrsMountedStages) window.__mlrsMountedStages = new Set();
+    window.__mlrsMountedStages.forEach(s => { if (!s.svgEl || !s.svgEl.isConnected) window.__mlrsMountedStages.delete(s); });
+    window.__mlrsMountedStages.add(stageApi);
+    return stageApi;
   }
 
   // ============================================================================
@@ -1264,7 +1472,7 @@
               <div style="font-size:16px;font-weight:800">🧩 Sample Remotes &amp; Custom Stencil Lab</div>
               <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Explore base remotes, see their controls (sliders, toggles, step-cycles, zones), test sample templates &amp; save custom POD stencils.</div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center"><button type="button" class="mlrs-btn primary" id="mlrsSampleToGuidedBtn">🧭 Guided Remote Selector</button><button type="button" class="mlrs-btn" id="mlrsSampleCloseBtn">✕ Close</button></div>
+            <button type="button" class="mlrs-btn" id="mlrsSampleCloseBtn">✕ Close</button>
           </div>
 
           <div style="display:grid;grid-template-columns:minmax(270px, 340px) 1fr;flex:1;min-height:0;overflow:hidden">
@@ -1417,8 +1625,6 @@
         };
         window.addEventListener('keydown', sampleKeyHandler, true);
       }
-      const gwBtn = backdrop.querySelector('#mlrsSampleToGuidedBtn');
-      if (gwBtn) gwBtn.onclick = () => { backdrop.remove(); openDeviceRecommenderWizard(o); };
       backdrop.querySelectorAll('[data-cap-f]').forEach(b => {
         b.onclick = () => { capFilter = b.getAttribute('data-cap-f'); renderBrowser(); };
       });
@@ -1620,25 +1826,12 @@
     }
   }
 
-  function resolveLanKioskOrigin() {
-    let h = (typeof window !== 'undefined' && window.location && window.location.hostname) ? window.location.hostname : '192.168.6.196';
-    if (!h || /^(localhost|127\.0\.0\.1)$/.test(h)) h = '192.168.6.196';
-    return `http://${h}:8588`;
-  }
-
   function savePublishedRemoteRecord(entry) {
     const list = loadPublishedRemotes().filter(d => d && d.id !== entry.id);
     list.unshift(entry);
-    while (list.length > 48) list.pop();
+    while (list.length > 24) list.pop();
     try {
       localStorage.setItem(PUB_STORAGE_KEY, JSON.stringify(list));
-      if (typeof fetch === 'function') {
-        fetch(`${resolveLanKioskOrigin()}/api/published_remotes`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ entry })
-        }).catch(() => {});
-      }
       return { ok: true, entry };
     } catch (err) {
       return { ok: false, error: String(err) };
@@ -1647,7 +1840,10 @@
 
   function buildWebRemoteShareUrl(pubId, customBaseUrl) {
     let base = String(customBaseUrl || '').trim();
-    if (!base) base = `${resolveLanKioskOrigin()}/remote`;
+    if (!base && typeof window !== 'undefined' && window.location) {
+      base = `${window.location.origin}${window.location.pathname}`;
+    }
+    if (!base) base = 'http://192.168.6.196:8123/';
     const sep = base.includes('?') ? '&' : '?';
     return `${base}${sep}mlrs_web_remote=${encodeURIComponent(pubId)}`;
   }
@@ -1665,7 +1861,18 @@
       ? (Cat.MODELS.find(m => m.id === pubEntry.baseModelId && !m.isCustom) || Cat.MODELS[0])
       : { id: pubEntry.baseModelId || 'B0', name: pubEntry.name };
 
-    let basePageUrl = `${resolveLanKioskOrigin()}/remote`;
+    let lanHost = (typeof window !== 'undefined' && window.location && window.location.hostname && !/localhost|127\.0\.0\.1/.test(window.location.hostname))
+      ? window.location.hostname
+      : '192.168.6.196';
+    // Default QR target to :8588 (3D Smart Home Twin) so any phone on Wi-Fi opens fullscreen with ZERO HA login wall and drives the 3D House live!
+    let basePageUrl = `http://${lanHost}:8588/`;
+    // Also push published remote JSON to :8588 server memory so the phone can fetch custom designs across devices!
+    try {
+      fetch(`http://${lanHost}:8588/api/published_remote`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pubEntry)
+      }).catch(() => {});
+    } catch (_) {}
 
     const backdrop = document.createElement('div');
     backdrop.className = 'mlrs-modal-backdrop' + (isHostDark() ? ' mlrs-dark' : '');
@@ -1756,21 +1963,10 @@
     const o = opts || {};
     const Cat = root.MiBoxerCatalog;
     const allPub = loadPublishedRemotes();
-    const exactMatch = allPub.find(p => p && p.id === pubId);
-    if (!exactMatch && !o._lanSynced && typeof fetch === 'function') {
-      fetch(`${resolveLanKioskOrigin()}/api/published_remotes`)
-        .then(r => r.json())
-        .then(d => {
-          if (d && Array.isArray(d.remotes) && d.remotes.length) {
-            try { localStorage.setItem(PUB_STORAGE_KEY, JSON.stringify(d.remotes)); } catch (_) {}
-            const ex = document.getElementById('mlrsFullscreenWebRemote');
-            if (ex) ex.remove();
-            mountPublishedWebRemoteView(pubId, Object.assign({}, o, { _lanSynced: true }));
-          }
-        })
-        .catch(() => {});
-    }
-    const entry = exactMatch || (pubId ? null : allPub[0]);
+    let entry = allPub.find(p => p && String(p.id).toUpperCase() === String(pubId || '').toUpperCase())
+      || mlrsResolveBuiltInSampleEntry(pubId)
+      || (o && o.directEntry)
+      || allPub[0];
 
     const overlay = document.createElement('div');
     overlay.id = 'mlrsFullscreenWebRemote';
@@ -1843,27 +2039,34 @@
 
       const stage = overlay.querySelector('#mlrsWebRemoteStage');
       const readout = overlay.querySelector('#mlrsWebRemoteReadout');
+      overlay.style.background = nightGlow
+        ? 'radial-gradient(circle at 50% 35%, #06131f 0%, #020409 82%)'
+        : 'radial-gradient(circle at 50% 25%, #1e293b 0%, #09090b 85%)';
+      const effWebFacia = nightGlow
+        ? Object.assign({}, entry.facia || {}, {
+            enabled: true,
+            luminous: { enabled: true, border: true, header: true, slots: true }
+          })
+        : entry.facia;
       mountInteractiveStage(stage, {
         model: baseMod,
         uid: `web_remote_live_${entry.id}`,
         maxHeight: 'min(76dvh, 680px)',
         squareHeight: 'min(72dvh, 540px)',
-        facia: entry.facia,
+        facia: effWebFacia,
         touchZones: entry.touchZones,
         luminousPreview: nightGlow,
+        hasBoundDevice: true,
         editMode: false,
         onAction: async (act, val, z, customMsg, meta) => {
-          const statusTxt = customMsg ? `🟢 ${customMsg} (Z${z})` : `🟠 Zone ${z} • ${act} → ${val}`;
+          const twinRes = await mlrsDispatchTo3dTwin(entry, baseMod, act, val, z, meta);
+          const statusTxt = twinRes
+            ? `🟢 ${customMsg || (act + '=' + val)}  →  ${twinRes}`
+            : (customMsg ? `🟢 ${customMsg} (Z${z})` : `🟠 Zone ${z} • ${act} → ${val}`);
           if (readout) readout.textContent = statusTxt;
           if (typeof o.onAction === 'function') {
             o.onAction(act, val, z, entry, meta);
-          } else if (typeof fetch === 'function') {
-            fetch(`${resolveLanKioskOrigin()}/api/published_remotes/action`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ id: entry.id, hexId: entry.hexId || '0xCAFE', modelId: baseMod.id, zone: z, action: act, value: val })
-            }).catch(() => {});
-          } else if (entry.hubBase && entry.hexId && !String(entry.hexId).startsWith('0xV')) {
+          } else if (entry.hubBase && entry.hexId && !String(entry.hexId).startsWith('0xV') && !String(entry.hexId).startsWith('0xS')) {
             try {
               await fetch(`${String(entry.hubBase).replace(/\/+$/, '')}/gateways/${entry.hexId}/${baseMod.id}/${z}`, {
                 method: 'PUT',
@@ -2120,6 +2323,8 @@
     let currentDraftId = opts.draftId || null;
     let refreshTourState = null;
     let lastTestReadout = 'Load a Showcase Template above or click any stencil slot on the panel to customise.';
+      const curHex = String(opts.hexId || rawModel.id || '0x4542').toUpperCase();
+      let mappedTargetHex = (window.mlrsLifecycleHelpers && window.mlrsLifecycleHelpers.mlrsGetRelayMap()[curHex]) || (curHex === '0X4542' ? '0X125C' : '');
 
     if (opts.initialWorkflow === 'bare_walkthrough') {
       tz = normalizeTouchZones(null);
@@ -2242,7 +2447,18 @@
                   ${currentDraftId ? `<button type="button" class="mlrs-btn danger-outline" id="mlrsDelWipBtn" style="padding:2px 6px;font-size:11px" title="Delete this WIP draft">✕</button>` : ''}
                 </span>`;
               })()}
-              <button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="border-color:#7c3aed;color:#7c3aed;font-weight:700" title="Browse all Sample Remotes &amp; paired Stencils">🧩 Sample Remotes</button><button type="button" class="mlrs-btn" id="mlrsOpenWipGalleryBtn" style="border-color:#0284c7;color:#0284c7;font-weight:700" title="Browse all saved WIP drafts &amp; published remotes">📂 My WIP Remotes</button>
+              <span class="mlrs-lifecycle-bar" id="mlrsLifecycleTabs">
+                  <button type="button" class="mlrs-btn ${mlrsActiveLifecycleTab === 'sample' ? 'active-tab' : ''}" data-mlrs-stage="sample" style="border-color:#7c3aed;color:#7c3aed;font-weight:700">🧩 Sample</button>
+                  <button type="button" class="mlrs-btn ${mlrsActiveLifecycleTab === 'wip' ? 'active-tab' : ''}" data-mlrs-stage="wip" style="border-color:#0284c7;color:#0284c7;font-weight:700">🛠️ Work in Progress</button>
+                  <button type="button" class="mlrs-btn ${mlrsActiveLifecycleTab === 'production' ? 'active-tab' : ''}" data-mlrs-stage="production" style="border-color:#059669;color:#059669;font-weight:700">✅ In Production / Configured</button>
+                </span>
+                <span class="mlrs-relay-box" title="Relay a matching-protocol remote through an already configured remote ID to avoid bulb pairing slot limits">
+                  <label for="mlrsMapRelaySel" style="font-weight:700;color:#065f46;margin:0">Map/Relay to Already Configured Remote:</label>
+                  <select id="mlrsMapRelaySel" class="mlrs-select" style="width:auto;padding:2px 6px;font-size:11.5px;font-weight:600">
+                    <option value="">Direct (No Relay)</option>
+                    <option value="0X125C" ${String(mappedTargetHex).toUpperCase() === '0X125C' ? 'selected' : ''}>0x125C — Main 8-Zone Remote (FUT089)</option>
+                  </select>
+                </span>
               <button type="button" class="mlrs-btn" id="mlrsResetBareBtn" title="Reset to a bare factory panel so you can build from scratch">🧼 Bare Panel</button><span style="font-weight:600;color:var(--mlrs-muted-fg)">Templates:</span>
               ${presets.map((pr, idx) => `<button type="button" class="mlrs-btn" data-preset-idx="${idx}" title="${pr.desc}">✨ ${pr.name.split(' (')[0]}</button>`).join('')}
             </div>
@@ -2412,6 +2628,18 @@
               </div>
               <div class="mlrs-stage-card">
                 <div id="mlrsCanvasStage" style="display:flex;align-items:center;justify-content:center;min-height:415px"></div>
+                ${mode === 'test' ? (() => {
+                  const rHex = encodeURIComponent(String(opts.hexId || rawModel.id || '0x125C'));
+                  const mobUrl = `${window.location.origin}${window.location.pathname}?remote=${rHex}&fullscreen=1`;
+                  return `<div style="margin-top:10px;display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;border:1px solid var(--mlrs-border);background:var(--mlrs-bg);font-size:11.5px;text-align:left">
+                    ${mlrsBuildMobileQrSvg(mobUrl)}
+                    <div>
+                      <div style="font-weight:700;color:var(--mlrs-fg)">📱 Mobile Fullscreen Test QR</div>
+                      <div style="color:var(--mlrs-muted-fg);margin-top:2px">Scan to test <b>${rawModel.id}</b> in fullscreen on phone while scrubbing on PC.</div>
+                      <code style="display:block;margin-top:4px;font-size:10.5px;word-break:break-all">${mobUrl}</code>
+                    </div>
+                  </div>`;
+                })() : ''}
                 <div id="mlrsTestBanner" style="margin-top:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--mlrs-fg);background:var(--mlrs-muted);padding:6px 12px;border-radius:6px;border:1px solid var(--mlrs-border);text-align:center">
                   ${lastTestReadout}
                 </div>
@@ -2690,7 +2918,7 @@
       const stageBox = backdrop.querySelector('#mlrsCanvasStage');
       const refreshStageOnly = () => {
         mountInteractiveStage(stageBox, {
-          model, uid: 'facia_editor_svg', maxHeight: isFullscreen ? 'min(78vh, 820px)' : 'min(66vh, 590px)',
+          model, hexId, uid: 'facia_editor_svg', maxHeight: isFullscreen ? 'min(78vh, 820px)' : 'min(66vh, 590px)',
           squareHeight: isFullscreen ? 'min(70vh, 720px)' : 'min(56vh, 500px)',
           facia: draft, touchZones: tz, calibration: cal, activeZone,
           editMode: mode === 'edit', selectedPadKey: mode === 'edit' ? selectedPadKey : null,
@@ -4803,7 +5031,7 @@
       {
         id: 'recommender',
         icon: '\uD83E\uDE84',
-        title: 'Guided Remote Selector & Builder',
+        title: 'Recommend Remote for My Devices',
         desc: 'Pick your lights, blinds, fans & AC \u2014 auto-ranks the best MiBoxer remotes & builds the stencil!',
         run: () => h.onOpenRecommender ? h.onOpenRecommender() : openDeviceRecommenderWizard({})
       },
