@@ -1917,22 +1917,22 @@
 
     if (m.layout === 'fut089') {
       const slots = [
-        { key: 'btn_on',   type: 'rect', act: 'on',  x: 24, y: 24, w: 46, h: 20, rx: 10, label: 'ALL ON' },
-        { key: 'btn_off',  type: 'rect', act: 'off', x: 90, y: 24, w: 46, h: 20, rx: 10, label: 'ALL OFF' },
-        { key: 'hue_ring', type: 'ring', surf: 'hue_ring', act: 'hue', cx: 80, cy: 86, rIn: 19, rOut: 38, label: 'COLOR' },
-        { key: 'center_w', type: 'circle', act: 'set_white', cx: 80, cy: 86, r: 13, label: 'W' },
-        { key: 'bri_bar',  type: 'hbar', surf: 'bri_bar', act: 'brightness', x: 24, y: 132, w: 112, h: 15, label: 'BRIGHTNESS' },
-        { key: 'cct_bar',  type: 'hbar', surf: 'cct_bar', act: 'kelvin',     x: 24, y: 153, w: 112, h: 15, label: 'WARM / COOL' },
-        { key: 'btn_sdn',  type: 'rect', act: 'mode_speed_down', x: 24, y: 175, w: 34, h: 18, rx: 4, label: 'S-' },
-        { key: 'btn_m',    type: 'rect', act: 'mode',            x: 63, y: 175, w: 34, h: 18, rx: 4, label: 'M' },
-        { key: 'btn_sup',  type: 'rect', act: 'mode_speed_up',   x: 102, y: 175, w: 34, h: 18, rx: 4, label: 'S+' }
+        { key: 'hue_ring', type: 'ring', surf: 'hue_ring', act: 'hue', cx: 62, cy: 50, rIn: 16, rOut: 33, label: 'COLOR' },
+        { key: 'cct_bar',  type: 'hbar', surf: 'cct_bar', act: 'kelvin',     x: 22, y: 95,  w: 80, h: 10, label: 'CCT / SAT' },
+        { key: 'bri_bar',  type: 'hbar', surf: 'bri_bar', act: 'brightness', x: 22, y: 115, w: 80, h: 10, label: 'BRIGHTNESS' },
+        { key: 'btn_on',   type: 'rect', act: 'on',              x: 22, y: 136, w: 24, h: 15, rx: 2.5, label: 'ON' },
+        { key: 'btn_w',    type: 'rect', act: 'set_white',       x: 50, y: 136, w: 24, h: 15, rx: 2.5, label: 'W' },
+        { key: 'btn_off',  type: 'rect', act: 'off',             x: 78, y: 136, w: 24, h: 15, rx: 2.5, label: 'OFF' },
+        { key: 'btn_sdn',  type: 'rect', act: 'mode_speed_down', x: 22, y: 154, w: 24, h: 15, rx: 2.5, label: 'S-' },
+        { key: 'btn_m',    type: 'rect', act: 'mode',            x: 50, y: 154, w: 24, h: 15, rx: 2.5, label: 'M' },
+        { key: 'btn_sup',  type: 'rect', act: 'mode_speed_up',   x: 78, y: 154, w: 24, h: 15, rx: 2.5, label: 'S+' }
       ];
-      for (let z = 1; z <= 8; z++) {
-        const row = z <= 4 ? 0 : 1;
-        const colIdx = (z - 1) % 4;
-        slots.push({ key: `zone_${z}`, type: 'rocker', act: 'zone', zone: z, x: 24 + colIdx * 29, y: 200 + row * 44, w: 25, h: 38, rx: 5, label: `${z}` });
+      for (let r = 0; r < 4; r++) {
+        const zL = r * 2 + 1, zR = r * 2 + 2;
+        slots.push({ key: `zone_${zL}`, type: 'rocker', act: 'zone', zone: zL, x: 22, y: 178 + r * 17, w: 38, h: 14, rx: 2.5, label: `${zL}` });
+        slots.push({ key: `zone_${zR}`, type: 'rocker', act: 'zone', zone: zR, x: 64, y: 178 + r * 17, w: 38, h: 14, rx: 2.5, label: `${zR}` });
       }
-      return { vw: 160, vh: 300, outer: { x: 10, y: 6, w: 140, h: 288, rx: 22 }, glass: { x: 14, y: 10, w: 132, h: 280, rx: 19 }, titleY: 19, slots };
+      return { vw: 124, vh: 288, outer: { x: 12, y: 4, w: 100, h: 280, rx: 15 }, glass: { x: 15, y: 7, w: 94, h: 274, rx: 13 }, titleY: 16, slots };
     }
 
     if (m.layout === 'fut092' || m.layout === 'c_wheel' || m.layout === 'c_slot') {
