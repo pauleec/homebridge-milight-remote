@@ -1359,6 +1359,7 @@
 
       const closeModal = () => {
         if (sampleKeyHandler) {
+          window.removeEventListener('keydown', sampleKeyHandler, true);
           document.removeEventListener('keydown', sampleKeyHandler, true);
           sampleKeyHandler = null;
         }
@@ -1367,7 +1368,8 @@
       backdrop.querySelector('#mlrsSampleCloseBtn').onclick = closeModal;
       if (!sampleKeyHandler) {
         sampleKeyHandler = (ev) => {
-          if (!document.body.contains(backdrop)) {
+          if (!document.body.contains(backdrop) && !backdrop.isConnected) {
+            window.removeEventListener('keydown', sampleKeyHandler, true);
             document.removeEventListener('keydown', sampleKeyHandler, true);
             sampleKeyHandler = null;
             return;
@@ -1383,13 +1385,15 @@
             if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
             ev.preventDefault();
             ev.stopPropagation();
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
             const btns = Array.from(backdrop.querySelectorAll('[data-pick-base]'));
             if (!btns.length) return;
             const curIdx = btns.findIndex(b => b.getAttribute('data-pick-base') === selectedModel.id);
             const nextIdx = ev.key === 'ArrowDown'
               ? Math.min(btns.length - 1, (curIdx < 0 ? 0 : curIdx + 1))
               : Math.max(0, (curIdx < 0 ? 0 : curIdx - 1));
-            const found = list.find(x => x.id === btns[nextIdx].getAttribute('data-pick-base'));
+            const targetBtn = btns[nextIdx];
+            const found = list.find(x => x.id === targetBtn.getAttribute('data-pick-base'));
             if (found) {
               const listBox = backdrop.querySelector('#mlrsSampleBaseList');
               if (listBox) savedListScrollTop = listBox.scrollTop;
@@ -1397,12 +1401,21 @@
               selectedTplIdx = 0;
               testStatus = `Switched to ${found.id}`;
               renderBrowser();
+              const updatedListBox = backdrop.querySelector('#mlrsSampleBaseList');
               const updatedBtn = backdrop.querySelector(`[data-pick-base="${found.id}"]`);
-              if (updatedBtn) updatedBtn.scrollIntoView({ block: 'nearest' });
+              if (updatedListBox && updatedBtn) {
+                const btnTop = updatedBtn.offsetTop - updatedListBox.offsetTop;
+                const btnBot = btnTop + updatedBtn.offsetHeight;
+                if (btnBot > updatedListBox.scrollTop + updatedListBox.clientHeight) {
+                  updatedListBox.scrollTop = btnBot - updatedListBox.clientHeight + 8;
+                } else if (btnTop < updatedListBox.scrollTop) {
+                  updatedListBox.scrollTop = Math.max(0, btnTop - 8);
+                }
+              }
             }
           }
         };
-        document.addEventListener('keydown', sampleKeyHandler, true);
+        window.addEventListener('keydown', sampleKeyHandler, true);
       }
       const gwBtn = backdrop.querySelector('#mlrsSampleToGuidedBtn');
       if (gwBtn) gwBtn.onclick = () => { backdrop.remove(); openDeviceRecommenderWizard(o); };
