@@ -580,10 +580,11 @@ class SmartHomeTwinEngine extends EventEmitter {
     else if (d.mode !== undefined) { act = 'mode'; val = Number(d.mode); }
     else if (d.state) { act = String(d.state).toUpperCase() === 'ON' ? 'on' : 'off'; }
     if (!act) return true;
-    const sig = `${hex}:${z}:${act}:${val}`;
     const now = Date.now();
+    if (this._lastActionsRx && (now - (this._lastActionsRx.get(`${hex.toUpperCase()}:${z}`) || 0) < 950)) return true;
+    const sig = `${hex.toUpperCase()}:${z}:${act}:${val}`;
     if (!this._rawDedup) this._rawDedup = new Map();
-    if (now - (this._rawDedup.get(sig) || 0) < 420) return true;
+    if (now - (this._rawDedup.get(sig) || 0) < 220) return true;
     this._rawDedup.set(sig, now);
     const mark = this.uiTxMarks.get(`${hex.toUpperCase()}:${z}`) || this.uiTxMarks.get(`${hex}:${z}`);
     if (mark && (now - mark.ts < 950)) return true;
@@ -612,6 +613,10 @@ class SmartHomeTwinEngine extends EventEmitter {
     const mark = this.uiTxMarks.get(`${rem.hex}:${z}`);
     const isUiEcho = Boolean(data.source === 'virtual' || data.source === 'ui' || (mark && (Date.now() - mark.ts < 1100)));
     const srcKind = isUiEcho ? 'ui' : 'rf';
+    if (srcKind === 'rf' && rem && rem.hex) {
+      if (!this._lastActionsRx) this._lastActionsRx = new Map();
+      this._lastActionsRx.set(`${String(rem.hex).toUpperCase()}:${z}`, Date.now());
+    }
     if (!this.seen255ByType) this.seen255ByType = new Set(['fut089', 'rgb_cct', 'rgbw', 'fut100']);
     if (srcKind === 'rf' && act === 'brightness' && val !== undefined && val > 100 && rem.remote_type) {
       this.seen255ByType.add(rem.remote_type);
@@ -692,14 +697,25 @@ class SmartHomeTwinEngine extends EventEmitter {
     if (this.mqtt) this.mqtt.publish('milight/ha_events', JSON.stringify(this.lastEvent), false);
 
     const linkedList = (this.hubLinksByPhysHex && this.hubLinksByPhysHex.get(String(rem.hex || '').toUpperCase())) || [];
-    if (srcKind === 'rf') {
-      if (!this._rfActDebounce) this._rfActDebounce = new Map();
-      const isContinuous = (normAct === 'hue' || normAct === 'brightness' || normAct === 'kelvin' || normAct === 'color_temp' || normAct === 'saturation');
-      const dbKey = `${String(rem.hex || '').toUpperCase()}:${z}:${normAct}`;
-      const prevTs = this._rfActDebounce.get(dbKey) || 0;
-      if (!isContinuous && (Date.now() - prevTs) < 420) return;
-      this._rfActDebounce.set(dbKey, Date.now());
-    }
+    if (!this._capLiftLock) this._capLiftLock = new Map();
+    const checkFingerLiftAllowed = (lockKey, isContinuousSlider) => {
+      if (srcKind !== 'rf' || isContinuousSlider) return true;
+      const nowMs = Date.now();
+      const st = this._capLiftLock.get(lockKey);
+      // Sliding-window finger-lift lock: every packet in a capacitive hold resets lastSeen!
+      // Requires 550ms of genuine RF silence (finger lifted off glass) before firing again.
+      if (st && (nowMs - st.lastSeen) < 550) {
+        st.lastSeen = nowMs;
+        return false;
+      }
+      this._capLiftLock.set(lockKey, { firedAt: nowMs, lastSeen: nowMs });
+      return true;
+    };
+
+    const CONTINUOUS_RAW = new Set(['hue', 'brightness', 'kelvin', 'color_temp', 'saturation']);
+    const SLIDER_SEGS_3DB8 = new Set(['hue_seg_1', 'hue_seg_2', 'hue_seg_6', 'brightness']);
+    const rawAllowed = checkFingerLiftAllowed(`raw:${String(rem.hex || '').toUpperCase()}:${z}:${normAct}`, CONTINUOUS_RAW.has(normAct));
+
     let touched = [];
     if (srcKind === 'rf' && linkedList.length) {
       this.lastEvent.linkedTargets = [];
@@ -708,6 +724,12 @@ class SmartHomeTwinEngine extends EventEmitter {
         let segSliderVal = val;
         const fPads = (lr.facia && lr.facia.pads) || {};
         const pCfg = fPads[mappedAct] || {};
+        const lrHexUp = String(lr.hex_id || '').toUpperCase();
+        const isSliderPad = Boolean(
+          pCfg.segmentMode === 'slider' ||
+          (lrHexUp === '0X3DB8' && SLIDER_SEGS_3DB8.has(mappedAct)) ||
+          (!mappedAct.includes('_seg_') && CONTINUOUS_RAW.has(mappedAct))
+        );
         if (pCfg.segmentMode === 'slider' && mappedAct.startsWith('hue_seg_') && val !== undefined) {
           const n = Math.max(2, Number((lr.touch_zones && lr.touch_zones.hue_ring && lr.touch_zones.hue_ring.segments) || 6));
           const span = 360 / n;
@@ -727,15 +749,17 @@ class SmartHomeTwinEngine extends EventEmitter {
         });
         this.lastEvent.action = pCfg.label ? `${pCfg.label}` : mappedAct;
         if (segSliderVal !== undefined) this.lastEvent.pct = segSliderVal;
-        const extraTouched = this._applySandboxMappedAction(lr.hex_id, z, mappedAct, segSliderVal, normPct, gesture);
-        for (const d of extraTouched) {
-          if (!touched.some((x) => x.id === d.id)) touched.push(d);
+        if (checkFingerLiftAllowed(`lnk:${lrHexUp}:${z}:${mappedAct}`, isSliderPad)) {
+          const extraTouched = this._applySandboxMappedAction(lr.hex_id, z, mappedAct, segSliderVal, normPct, gesture);
+          for (const d of extraTouched) {
+            if (!touched.some((x) => x.id === d.id)) touched.push(d);
+          }
         }
       }
-    } else {
+    } else if (rawAllowed) {
       touched = this._applySandboxMappedAction(rem.hex, z, normAct, val, normPct, gesture);
     }
-    const firedRules = this._executeMatchingRealRules(rem.hex, z, normAct, val, normPct, gesture);
+    const firedRules = rawAllowed ? this._executeMatchingRealRules(rem.hex, z, normAct, val, normPct, gesture) : [];
     this._broadcastSse('rf_event', { event: this.lastEvent, updated: touched, firedRules });
   }
 
