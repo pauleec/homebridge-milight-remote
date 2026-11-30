@@ -492,7 +492,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       const span = 360 / n;
       let h = numVal > 360 ? (numVal / 255) * 360 : numVal;
       h = ((h % 360) + 360) % 360;
-      let deg = (270 - h + 360) % 360;
+      let deg = (248 - h + 360) % 360;
       if (cal.hue_invert) deg = (360 - deg) % 360;
       if (cal.hue_offset) deg = (deg + Number(cal.hue_offset) + 360) % 360;
       const rel = ((deg - Number(tz.hue_ring.offset_deg || 0)) % 360 + 360) % 360;
@@ -546,6 +546,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         touch_zones: m.touch_zones || {}
       });
       this.mqtt.subscribe(`${prefix}/zone/+/event`);
+      if (!this._rawUpdSub) { this._rawUpdSub = true; this.mqtt.subscribe('milight/updates/+/+/+'); }
     } catch (_) {}
   }
 
@@ -557,7 +558,42 @@ class SmartHomeTwinEngine extends EventEmitter {
     return chosen.map((b) => b.targetId).filter((t) => t && t !== 'none');
   }
 
+  _onHubRawUpdate(topic, payload) {
+    const parts = String(topic || '').trim().split('/');
+    if (parts.length < 5 || parts[1] !== 'updates') return false;
+    let d; try { d = JSON.parse(payload); } catch (_) { return true; }
+    if (!d || typeof d !== 'object') return true;
+    const rawHx = parts[2].toUpperCase();
+    const hex = rawHx.startsWith('0X') ? ('0x' + rawHx.slice(2)) : ('0x' + rawHx);
+    const z = parseInt(parts[4], 10) || 1;
+    let rem = null;
+    for (const r of this.remotesByPrefix.values()) {
+      if (String(r.hex || '').toUpperCase() === hex.toUpperCase()) { rem = r; break; }
+    }
+    if (!rem) rem = { hex, hex_id: hex, device_id: parseInt(hex.slice(2), 16) || 0, model: 'B8', name: hex, remote_type: parts[3] || 'fut089' };
+    let act = null, val = undefined;
+    if (d.hue !== undefined) { act = 'hue'; val = Number(d.hue); }
+    else if (d.saturation !== undefined) { act = 'saturation'; val = Number(d.saturation); }
+    else if (d.color_temp !== undefined || d.kelvin !== undefined) { act = 'kelvin'; val = Number(d.color_temp ?? d.kelvin); }
+    else if (d.level !== undefined || d.brightness !== undefined) { act = 'brightness'; val = d.level !== undefined ? Number(d.level) : Math.round((Number(d.brightness) / 255) * 100); }
+    else if (d.command) { const c = String(d.command).toLowerCase(); act = (c === 'white_mode' || c === 'set_white') ? 'set_white' : c; }
+    else if (d.mode !== undefined) { act = 'mode'; val = Number(d.mode); }
+    else if (d.state) { act = String(d.state).toUpperCase() === 'ON' ? 'on' : 'off'; }
+    if (!act) return true;
+    const sig = `${hex}:${z}:${act}:${val}`;
+    const now = Date.now();
+    if (!this._rawDedup) this._rawDedup = new Map();
+    if (now - (this._rawDedup.get(sig) || 0) < 130) return true;
+    this._rawDedup.set(sig, now);
+    const mark = this.uiTxMarks.get(`${hex.toUpperCase()}:${z}`) || this.uiTxMarks.get(`${hex}:${z}`);
+    if (mark && (now - mark.ts < 950)) return true;
+    const normPct = act === 'brightness' && val !== undefined ? Math.max(0, Math.min(100, val <= 25 ? 0 : Math.round(((val - 25) / 73) * 100))) : undefined;
+    this._dispatchClassifiedEvent(rem, z, act, val, normPct, 'rf', 'single', topic, {});
+    return true;
+  }
+
   _onRemoteEvent(topic, payload) {
+    if (topic.includes('/updates/')) { this._onHubRawUpdate(topic, payload); return; }
     const match = topic.match(/^(.*)\/zone\/(\d+)\/event$/);
     if (!match) return;
     const [, prefix, zStr] = match;
@@ -655,27 +691,47 @@ class SmartHomeTwinEngine extends EventEmitter {
     };
     if (this.mqtt) this.mqtt.publish('milight/ha_events', JSON.stringify(this.lastEvent), false);
 
-    let touched = this._applySandboxMappedAction(rem.hex, z, normAct, val, normPct, gesture);
     const linkedList = (this.hubLinksByPhysHex && this.hubLinksByPhysHex.get(String(rem.hex || '').toUpperCase())) || [];
+    let touched = [];
     if (srcKind === 'rf' && linkedList.length) {
-      this.lastEvent.linkedTargets = linkedList.map((lr) => ({
-        device_id: lr.device_id,
-        hex: lr.hex_id,
-        action: this._mapLinkedSegment(lr, normAct, val, z)
-      }));
+      this.lastEvent.linkedTargets = [];
       for (const lr of linkedList) {
         const mappedAct = this._mapLinkedSegment(lr, normAct, val, z);
-        const extraTouched = this._applySandboxMappedAction(lr.hex_id, z, mappedAct, val, normPct, gesture);
+        let segSliderVal = val;
+        const fPads = (lr.facia && lr.facia.pads) || {};
+        const pCfg = fPads[mappedAct] || {};
+        if (pCfg.segmentMode === 'slider' && mappedAct.startsWith('hue_seg_') && val !== undefined) {
+          const n = Math.max(2, Number((lr.touch_zones && lr.touch_zones.hue_ring && lr.touch_zones.hue_ring.segments) || 6));
+          const span = 360 / n;
+          const deg = ((248 - Number(val)) % 360 + 360) % 360;
+          const segIdx = Math.max(0, Number(mappedAct.split('_').pop()) - 1);
+          const sDeg = Number((lr.touch_zones && lr.touch_zones.hue_ring && lr.touch_zones.hue_ring.offset_deg) || 0) + segIdx * span;
+          const frac = Math.max(0, Math.min(1, (((deg - sDeg) % 360 + 360) % 360) / span));
+          const sMin = Number(pCfg.sliderMin ?? 0), sMax = Number(pCfg.sliderMax ?? 100);
+          segSliderVal = Math.round(sMin + frac * (sMax - sMin));
+        }
+        this.lastEvent.linkedTargets.push({
+          device_id: lr.device_id,
+          hex: lr.hex_id,
+          action: mappedAct,
+          value: segSliderVal,
+          label: pCfg.label || mappedAct
+        });
+        this.lastEvent.action = pCfg.label ? `${pCfg.label}` : mappedAct;
+        if (segSliderVal !== undefined) this.lastEvent.pct = segSliderVal;
+        const extraTouched = this._applySandboxMappedAction(lr.hex_id, z, mappedAct, segSliderVal, normPct, gesture);
         for (const d of extraTouched) {
           if (!touched.some((x) => x.id === d.id)) touched.push(d);
         }
       }
+    } else {
+      touched = this._applySandboxMappedAction(rem.hex, z, normAct, val, normPct, gesture);
     }
     const firedRules = this._executeMatchingRealRules(rem.hex, z, normAct, val, normPct, gesture);
     this._broadcastSse('rf_event', { event: this.lastEvent, updated: touched, firedRules });
   }
 
-  _applyShowcaseMultimodal(remoteHex, z, act, val, touch, gesture) {
+  _applyShowcaseMultimodal(remoteHex, z, act, val, touch, gesture, normPct) {
     const hx = String(remoteHex || '').toUpperCase();
     if (hx !== '0X3DB0' && hx !== '0X3DB4' && hx !== '0X3DB8') return null;
     if (!this.multiStepMap) this.multiStepMap = new Map();
@@ -692,7 +748,92 @@ class SmartHomeTwinEngine extends EventEmitter {
       }
     };
 
-    // Left 3-Slot Scene Strip on 0x3DB0 & 0x3DB8 (Day / Sunset / Party)
+    // 0x3DB8: B8 Petal Zone-1 Whole 3D Smart Home Hybrid!
+    if (hx === '0X3DB8') {
+      if (z === 1 || z === 0) {
+        if (act === 'hue_seg_1') {
+          const pos = (val !== undefined && val >= 0 && val <= 100) ? Math.round(Number(val)) : 100;
+          touch('z1_curtains', { open: pos > 5, position: pos });
+          return true;
+        }
+        if (act === 'hue_seg_2') {
+          const pos = (val !== undefined && val >= 0 && val <= 100) ? Math.round(Number(val)) : 50;
+          touch('z2_blinds', { open: pos > 5, position: pos });
+          return true;
+        }
+        if (act === 'hue_seg_3') {
+          const d = this.devices.get('z3_ac');
+          const acSteps = [
+            { hvacMode: 'cool', targetTemp: 18, fanPct: 90 },
+            { hvacMode: 'cool', targetTemp: 20, fanPct: 65 },
+            { hvacMode: 'cool', targetTemp: 22, fanPct: 45 },
+            { hvacMode: 'heat', targetTemp: 25, fanPct: 60 },
+            { hvacMode: 'heat', targetTemp: 27, fanPct: 85 }
+          ];
+          stepOrToggle('0X3DB8:ac', 5,
+            (s) => touch('z3_ac', Object.assign({ active: true }, acSteps[s - 1])),
+            () => touch('z3_ac', { active: !d.active, hvacMode: !d.active ? 'cool' : 'off' })
+          );
+          return true;
+        }
+        if (act === 'hue_seg_4') {
+          const d = this.devices.get('z4_fan');
+          stepOrToggle('0X3DB8:fan', 6,
+            (s) => touch('z4_fan', { active: true, speed: Math.round((s / 6) * 100) }),
+            () => touch('z4_fan', { active: !d.active, speed: !d.active ? 65 : 0 })
+          );
+          return true;
+        }
+        if (act === 'hue_seg_5') {
+          const d = this.devices.get('z5_radiator');
+          stepOrToggle('0X3DB8:rad', 4,
+            (s) => touch('z5_radiator', { active: true, hvacMode: 'heat', valvePct: s * 25, targetTemp: 18 + s * 2 }),
+            () => touch('z5_radiator', { active: !d.active, hvacMode: !d.active ? 'heat' : 'off', valvePct: !d.active ? 75 : 0 })
+          );
+          return true;
+        }
+        if (act === 'hue_seg_6') {
+          const flw = (val !== undefined && val >= 0 && val <= 100) ? Math.round(Number(val)) : 85;
+          touch('z8_sprinklers', { active: flw > 5, flowPct: flw });
+          return true;
+        }
+        if (act === 'sat_seg_2') {
+          const g = this.devices.get('z6_garage');
+          touch('z6_garage', { open: !g.open, position: !g.open ? 100 : 0 });
+          return true;
+        }
+        if (act === 'sat_seg_1') {
+          const g = this.devices.get('z7_gate');
+          touch('z7_gate', { open: !g.open, position: !g.open ? 100 : 0 });
+          return true;
+        }
+        if (act === 'brightness' && normPct !== undefined) {
+          const bri = Math.max(5, Math.min(100, Math.round(normPct)));
+          touch('z0_driveway', { on: bri > 6, bri });
+          return true;
+        }
+        if (act === 'set_white') {
+          touch('scene_mode', { scene: 'day', on: false });
+          touch('z0_driveway', { on: true, bri: 100, ct: 220, sat: 0, colorMode: 'ct', presetName: 'Daylight' });
+          return true;
+        }
+        if (act === 'mode_speed_down') {
+          const c = this.devices.get('z1_curtains');
+          touch('z1_curtains', { open: !(c.position > 10), position: c.position > 10 ? 0 : 100 });
+          return true;
+        }
+        if (act === 'mode_speed_up') {
+          const f = this.devices.get('z4_fan');
+          touch('z4_fan', { active: !f.active, speed: !f.active ? 75 : 0 });
+          return true;
+        }
+        if (act === 'on' || act === 'off' || act === 'night_mode') {
+          return 'master_override';
+        }
+      }
+    }
+
+    // Left 3-Slot Scene Strip on 0x3DB0 (Day / Sunset / Party)
     if (act === 'sat_seg_1') { touch('scene_mode', { scene: 'day', on: false }); touch('z0_driveway', { on: true, bri: 95, ct: 220, sat: 0, colorMode: 'ct', presetName: 'Daylight' }); return true; }
     if (act === 'sat_seg_2') { touch('scene_mode', { scene: 'sunset', on: true }); touch('z0_driveway', { on: true, bri: 88, hue: 30, sat: 90, colorMode: 'hs', presetName: 'Sunset Lounge' }); return true; }
     if (act === 'sat_seg_3') { touch('scene_mode', { scene: 'party', on: true }); return true; }
@@ -789,7 +930,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       changed.push(dev);
     };
 
-    const scRes = this._applyShowcaseMultimodal(remoteHex, z, act, val, touch, gesture);
+    const scRes = this._applyShowcaseMultimodal(remoteHex, z, act, val, touch, gesture, normPct);
     if (scRes === true) return changed;
     if (scRes === 'master_override') z = 0;
 

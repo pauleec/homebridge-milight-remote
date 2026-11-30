@@ -1534,11 +1534,21 @@ async function boot() {
       let devId = ev.device_id || parseInt(String(ev.hex || '0').replace(/^0x/i,''), 16) || 0;
       let flashAct = ev.action;
       const curDockRem = remotes[selRem];
-      if (curDockRem && Array.isArray(ev.linkedTargets)) {
-        const lm = ev.linkedTargets.find((t) => Number(t.device_id) === getDevId(curDockRem));
-        if (lm) { devId = lm.device_id; flashAct = lm.action || ev.action; }
+      let flashVal = ev.value;
+      if (Array.isArray(ev.linkedTargets) && ev.linkedTargets.length) {
+        const lm = (curDockRem && ev.linkedTargets.find((t) => Number(t.device_id) === getDevId(curDockRem))) || ev.linkedTargets[0];
+        if (lm) {
+          devId = lm.device_id;
+          flashAct = lm.action || ev.action;
+          if (lm.value !== undefined) flashVal = lm.value;
+        }
       }
-      flashDock(devId, flashAct, ev.zone, ev.source || 'rf', ev.value);
+      flashDock(devId, flashAct, ev.zone, ev.source || 'rf', flashVal);
+      const rdo = document.getElementById('rdLiveReadout');
+      if (rdo && ev.source === 'rf') {
+        const updTxt = (j.updated || []).map((u) => u.name.replace('[Virtual] ','')).join(', ');
+        rdo.textContent = `🟢 RF Z${ev.zone}: ${ev.action}${flashVal !== undefined ? ' (' + Math.round(Number(flashVal)) + '%)' : ''}${updTxt ? ' -> ' + updTxt : ''}`;
+      }
       checkCoachProgress(ev);
       const tag = ev.source === 'ui' ? '🟠 [Virtual Click]' : '🟢 [Physical RF]';
       const updNames = (j.updated || []).map((u) => u.name.replace('[Virtual] ','')).join(', ') || 'No Sandbox Target';
