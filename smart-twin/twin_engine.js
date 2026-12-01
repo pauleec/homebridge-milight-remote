@@ -496,6 +496,11 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (cal.hue_invert) deg = (360 - deg) % 360;
       if (cal.hue_offset) deg = (deg + Number(cal.hue_offset) + 360) % 360;
       const rel = ((deg - Number(tz.hue_ring.offset_deg || 0)) % 360 + 360) % 360;
+      const posInSeg = rel % span;
+      const guardDeg = Math.min(6, span * 0.12);
+      if (posInSeg < guardDeg || posInSeg > (span - guardDeg)) {
+        return '__deadzone__';
+      }
       return `hue_seg_${Math.min(n, Math.max(1, Math.floor(rel / span) + 1))}`;
     }
 
@@ -514,6 +519,9 @@ class SmartHomeTwinEngine extends EventEmitter {
       const n = Math.min(6, Math.max(2, Number(targetBar.segments || 4)));
       const rawPct = numVal > 100 ? (numVal / 255) * 100 : Math.max(0, Math.min(100, numVal));
       if (pref === 'sat_seg_') {
+        const segSpan = 100 / n;
+        const posInBar = rawPct % segSpan;
+        if (rawPct > 4 && rawPct < 96 && (posInBar < 5.5 || posInBar > segSpan - 5.5)) return '__deadzone__';
         const fromTopIdx = Math.min(n - 1, Math.max(0, Math.floor((rawPct / 100.0001) * n)));
         const idx = (n - 1) - fromTopIdx;
         return `sat_seg_${idx + 1}`;
@@ -568,7 +576,11 @@ class SmartHomeTwinEngine extends EventEmitter {
     const z = parseInt(parts[4], 10) || 1;
     let rem = null;
     for (const r of this.remotesByPrefix.values()) {
-      if (String(r.hex || '').toUpperCase() === hex.toUpperCase()) { rem = r; break; }
+      if (String(r.hex || '').toUpperCase() === hex.toUpperCase()) {
+        // Registered remotes ALREADY publish classified events on <prefix>/zone/<z>/event!
+        // Ignoring milight/updates/<hex> here prevents updates (which arrives 2ms earlier) from double-firing!
+        return true;
+      }
     }
     if (!rem) rem = { hex, hex_id: hex, device_id: parseInt(hex.slice(2), 16) || 0, model: 'B8', name: hex, remote_type: parts[3] || 'fut089' };
     let act = null, val = undefined;
@@ -702,12 +714,12 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (srcKind !== 'rf' || isContinuousSlider) return true;
       const nowMs = Date.now();
       const st = this._capLiftLock.get(lockKey);
-      // Sliding-window finger-lift lock: every packet in a capacitive hold (including _hold / long frames)
-      // resets lastSeen! Requires 900ms of genuine RF silence (finger completely lifted) before re-triggering.
+      // RF hold packets arrive every ~145ms. 360ms of silence guarantees the finger genuinely lifted,
+      // while allowing crisp rhythmic single-taps (1 -> 2 -> 3 -> 4 -> 5) and blocking any hold bounce!
       if (st) {
         const gap = nowMs - st.lastSeen;
         st.lastSeen = nowMs;
-        if (gap < 900 || (gesture === 'long' && (nowMs - st.firedAt) < 3500)) {
+        if (gap < 360 || gesture === 'long') {
           return false;
         }
       }
@@ -724,6 +736,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       this.lastEvent.linkedTargets = [];
       for (const lr of linkedList) {
         const mappedAct = this._mapLinkedSegment(lr, normAct, val, z);
+        if (mappedAct === '__deadzone__') continue;
         let segSliderVal = val;
         const fPads = (lr.facia && lr.facia.pads) || {};
         const pCfg = fPads[mappedAct] || {};
@@ -738,8 +751,10 @@ class SmartHomeTwinEngine extends EventEmitter {
           const span = 360 / n;
           const deg = ((248 - Number(val)) % 360 + 360) % 360;
           const segIdx = Math.max(0, Number(mappedAct.split('_').pop()) - 1);
-          const sDeg = Number((lr.touch_zones && lr.touch_zones.hue_ring && lr.touch_zones.hue_ring.offset_deg) || 0) + segIdx * span;
-          const frac = Math.max(0, Math.min(1, (((deg - sDeg) % 360 + 360) % 360) / span));
+          const guardD = Math.min(6, span * 0.12);
+          const sDeg = Number((lr.touch_zones && lr.touch_zones.hue_ring && lr.touch_zones.hue_ring.offset_deg) || 0) + segIdx * span + guardD;
+          const activeSpan = Math.max(10, span - guardD * 2);
+          const frac = Math.max(0, Math.min(1, (((deg - sDeg) % 360 + 360) % 360) / activeSpan));
           const sMin = Number(pCfg.sliderMin ?? 0), sMax = Number(pCfg.sliderMax ?? 100);
           segSliderVal = Math.round(sMin + frac * (sMax - sMin));
         }
@@ -771,15 +786,15 @@ class SmartHomeTwinEngine extends EventEmitter {
     const hx = String(remoteHex || '').toUpperCase();
     if (hx !== '0X3DB0' && hx !== '0X3DB4' && hx !== '0X3DB8') return null;
     if (!this.multiStepMap) this.multiStepMap = new Map();
-    const isHold = (gesture === 'long' || val === 0);
-
-    const stepOrToggle = (key, maxSteps, applyStepFn, toggleFn) => {
+    const stepOrToggle = (key, maxSteps, applyStepFn, offFn) => {
+      // Pure single-tap cycle: 1 -> 2 -> ... -> maxSteps -> OFF (step 0) -> 1!
+      const total = maxSteps + (typeof offFn === 'function' ? 1 : 0);
       const cur = this.multiStepMap.get(key) || 0;
-      if (isHold) {
-        toggleFn();
+      const next = (cur + 1) % total;
+      this.multiStepMap.set(key, next);
+      if (next === 0 && typeof offFn === 'function') {
+        offFn();
       } else {
-        const next = (cur % maxSteps) + 1;
-        this.multiStepMap.set(key, next);
         applyStepFn(next, maxSteps);
       }
     };
@@ -808,15 +823,14 @@ class SmartHomeTwinEngine extends EventEmitter {
           ];
           stepOrToggle('0X3DB8:ac', 5,
             (s) => touch('z3_ac', Object.assign({ active: true }, acSteps[s - 1])),
-            () => touch('z3_ac', { active: !d.active, hvacMode: !d.active ? 'cool' : 'off' })
+            () => touch('z3_ac', { active: false, hvacMode: 'off' })
           );
           return true;
         }
         if (act === 'hue_seg_4') {
-          const d = this.devices.get('z4_fan');
-          stepOrToggle('0X3DB8:fan', 6,
-            (s) => touch('z4_fan', { active: true, speed: Math.round((s / 6) * 100) }),
-            () => touch('z4_fan', { active: !d.active, speed: !d.active ? 65 : 0 })
+          stepOrToggle('0X3DB8:fan', 5,
+            (s) => touch('z4_fan', { active: true, speed: s * 20 }),
+            () => touch('z4_fan', { active: false, speed: 0 })
           );
           return true;
         }
@@ -824,7 +838,7 @@ class SmartHomeTwinEngine extends EventEmitter {
           const d = this.devices.get('z5_radiator');
           stepOrToggle('0X3DB8:rad', 4,
             (s) => touch('z5_radiator', { active: true, hvacMode: 'heat', valvePct: s * 25, targetTemp: 18 + s * 2 }),
-            () => touch('z5_radiator', { active: !d.active, hvacMode: !d.active ? 'heat' : 'off', valvePct: !d.active ? 75 : 0 })
+            () => touch('z5_radiator', { active: false, hvacMode: 'off', valvePct: 0 })
           );
           return true;
         }
@@ -911,7 +925,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         ];
         stepOrToggle(`${hx}:ac`, 5,
           (s) => touch('z3_ac', Object.assign({ active: true }, acSteps[s - 1])),
-          () => touch('z3_ac', { active: !d.active, hvacMode: !d.active ? 'cool' : 'off' })
+          () => touch('z3_ac', { active: false, hvacMode: 'off' })
         );
         return true;
       }
@@ -920,7 +934,7 @@ class SmartHomeTwinEngine extends EventEmitter {
           const d = this.devices.get('z5_radiator');
           stepOrToggle('0X3DB0:rad', 4,
             (s) => touch('z5_radiator', { active: true, hvacMode: 'heat', valvePct: s * 25, targetTemp: 18 + s * 2 }),
-            () => touch('z5_radiator', { active: !d.active, hvacMode: !d.active ? 'heat' : 'off', valvePct: !d.active ? 75 : 0 })
+            () => touch('z5_radiator', { active: false, hvacMode: 'off', valvePct: 0 })
           );
           return true;
         }
