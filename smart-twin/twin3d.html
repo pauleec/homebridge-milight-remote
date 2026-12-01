@@ -257,8 +257,8 @@
   </aside>
 </div>
 
-<script src="/miboxer_catalog.js?v=1796086509"></script>
-<script src="/remote_studio.js?v=1796086509"></script>
+<script src="/miboxer_catalog.js?v=1796088314"></script>
+<script src="/remote_studio\.js?v=1796088314"></script>
 <script src="/three.min.js"></script>
 <script>
 function createCutawaySmartHome3D(opts) {
@@ -1299,7 +1299,8 @@ function renderDock() {
       else if (act === 'hue') await sendCmd(tId, { on: true, colorMode: 'hs', hue: Math.round(numV) % 360, sat: 90 });
       else await sendCmd(tId, { on: isHold ? false : !curSt.on, bri: !curSt.on ? 95 : curSt.bri });
     } else if (tId === 'z1_curtains' || tId === 'z2_blinds' || tId === 'z6_garage' || tId === 'z7_gate') {
-      if (isSlider || act === 'brightness') await sendCmd(tId, { position: pct, open: pct > 3 });
+      const isBtnPad = /^(btn_|center_|zone_|stk_)/i.test(String(padKey || ''));
+      if (isSlider || (act === 'brightness' && !isBtnPad)) await sendCmd(tId, { position: pct, open: pct > 3 });
       else {
         const openNow = Boolean(curSt.open || Number(curSt.position || 0) > 10);
         const nextOpen = isHold ? false : !openNow;
@@ -1608,7 +1609,15 @@ async function boot() {
     }
   });
 }
-boot();
+if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
+  document.documentElement.style.background = '#09090b';
+  document.body.style.background = '#09090b';
+  Array.from(document.body.children).forEach(el => {
+    if (el.id !== 'mlrsFullscreenWebRemote' && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') el.style.display = 'none';
+  });
+} else {
+  boot();
+}
 </script>
 </body>
 </html>

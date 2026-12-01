@@ -497,7 +497,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (cal.hue_offset) deg = (deg + Number(cal.hue_offset) + 360) % 360;
       const rel = ((deg - Number(tz.hue_ring.offset_deg || 0)) % 360 + 360) % 360;
       const posInSeg = rel % span;
-      const guardDeg = Math.min(6, span * 0.12);
+      const guardDeg = Math.min(4.5, span * 0.08);
       if (posInSeg < guardDeg || posInSeg > (span - guardDeg)) {
         return '__deadzone__';
       }
@@ -714,12 +714,13 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (srcKind !== 'rf' || isContinuousSlider) return true;
       const nowMs = Date.now();
       const st = this._capLiftLock.get(lockKey);
-      // RF hold packets arrive every ~145ms. 360ms of silence guarantees the finger genuinely lifted,
-      // while allowing crisp rhythmic single-taps (1 -> 2 -> 3 -> 4 -> 5) and blocking any hold bounce!
+      // Hub flushes state ~550ms mid-touch on capacitive wheels! Requiring 700ms of silence
+      // (and >=650ms since last fire) guarantees 1 tap = strictly +1 step with ZERO double-jumps!
       if (st) {
         const gap = nowMs - st.lastSeen;
+        const sinceFire = nowMs - st.firedAt;
         st.lastSeen = nowMs;
-        if (gap < 360 || gesture === 'long') {
+        if (gap < 700 || sinceFire < 650 || gesture === 'long') {
           return false;
         }
       }
@@ -751,10 +752,15 @@ class SmartHomeTwinEngine extends EventEmitter {
           const span = 360 / n;
           const deg = ((248 - Number(val)) % 360 + 360) % 360;
           const segIdx = Math.max(0, Number(mappedAct.split('_').pop()) - 1);
-          const guardD = Math.min(6, span * 0.12);
+          const guardD = Math.min(4.5, span * 0.08);
           const sDeg = Number((lr.touch_zones && lr.touch_zones.hue_ring && lr.touch_zones.hue_ring.offset_deg) || 0) + segIdx * span + guardD;
           const activeSpan = Math.max(10, span - guardD * 2);
-          const frac = Math.max(0, Math.min(1, (((deg - sDeg) % 360 + 360) % 360) / activeSpan));
+          let relDeg = ((deg - sDeg) % 360 + 360) % 360;
+          if (relDeg > 270) relDeg = 0; // slightly before sDeg -> snap cleanly to start (0%)
+          else if (relDeg > activeSpan) relDeg = activeSpan; // slightly past end -> snap cleanly to end (100%)
+          const rawFrac = Math.max(0, Math.min(1, relDeg / activeSpan));
+          // 18% end-cap snap zones so user effortlessly reaches crisp 0% and 100%!
+          const frac = rawFrac <= 0.18 ? 0 : (rawFrac >= 0.82 ? 1 : ((rawFrac - 0.18) / 0.64));
           const sMin = Number(pCfg.sliderMin ?? 0), sMax = Number(pCfg.sliderMax ?? 100);
           segSliderVal = Math.round(sMin + frac * (sMax - sMin));
         }
@@ -767,7 +773,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         });
         this.lastEvent.action = pCfg.label ? `${pCfg.label}` : mappedAct;
         if (segSliderVal !== undefined) this.lastEvent.pct = segSliderVal;
-        const surfaceLockKey = /^(sat|cct)_seg_/.test(mappedAct) ? `lnk:${lrHexUp}:${z}:left_bar_toggle` : `lnk:${lrHexUp}:${z}:${mappedAct}`;
+        const surfaceLockKey = /^(sat|cct)_seg_/.test(mappedAct) ? `lnk:${lrHexUp}:${z}:left_bar_toggle` : (/^hue_seg_/.test(mappedAct) && !isSliderPad ? `lnk:${lrHexUp}:${z}:wheel_step` : `lnk:${lrHexUp}:${z}:${mappedAct}`);
         if (checkFingerLiftAllowed(surfaceLockKey, isSliderPad)) {
           const extraTouched = this._applySandboxMappedAction(lr.hex_id, z, mappedAct, segSliderVal, normPct, gesture);
           for (const d of extraTouched) {
