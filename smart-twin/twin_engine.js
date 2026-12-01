@@ -665,7 +665,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       const now = Date.now();
       let tr = this.tapTrackers.get(key);
       if (tr) {
-        if (srcKind === 'rf' && (now - tr.lastTs) < 85) return;
+        if (srcKind === 'rf' && (now - tr.lastTs) < 380) { tr.lastTs = now; return; }
         clearTimeout(tr.timer);
         tr.count = Math.min(gCfg.triple ? 3 : 2, tr.count + 1);
         tr.lastTs = now;
@@ -690,7 +690,7 @@ class SmartHomeTwinEngine extends EventEmitter {
     this.lastEvent = {
       ts: new Date().toISOString(), source: srcKind,
       remoteName: rem.name, device_id: rem.device_id || parseInt(String(rem.hex || '0').replace(/^0x/i, ''), 16) || 0,
-      hex: rem.hex, model: rem.model, zone: z, action: normAct, gesture, gestureAction,
+      hex: rem.hex, model: rem.model, zone: z, rawAct: normAct, action: normAct, gesture, gestureAction,
       segment: extraMeta.segment || 0, segmentsTotal: extraMeta.segmentsTotal || 0, label: extraMeta.label || '',
       value: val, pct: normPct, topic
     };
@@ -702,11 +702,14 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (srcKind !== 'rf' || isContinuousSlider) return true;
       const nowMs = Date.now();
       const st = this._capLiftLock.get(lockKey);
-      // Sliding-window finger-lift lock: every packet in a capacitive hold resets lastSeen!
-      // Requires 550ms of genuine RF silence (finger lifted off glass) before firing again.
-      if (st && (nowMs - st.lastSeen) < 550) {
+      // Sliding-window finger-lift lock: every packet in a capacitive hold (including _hold / long frames)
+      // resets lastSeen! Requires 900ms of genuine RF silence (finger completely lifted) before re-triggering.
+      if (st) {
+        const gap = nowMs - st.lastSeen;
         st.lastSeen = nowMs;
-        return false;
+        if (gap < 900 || (gesture === 'long' && (nowMs - st.firedAt) < 3500)) {
+          return false;
+        }
       }
       this._capLiftLock.set(lockKey, { firedAt: nowMs, lastSeen: nowMs });
       return true;
@@ -749,7 +752,8 @@ class SmartHomeTwinEngine extends EventEmitter {
         });
         this.lastEvent.action = pCfg.label ? `${pCfg.label}` : mappedAct;
         if (segSliderVal !== undefined) this.lastEvent.pct = segSliderVal;
-        if (checkFingerLiftAllowed(`lnk:${lrHexUp}:${z}:${mappedAct}`, isSliderPad)) {
+        const surfaceLockKey = /^(sat|cct)_seg_/.test(mappedAct) ? `lnk:${lrHexUp}:${z}:left_bar_toggle` : `lnk:${lrHexUp}:${z}:${mappedAct}`;
+        if (checkFingerLiftAllowed(surfaceLockKey, isSliderPad)) {
           const extraTouched = this._applySandboxMappedAction(lr.hex_id, z, mappedAct, segSliderVal, normPct, gesture);
           for (const d of extraTouched) {
             if (!touched.some((x) => x.id === d.id)) touched.push(d);

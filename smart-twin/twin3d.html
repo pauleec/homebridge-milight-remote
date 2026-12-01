@@ -257,8 +257,8 @@
   </aside>
 </div>
 
-<script src="/miboxer_catalog.js?v=20261128_193812"></script>
-<script src="/remote_studio.js?v=20261128_193812"></script>
+<script src="/miboxer_catalog.js?v=1796083350"></script>
+<script src="/remote_studio.js?v=1796083350"></script>
 <script src="/three.min.js"></script>
 <script>
 function createCutawaySmartHome3D(opts) {
@@ -1204,7 +1204,14 @@ function updateDockZoneUiInPlace(devId, zNext) {
 function renderDock() {
   if (!remotes.length || !window.MiBoxerCatalog) return;
   const cur = remotes[selRem] || remotes[0], devId = getDevId(cur), curZ = zonesByDev[devId] ?? 1;
-  document.getElementById('rdTabs').innerHTML = remotes.map((r,i) => `<button class="rd-btn ${i===selRem?'active':''}" onclick="selRem=${i};renderDock()">${(r.name||r.model||'Remote').replace('[Showcase] ','★ ').slice(0,18)}</button>`).join('');
+  try { if (cur && (cur.hex_id || cur.hex)) localStorage.setItem('mlrs_twin3d_active_hex_v1', String(cur.hex_id || cur.hex).toUpperCase()); } catch (_) {}
+  const hiddenSet = window._getHiddenDockHexes ? window._getHiddenDockHexes() : new Set();
+  document.getElementById('rdTabs').innerHTML = remotes.map((r,i) => {
+    const rHx = String(r.hex_id || r.hex || '').toUpperCase();
+    if (hiddenSet.has(rHx) && remotes.length > 1) return '';
+    const rmBtn = remotes.length > 1 ? `<span onclick="event.stopPropagation();window._removeDockRemote(${i})" title="Hide/remove from Try Remote bar" style="margin-left:4px;opacity:0.65;font-weight:900;cursor:pointer">&times;</span>` : '';
+    return `<button class="rd-btn ${i===selRem?'active':''}" onclick="selRem=${i};renderDock()">${(r.name||r.model||'Remote').replace('[Showcase] ','★ ').slice(0,18)}${rmBtn}</button>`;
+  }).join('') + (hiddenSet.size ? `<button class="rd-btn" onclick="window._restoreDockRemotes()" title="Restore hidden remotes" style="opacity:0.8">↺ +${hiddenSet.size}</button>` : '');
   const maxZ = Math.min(Math.max(Number(cur.num_zones || 8), 1), 8);
   document.getElementById('rdZones').innerHTML = [0, ...Array.from({length:maxZ}, (_,k)=>k+1)].map((z) => `<button class="rd-btn ${curZ===z?'active':''}" data-z="${z}" onclick="zonesByDev[${devId}]=${z};renderDock()">${z===0?'All':'Z'+z}</button>`).join('');
   document.getElementById('rdTargetHint').textContent = '→ ' + (ZONE_TARGET_NAMES[curZ] || `Zone ${curZ}`);
@@ -1358,18 +1365,45 @@ function renderDock() {
   });
 }
 
+window._getHiddenDockHexes = function() {
+  try { return new Set(JSON.parse(localStorage.getItem('mlrs_twin3d_hidden_remotes_v1') || '[]')); } catch (_) { return new Set(); }
+};
+window._removeDockRemote = function(idx) {
+  const r = remotes[idx];
+  if (!r) return;
+  const hx = String(r.hex_id || r.hex || '').toUpperCase();
+  if (hx.startsWith('0X91')) {
+    try {
+      const s3 = JSON.parse(localStorage.getItem('mlrs_twin3d_custom_remotes_v1') || '[]').filter(c => c && c.id !== r.visual_model);
+      localStorage.setItem('mlrs_twin3d_custom_remotes_v1', JSON.stringify(s3));
+    } catch (_) {}
+    remotes.splice(idx, 1);
+  } else if (hx) {
+    const hs = window._getHiddenDockHexes();
+    hs.add(hx);
+    try { localStorage.setItem('mlrs_twin3d_hidden_remotes_v1', JSON.stringify([...hs])); } catch (_) {}
+  }
+  const hsNow = window._getHiddenDockHexes();
+  if (!remotes[selRem] || hsNow.has(String(remotes[selRem].hex_id || remotes[selRem].hex || '').toUpperCase())) {
+    const nextIdx = remotes.findIndex(x => !hsNow.has(String(x.hex_id || x.hex || '').toUpperCase()));
+    selRem = nextIdx >= 0 ? nextIdx : 0;
+  }
+  renderDock();
+};
+window._restoreDockRemotes = function() {
+  try { localStorage.removeItem('mlrs_twin3d_hidden_remotes_v1'); } catch (_) {}
+  renderDock();
+};
+
 function flashDock(devId, act, zone, src, val) {
   const isRf = src !== 'ui';
   const idx = remotes.findIndex((r) => getDevId(r) === Number(devId));
-  if (isRf && idx >= 0 && idx !== selRem) {
-    selRem = idx;
-    zonesByDev[devId] = Number(zone);
-    renderDock();
-  } else if (isRf && idx === selRem && zone !== undefined) {
-    updateDockZoneUiInPlace(devId, Number(zone));
-  }
-  if (window._dockStageCtrl && typeof window._dockStageCtrl.pulseAction === 'function' && isRf) {
-    window._dockStageCtrl.pulseAction(act, zone, true, val);
+  // NEVER hijack selRem! Keep the user's selected remote in focus unless explicitly clicked.
+  if (isRf && idx === selRem) {
+    if (zone !== undefined) updateDockZoneUiInPlace(devId, Number(zone));
+    if (window._dockStageCtrl && typeof window._dockStageCtrl.pulseAction === 'function') {
+      window._dockStageCtrl.pulseAction(act, zone, true, val);
+    }
   }
   const dk = document.getElementById('remDock');
   dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add(isRf ? 'hit-rf' : 'hit-ui');
@@ -1512,9 +1546,20 @@ async function boot() {
       }
     }
   });
-  // Keep 🌻 K6 Sunflower Whole-Home selected first as main Hero Showcase remote!
-  const sfIdx = remotes.findIndex((r) => String(r.hex_id || r.hex || '').toUpperCase() === '0XSK62');
-  if (sfIdx >= 0) selRem = sfIdx;
+  // Open directly to the remote passed via ?hex=... from HA/HB UI (or last active remote in 3D World)!
+  const urlHex = String(new URLSearchParams(location.search).get('hex') || '').trim().toUpperCase();
+  const savedHex = (() => { try { return String(localStorage.getItem('mlrs_twin3d_active_hex_v1') || '').toUpperCase(); } catch (_) { return ''; } })();
+  const hiddenBoot = window._getHiddenDockHexes ? window._getHiddenDockHexes() : new Set();
+  if (urlHex) {
+    hiddenBoot.delete(urlHex);
+    try { localStorage.setItem('mlrs_twin3d_hidden_remotes_v1', JSON.stringify([...hiddenBoot])); } catch (_) {}
+  }
+  const findByHex = (hx) => hx ? remotes.findIndex((r) => String(r.hex_id || r.hex || '').toUpperCase() === hx) : -1;
+  let initIdx = findByHex(urlHex);
+  if (initIdx < 0) initIdx = findByHex(savedHex);
+  if (initIdx < 0) initIdx = remotes.findIndex((r) => String(r.hex_id || r.hex || '').toUpperCase() === '0X3DB8');
+  if (initIdx < 0) initIdx = remotes.findIndex((r) => !hiddenBoot.has(String(r.hex_id || r.hex || '').toUpperCase()));
+  if (initIdx >= 0) selRem = initIdx;
   if (window.eng && typeof eng.setCam === 'function') {
     eng.setCam(2.2, 15.5, 19.5, -1.6, 0.5, 2.0);
   }
@@ -1531,12 +1576,18 @@ async function boot() {
     renderSidebar();
     if (j.event) {
       const ev = j.event;
-      let devId = ev.device_id || parseInt(String(ev.hex || '0').replace(/^0x/i,''), 16) || 0;
-      let flashAct = ev.action;
+      const rawDevId = ev.device_id || parseInt(String(ev.hex || '0').replace(/^0x/i,''), 16) || 0;
+      let devId = rawDevId;
+      let flashAct = ev.raw_action || ev.action;
       const curDockRem = remotes[selRem];
+      const curDockId = curDockRem ? getDevId(curDockRem) : -1;
       let flashVal = ev.value;
-      if (Array.isArray(ev.linkedTargets) && ev.linkedTargets.length) {
-        const lm = (curDockRem && ev.linkedTargets.find((t) => Number(t.device_id) === getDevId(curDockRem))) || ev.linkedTargets[0];
+      if (curDockId === rawDevId) {
+        // Bare physical remote (e.g. B8 0x4542) is selected: keep focus on 0x4542 and show raw B8 button/wheel/slider!
+        devId = rawDevId;
+        flashAct = (ev.topic && Array.isArray(ev.linkedTargets) && ev.linkedTargets.length && ev.rawAct) ? ev.rawAct : ev.action;
+      } else if (Array.isArray(ev.linkedTargets) && ev.linkedTargets.length) {
+        const lm = ev.linkedTargets.find((t) => Number(t.device_id) === curDockId);
         if (lm) {
           devId = lm.device_id;
           flashAct = lm.action || ev.action;

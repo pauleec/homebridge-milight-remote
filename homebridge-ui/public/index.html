@@ -494,7 +494,7 @@ function getTwinFullUrl() {
     ? location.hostname
     : (document.referrer ? new URL(document.referrer).hostname : location.hostname || 'localhost');
   const hbOrigin = encodeURIComponent((document.referrer ? new URL(document.referrer).origin : `http://${host}:8581`));
-  return `http://${host}:${cfgObj.twinPort || 8588}/?hb=${hbOrigin}`;
+  const actHx = (typeof selectedRemoteHex !== 'undefined' && selectedRemoteHex) ? `&hex=${encodeURIComponent(String(selectedRemoteHex).toUpperCase())}` : ''; return `http://${host}:${cfgObj.twinPort || 8588}/?hb=${hbOrigin}${actHx}`;
 }
 
 function openSingletonTwin() {
