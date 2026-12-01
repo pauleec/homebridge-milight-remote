@@ -188,8 +188,8 @@
     setInterval(async () => {
       if (location.port === '8123') return; // HA uses real-time WebSocket milight_remote_event
       try {
-        const hubOrigin = (location.port === '' || location.port === '80') ? '' : 'http://192.168.7.121';
-        const res = await fetch(hubOrigin + '/about', { cache: 'no-store' });
+        if (location.port && location.port !== '80') return; // 3D Twin receives live RF events via MQTT/SSE without cross-origin /about CORS
+        const res = await fetch('/about', { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         const r2 = (data && data.radio2) || {};
