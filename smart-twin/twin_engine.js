@@ -1335,7 +1335,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
       const readJson = () => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch (_) { r({}); } }); });
 
-      if (u.pathname === '/miboxer_catalog.js' || u.pathname === '/three.min.js') {
+      if (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js' || u.pathname === '/three.min.js') {
         const fp = path.join(__dirname, '..', 'homebridge-ui', 'public', u.pathname.slice(1));
         fs.readFile(fp, (err, buf) => { if (err) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end(buf); });
       } else if (req.method === 'POST' && (u.pathname === '/api/remotes' || u.pathname === '/api/remotes/upsert_cache')) {
