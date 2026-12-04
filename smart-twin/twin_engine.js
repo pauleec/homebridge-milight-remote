@@ -1278,7 +1278,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       try {
         const u = new URL(tpl(rule.webhookUrl)), mod = u.protocol === 'https:' ? https : http;
         const body = tpl(rule.webhookBody || '{}');
-        const req = mod.request({ hostname: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'POST', timeout: 2500, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (r) => r.resume());
+        const req = mod.request({ hostname: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: 'POST', timeout: 2500, headers: { 'Content-Type': 'application/json', "Connection": "close", 'Content-Length': Buffer.byteLength(body) } }, (r) => r.resume());
         req.on('error', () => {}); req.write(body); req.end();
       } catch (_) {}
     } else if (rule.targetType === 'homebridge_hap' && rule.hapTarget) {
@@ -1294,7 +1294,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       }
       if (chList.length) {
         const body = JSON.stringify({ characteristics: chList });
-        const req = http.request({ hostname: '127.0.0.1', port, path: '/characteristics', method: 'PUT', timeout: 2500, headers: { authorization: pin, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (r) => r.resume());
+        const req = http.request({ hostname: '127.0.0.1', port, path: '/characteristics', method: 'PUT', timeout: 2500, headers: { authorization: pin, 'Content-Type': 'application/json', "Connection": "close", 'Content-Length': Buffer.byteLength(body) } }, (r) => r.resume());
         req.on('error', () => {}); req.write(body); req.end();
       }
     }
@@ -1342,22 +1342,22 @@ class SmartHomeTwinEngine extends EventEmitter {
         const b = await readJson();
         if (u.pathname === '/api/remotes') {
           const postStr = JSON.stringify(b), hu = new URL(`${this.hubUrl}/api/remotes`);
-          const hReq = http.request({ hostname: hu.hostname, port: hu.port || 80, path: hu.pathname, method: 'POST', timeout: 2500, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postStr) } }, (hr) => {
+          const hReq = http.request({ hostname: hu.hostname, port: hu.port || 80, path: hu.pathname, method: 'POST', timeout: 2500, headers: { 'Content-Type': 'application/json', "Connection": "close", 'Content-Length': Buffer.byteLength(postStr) } }, (hr) => {
             hr.resume(); this._onRegistry(postStr);
-            res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}');
+            res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end('{"ok":true}');
           });
-          hReq.on('error', (e) => { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); });
+          hReq.on('error', (e) => { res.writeHead(500, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ error: e.message })); });
           hReq.write(postStr); hReq.end();
         } else {
           this._onRegistry(JSON.stringify(b));
-          res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}');
+          res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end('{"ok":true}');
         }
       } else if (req.method === 'GET' && u.pathname === '/api/remotes') {
         const reqHub = http.get(`${this.hubUrl}/api/remotes`, { timeout: 2000 }, (hRes) => {
           let b = ''; hRes.on('data', (c) => (b += c));
-          hRes.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(b || JSON.stringify(Array.from(this.remotesByPrefix.values()))); });
+          hRes.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(b || JSON.stringify(Array.from(this.remotesByPrefix.values()))); });
         });
-        reqHub.on('error', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(Array.from(this.remotesByPrefix.values()))); });
+        reqHub.on('error', () => { res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify(Array.from(this.remotesByPrefix.values()))); });
         reqHub.on('timeout', () => reqHub.destroy());
       } else if (req.method === 'GET' && u.pathname === '/api/stream') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
@@ -1365,23 +1365,23 @@ class SmartHomeTwinEngine extends EventEmitter {
         this.sseClients.add(res);
         req.on('close', () => this.sseClients.delete(res));
       } else if (req.method === 'GET' && u.pathname === '/api/state') {
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(this.getSnapshot()));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify(this.getSnapshot()));
       } else if (req.method === 'GET' && u.pathname === '/api/routing') {
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ routing: this.routing, factoryDefaults: FACTORY_SANDBOX_BINDINGS }));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ routing: this.routing, factoryDefaults: FACTORY_SANDBOX_BINDINGS }));
       } else if (req.method === 'POST' && u.pathname === '/api/routing') {
         const b = await readJson();
         if (typeof b.sandboxEnabled === 'boolean') this.routing.sandboxEnabled = b.sandboxEnabled;
         if (Array.isArray(b.sandboxBindings)) this.routing.sandboxBindings = b.sandboxBindings;
         if (Array.isArray(b.realRules)) this.routing.realRules = b.realRules;
         this._saveRoutingStore();
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, routing: this.routing }));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true, routing: this.routing }));
       } else if (req.method === 'POST' && u.pathname === '/api/routing/reset_defaults') {
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, routing: this.resetSandboxDefaults() }));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true, routing: this.resetSandboxDefaults() }));
       } else if (req.method === 'GET' && u.pathname === '/api/real_devices') {
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ devices: await this.listRealHomebridgeDevices() }));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ devices: await this.listRealHomebridgeDevices() }));
       } else if (req.method === 'POST' && u.pathname === '/api/test_rule') {
         const b = await readJson(); if (b && b.rule) this.executeSingleRealRule(b.rule, b.rule.control === '*' ? 'on' : (b.rule.control || 'on'), 180);
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true }));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true }));
       } else if (req.method === 'GET' && (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js')) {
         const jsFile = path.join(__dirname, u.pathname.slice(1));
         fs.readFile(jsFile, 'utf8', (err, jsTxt) => {
@@ -1397,31 +1397,31 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (req.method === 'POST') {
           const obj = await readJson();
           this._savePublishedRemoteToDisk(obj);
-          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close", 'Access-Control-Allow-Origin': '*' });
           res.end(JSON.stringify({ ok: true, id: obj && obj.id }));
         } else {
           const qId = String(u.searchParams.get('id') || '').toUpperCase();
           const found = map.get(qId) || null;
-          res.writeHead(found ? 200 : 404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.writeHead(found ? 200 : 404, { 'Content-Type': 'application/json', "Connection": "close", 'Access-Control-Allow-Origin': '*' });
           res.end(JSON.stringify(found || { error: 'not_found' }));
         }
       } else if (req.method === 'POST' && u.pathname === '/api/command') {
         const p = await readJson(), id = p.id; delete p.id;
         this.applyExternalPatch(id, p);
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close", 'Access-Control-Allow-Origin': '*' });
         res.end(JSON.stringify({ ok: true, device: this.devices.get(id) }));
       } else if (req.method === 'POST' && u.pathname === '/api/virtual_send') {
         const p = await readJson();
         const devId = Number(p.device_id || 0), hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0'), z = Number(p.group_id ?? 1);
         this.uiTxMarks.set(`${hex}:${z}`, { ts: Date.now(), act: String(p.action || '').toLowerCase(), uiPct: p.value !== undefined ? Number(p.value) : null });
         const updated = this.executeLocalVirtualSend(p);
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close", 'Access-Control-Allow-Origin': '*' });
         res.end(JSON.stringify({ ok: true, updated }));
         if (devId > 0 && devId < 0x8A11) {
           try {
             const postStr = JSON.stringify({ device_id: devId, remote_type: p.remote_type || 'fut089', group_id: z, action: p.hub_action || p.action, value: p.value });
             const hu = new URL(`${this.hubUrl}/api/remotes/virtual_send`);
-            const hReq = http.request({ hostname: hu.hostname, port: hu.port || 80, path: hu.pathname, method: 'POST', timeout: 1200, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(postStr) } }, (hr) => { hr.resume(); });
+            const hReq = http.request({ hostname: hu.hostname, port: hu.port || 80, path: hu.pathname, method: 'POST', timeout: 1200, headers: { 'Content-Type': 'application/json', "Connection": "close", 'Content-Length': Buffer.byteLength(postStr) } }, (hr) => { hr.resume(); });
             hReq.on('error', () => {});
             hReq.write(postStr); hReq.end();
           } catch (_) {}

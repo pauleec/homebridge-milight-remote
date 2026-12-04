@@ -12,5 +12,8 @@
   },
   "dependencies": {
     "@homebridge/plugin-ui-utils": "^2.1.0"
+  },
+  "scripts": {
+    "check:i18n": "node scripts/verify-i18n-parity.mjs"
   }
 }

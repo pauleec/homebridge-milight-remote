@@ -115,7 +115,7 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
       const req = http.request({
         hostname: u.hostname, port: u.port || 80, path: u.pathname + u.search,
         method: 'POST', timeout: 3000,
-        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
+        headers: { 'Content-Type': 'application/json', "Connection": "close", 'Content-Length': Buffer.byteLength(data) }
       }, (res) => {
         let b = ''; res.on('data', (d) => (b += d));
         res.on('end', () => { try { resolve(JSON.parse(b)); } catch (_) { resolve({ status: res.statusCode, body: b }); } });
