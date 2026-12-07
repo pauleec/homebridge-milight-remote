@@ -1,7 +1,7 @@
 {
-  "name": "homebridge-milight-remote",
-  "version": "2.0.4",
-  "description": "MiBoxer / Mi-Light Dual-Radio 2.4GHz Remote Studio, Real-World Mapper & 3D Cutaway Smart Home Twin",
+  "name": "@you-automate/homebridge-milight-studio",
+  "version": "2.1.0",
+  "description": "Mi-Light Studio Hub — Unified 2.4GHz Lighting Zones, Capacitive Remote Studio & 3D Smart Home Twin for ESP32 MiLight Hub",
   "main": "index.js",
   "keywords": [
     "homebridge-plugin"
@@ -15,5 +15,7 @@
   },
   "scripts": {
     "check:i18n": "node scripts/verify-i18n-parity.mjs"
-  }
+  },
+  "displayName": "Mi-Light Studio Hub",
+  "license": "GPL-3.0-or-later"
 }

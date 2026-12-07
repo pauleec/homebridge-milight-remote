@@ -465,7 +465,7 @@ const apiReq = async (route, body) => {
   return r.json();
 };
 
-let cfgObj = { platform:'MiLightRemotePlatform', name:'MiLight Remotes', mqttHost:'127.0.0.1', mqttPort:1883, hubUrl:'http://milight-hub.local', exposureMode:'none', enableSmartHomeTwin:true, twinPort:8588, haDiscovery:true };
+let cfgObj = { platform:'MiLightStudioHub', name:'Mi-Light Studio Hub', mqttHost:'127.0.0.1', mqttPort:1883, hubUrl:'http://milight-hub.local', exposureMode:'none', enableSmartHomeTwin:true, twinPort:8588, haDiscovery:true };
 let remotes=[], activeZoneByDev={}, lastSeenSeq=-1, localUiSuppress={}, learnModeActive=false, m3dRemIdx=0, isWideModal=true;
 let routingState = { sandboxEnabled:true, sandboxBindings:[], realRules:[] }, realHbDevices=[];
 

@@ -1,13 +1,77 @@
 'use strict';
 
+const http = require('http');
+const https = require('https');
 const { SmartHomeTwinEngine, MiniMqttClient } = require('./smart-twin/twin_engine');
 
-const PLUGIN_NAME = 'homebridge-milight-remote';
-const PLATFORM_NAME = 'MiLightRemotePlatform';
+const PLUGIN_NAME = '@you-automate/homebridge-milight-studio';
+const PLATFORM_NAME = 'MiLightStudioHub';
 
 module.exports = (api) => {
-  api.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, MiLightRemotePlatform);
+  api.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, MiLightStudioHubPlatform);
 };
+
+function clampNum(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return lo;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function rgbToHsvDeg(r, g, b) {
+  const rn = clampNum(r, 0, 255) / 255;
+  const gn = clampNum(g, 0, 255) / 255;
+  const bn = clampNum(b, 0, 255) / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h = Math.round(h * 60);
+    if (h < 0) h += 360;
+  }
+  const s = max === 0 ? 0 : Math.round((d / max) * 100);
+  return { h, s };
+}
+
+function httpJsonRequest(urlStr, method = 'GET', bodyObj = null, timeoutMs = 4000) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(urlStr); } catch (e) { return reject(e); }
+    const lib = u.protocol === 'https:' ? https : http;
+    const payload = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : null;
+    const req = lib.request(
+      {
+        hostname: u.hostname,
+        port: u.port || (u.protocol === 'https:' ? 443 : 80),
+        path: u.pathname + u.search,
+        method,
+        timeout: timeoutMs,
+        headers: payload
+          ? { 'Content-Type': 'application/json', 'Content-Length': payload.length }
+          : { Accept: 'application/json' }
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            return reject(new Error(`HTTP ${res.statusCode} on ${urlStr}`));
+          }
+          if (!raw.trim()) return resolve({});
+          try { resolve(JSON.parse(raw)); } catch (_) { resolve({}); }
+        });
+      }
+    );
+    req.on('timeout', () => { req.destroy(new Error('Request timeout')); });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
 
 function cleanVirtualBaseName(rawName) {
   return String(rawName || '')
@@ -31,7 +95,25 @@ function resolveTwinSuite(dev, mode) {
   return { key: 'suite_garage_exterior', label: 'Garage & Exterior' };
 }
 
-class MiLightRemotePlatform {
+function inferZoneCapabilities(remoteType, profileMode) {
+  const rt = String(remoteType || 'fut089').toLowerCase();
+  const pm = String(profileMode || '').toLowerCase();
+  if (pm === 'dimmer' || rt === 'fut021' || rt === 'fut093') {
+    return { color: false, ct: false };
+  }
+  if (pm === 'cct' || rt === 'cct' || rt === 'fut091' || rt === 'fut007') {
+    return { color: false, ct: true };
+  }
+  if (pm === 'rgb' || rt === 'rgb' || rt === 'fut020' || rt === 'fut098') {
+    return { color: true, ct: false };
+  }
+  if (pm === 'rgbw' || rt === 'rgbw' || rt === 'fut096') {
+    return { color: true, ct: false, whiteCmd: true };
+  }
+  return { color: true, ct: true, whiteCmd: true };
+}
+
+class MiLightStudioHubPlatform {
   constructor(log, config, api) {
     this.log = log;
     this.config = config || {};
@@ -39,10 +121,16 @@ class MiLightRemotePlatform {
     this.accessories = new Map();
     this.twinAccMap = new Map();
     this.prefixMap = new Map();
+    this.lightZoneMap = new Map(); // key: "0x125C:fut089:2" -> zone entry
+    this.syncTimer = null;
 
     this.mqttHost = this.config.mqttHost || '127.0.0.1';
     this.mqttPort = Number(this.config.mqttPort) || 1883;
-    this.hubUrl = String(this.config.hubUrl || 'http://milight-hub.local').replace(/\/+$/, '');
+    this.hubUrl = String(this.config.hubUrl || 'http://192.168.7.121').replace(/\/+$/, '');
+    this.exposeLights = (this.config.exposeLights !== false);
+    this.syncIntervalSec = Math.max(15, Number(this.config.syncIntervalSec) || 60);
+    this.coalesceWindowMs = clampNum(this.config.coalesceWindowMs ?? 85, 35, 300);
+
     this.defaultMode = this.config.exposureMode || 'none';
     this.enableTwin = (this.config.enableSmartHomeTwin !== false);
     this.twinPackagingMode = this.config.twinPackagingMode || 'suite_composite';
@@ -50,6 +138,9 @@ class MiLightRemotePlatform {
     this.twinPort = Number(this.config.twinPort) || 8588;
 
     this.api.on('didFinishLaunching', () => this._start());
+    this.api.on('shutdown', () => {
+      if (this.syncTimer) clearInterval(this.syncTimer);
+    });
   }
 
   configureAccessory(accessory) {
@@ -63,8 +154,8 @@ class MiLightRemotePlatform {
     return `${this.twinNamePrefix} ${clean}`;
   }
 
-  _start() {
-    const keepUuids = new Set();
+  async _start() {
+    const keepTwinUuids = new Set();
 
     if (this.enableTwin) {
       this.twin = new SmartHomeTwinEngine({
@@ -82,7 +173,7 @@ class MiLightRemotePlatform {
         if (this.twinPackagingMode === 'individual') {
           for (const dev of this.twin.devices.values()) {
             const uuid = this._ensureIndividualTwinAccessory(dev);
-            if (uuid) keepUuids.add(uuid);
+            if (uuid) keepTwinUuids.add(uuid);
           }
         } else {
           const groups = new Map();
@@ -93,7 +184,7 @@ class MiLightRemotePlatform {
           }
           for (const grp of groups.values()) {
             const uuid = this._ensureCompositeTwinAccessory(grp);
-            if (uuid) keepUuids.add(uuid);
+            if (uuid) keepTwinUuids.add(uuid);
           }
         }
       }
@@ -103,10 +194,10 @@ class MiLightRemotePlatform {
       });
     }
 
-    // Prune stale cached Twin accessories when switching packaging modes or moving to Child Bridge
+    // Prune stale cached Twin accessories
     for (const [uuid, acc] of Array.from(this.accessories.entries())) {
       const sn = acc.getService(this.api.hap.Service.AccessoryInformation)?.getCharacteristic(this.api.hap.Characteristic.SerialNumber)?.value || '';
-      if (String(sn).startsWith('TWIN-') && !keepUuids.has(uuid)) {
+      if (String(sn).startsWith('TWIN-') && !keepTwinUuids.has(uuid)) {
         try {
           this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
           this.accessories.delete(uuid);
@@ -117,14 +208,392 @@ class MiLightRemotePlatform {
 
     this.mqtt = new MiniMqttClient(this.mqttHost, this.mqttPort, null, this.log);
     this.mqtt.subscribe(this.config.registryTopic || 'milight/remotes_registry/#');
+    if (this.exposeLights) {
+      this.mqtt.subscribe('milight/state/#');
+    }
     this.mqtt.on('message', (topic, payload, isRetained) => {
       if (topic.startsWith('milight/remotes_registry/')) {
         this._handleRegistry(payload);
+      } else if (this.exposeLights && topic.startsWith('milight/state/')) {
+        this._handleLightStateMqtt(topic, payload);
       } else if (!isRetained && topic.endsWith('/event')) {
         this._handleRemoteEvent(topic, payload);
       }
     });
     this.mqtt.connect();
+
+    if (this.exposeLights) {
+      await this._syncHubLights();
+      this.syncTimer = setInterval(() => {
+        this._syncHubLights().catch((e) => this.log.debug(`[Mi-Light Studio Hub] Periodic sync skipped: ${e.message}`));
+      }, this.syncIntervalSec * 1000);
+    } else {
+      this._pruneRemovedHubLights(new Set());
+    }
+  }
+
+  async _fetchAllHubZones() {
+    let zoneProfiles = {};
+    try {
+      const meta = await httpJsonRequest(`${this.hubUrl}/api/remotes/studio_meta`, 'GET', null, 3500);
+      if (meta && meta.house_org && meta.house_org.zone_profiles) {
+        zoneProfiles = meta.house_org.zone_profiles;
+      }
+    } catch (_) {}
+
+    const discovered = [];
+    const seenKeys = new Set();
+
+    // Primary: GET /aliases (paginated)
+    try {
+      let page = 1;
+      let numPages = 1;
+      while (page <= numPages && page <= 20) {
+        const res = await httpJsonRequest(`${this.hubUrl}/aliases?page=${page}`, 'GET', null, 4000);
+        if (Array.isArray(res.aliases)) {
+          for (const item of res.aliases) {
+            const devId = Number(item.device_id);
+            const grpId = Number(item.group_id);
+            const rType = String(item.device_type || 'fut089').toLowerCase();
+            const alias = String(item.alias || '').trim();
+            if (!alias || !Number.isFinite(devId)) continue;
+            const hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0');
+            const key = `${hex}:${rType}:${grpId}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            const prof = zoneProfiles[`${devId}:${grpId}`] || {};
+            discovered.push({ key, hex, deviceId: devId, remoteType: rType, groupId: grpId, alias, profileMode: prof.mode || '' });
+          }
+        }
+        numPages = Number(res.num_pages) || 1;
+        page++;
+      }
+    } catch (_) {}
+
+    // Fallback: GET /settings -> group_id_aliases
+    if (discovered.length === 0) {
+      const settings = await httpJsonRequest(`${this.hubUrl}/settings`, 'GET', null, 4500);
+      const map = settings.group_id_aliases || {};
+      for (const [alias, spec] of Object.entries(map)) {
+        if (!Array.isArray(spec) || spec.length < 3) continue;
+        const rType = String(spec[0] || 'fut089').toLowerCase();
+        const devId = Number(spec[1]);
+        const grpId = Number(spec[2]);
+        if (!alias || !Number.isFinite(devId)) continue;
+        const hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0');
+        const key = `${hex}:${rType}:${grpId}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const prof = zoneProfiles[`${devId}:${grpId}`] || {};
+        discovered.push({ key, hex, deviceId: devId, remoteType: rType, groupId: grpId, alias: String(alias).trim(), profileMode: prof.mode || '' });
+      }
+    }
+
+    return discovered;
+  }
+
+  async _syncHubLights() {
+    let zones = [];
+    try {
+      zones = await this._fetchAllHubZones();
+    } catch (e) {
+      this.log.warn(`[Mi-Light Studio Hub] Could not reach Hub at ${this.hubUrl}: ${e.message}`);
+      return;
+    }
+
+    const activeUuids = new Set();
+    for (const z of zones) {
+      const uuid = this._ensureHubLightAccessory(z);
+      if (uuid) activeUuids.add(uuid);
+    }
+    this._pruneRemovedHubLights(activeUuids);
+    this.log.info(`[Mi-Light Studio Hub] Synced ${zones.length} lighting zone(s) from ${this.hubUrl}`);
+  }
+
+  _pruneRemovedHubLights(activeUuids) {
+    for (const [uuid, acc] of Array.from(this.accessories.entries())) {
+      const sn = acc.getService(this.api.hap.Service.AccessoryInformation)?.getCharacteristic(this.api.hap.Characteristic.SerialNumber)?.value || '';
+      if (String(sn).startsWith('MLS-') && !activeUuids.has(uuid)) {
+        try {
+          this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
+          this.accessories.delete(uuid);
+          this.log.info(`[Mi-Light Studio Hub] Removed deleted Hub zone from HomeKit: ${acc.displayName}`);
+        } catch (_) {}
+      }
+    }
+  }
+
+  _ensureHubLightAccessory(z) {
+    const S = this.api.hap.Service;
+    const C = this.api.hap.Characteristic;
+    const uuid = this.api.hap.uuid.generate(`milight-studio-light-${z.key}`);
+    const serial = `MLS-${z.hex}-${z.remoteType.toUpperCase()}-Z${z.groupId}`;
+    const caps = inferZoneCapabilities(z.remoteType, z.profileMode);
+
+    let acc = this.accessories.get(uuid);
+    const isNew = !acc;
+    if (isNew) {
+      acc = new this.api.platformAccessory(z.alias, uuid);
+    }
+
+    const nameChanged = acc.displayName !== z.alias;
+    acc.displayName = z.alias;
+    acc.context.zoneKey = z.key;
+
+    acc.getService(S.AccessoryInformation)
+      .setCharacteristic(C.Manufacturer, 'You-Automate / MiBoxer')
+      .setCharacteristic(C.Model, `${z.remoteType.toUpperCase()} Zone ${z.groupId} (${z.hex})`)
+      .setCharacteristic(C.SerialNumber, serial);
+
+    const svc = acc.getService(S.Lightbulb) || acc.addService(S.Lightbulb, z.alias);
+    svc.displayName = z.alias;
+    svc.setCharacteristic(C.Name, z.alias);
+    if (C.ConfiguredName && svc.testCharacteristic(C.ConfiguredName)) {
+      try { svc.removeCharacteristic(svc.getCharacteristic(C.ConfiguredName)); } catch (_) {}
+    }
+
+    let entry = this.lightZoneMap.get(z.key);
+    if (!entry) {
+      entry = {
+        ...z,
+        uuid,
+        acc,
+        svc,
+        caps,
+        state: { on: false, bri: 100, hue: 0, sat: 0, ct: 250, colorMode: 'ct' },
+        pending: {},
+        timer: null,
+        lastWhiteSetAt: 0,
+        ignoreInboundUntil: 0
+      };
+      this.lightZoneMap.set(z.key, entry);
+    } else {
+      entry.alias = z.alias;
+      entry.acc = acc;
+      entry.svc = svc;
+      entry.caps = caps;
+    }
+
+    this._bindHubLightCharacteristics(entry);
+
+    if (isNew) {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
+      this.accessories.set(uuid, acc);
+      this.log.info(`[Mi-Light Studio Hub] Registered Lightbulb: "${z.alias}" (${z.key})`);
+    } else if (nameChanged) {
+      this.api.updatePlatformAccessories([acc]);
+      this.log.info(`[Mi-Light Studio Hub] Synced renamed zone -> "${z.alias}" (${z.key})`);
+    }
+
+    return uuid;
+  }
+
+  _bindHubLightCharacteristics(entry) {
+    const C = this.api.hap.Characteristic;
+    const { svc, caps } = entry;
+
+    const onChar = svc.getCharacteristic(C.On);
+    onChar.removeAllListeners('set');
+    onChar.removeAllListeners('get');
+    if (onChar.value === undefined || onChar.value === null) onChar.updateValue(Boolean(entry.state.on));
+    onChar.onGet(() => Boolean(entry.state.on));
+    onChar.onSet((v) => {
+      const boolVal = (v === true || v === 1 || v === 'true' || v === '1');
+      this._queueLightPatch(entry, { on: boolVal });
+    });
+
+    const briChar = svc.getCharacteristic(C.Brightness);
+    briChar.removeAllListeners('set');
+    briChar.removeAllListeners('get');
+    if (briChar.value === undefined || briChar.value === null) briChar.updateValue(clampNum(entry.state.bri, 0, 100));
+    briChar.onGet(() => clampNum(entry.state.bri, 0, 100));
+    briChar.onSet((v) => {
+      this._queueLightPatch(entry, { bri: clampNum(v, 0, 100) });
+    });
+
+    if (caps.color) {
+      const hueChar = svc.getCharacteristic(C.Hue);
+      hueChar.removeAllListeners('set');
+      hueChar.removeAllListeners('get');
+      if (hueChar.value === undefined || hueChar.value === null) hueChar.updateValue(clampNum(entry.state.hue, 0, 360));
+      hueChar.onGet(() => clampNum(entry.state.hue, 0, 360));
+      hueChar.onSet((v) => {
+        this._queueLightPatch(entry, { hue: clampNum(v, 0, 360) });
+      });
+
+      const satChar = svc.getCharacteristic(C.Saturation);
+      satChar.removeAllListeners('set');
+      satChar.removeAllListeners('get');
+      if (satChar.value === undefined || satChar.value === null) satChar.updateValue(clampNum(entry.state.sat, 0, 100));
+      satChar.onGet(() => clampNum(entry.state.sat, 0, 100));
+      satChar.onSet((v) => {
+        this._queueLightPatch(entry, { sat: clampNum(v, 0, 100) });
+      });
+    }
+
+    if (caps.ct) {
+      const ctChar = svc.getCharacteristic(C.ColorTemperature);
+      ctChar.setProps({ minValue: 153, maxValue: 370 });
+      ctChar.removeAllListeners('set');
+      ctChar.removeAllListeners('get');
+      if (ctChar.value === undefined || ctChar.value === null || ctChar.value < 153) {
+        ctChar.updateValue(clampNum(entry.state.ct || 250, 153, 370));
+      }
+      ctChar.onGet(() => clampNum(entry.state.ct || 250, 153, 370));
+      ctChar.onSet((v) => {
+        this._queueLightPatch(entry, { ct: Math.round(clampNum(v, 153, 370)) });
+      });
+    }
+  }
+
+  _queueLightPatch(entry, patch) {
+    Object.assign(entry.pending, patch);
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      const p = entry.pending;
+      entry.pending = {};
+      entry.timer = null;
+      this._flushCoalescedLightCommand(entry, p);
+    }, this.coalesceWindowMs);
+  }
+
+  async _flushCoalescedLightCommand(entry, p) {
+    const C = this.api.hap.Characteristic;
+    const now = Date.now();
+    const hasColorWrite = (p.hue !== undefined || p.sat !== undefined);
+    const hasCtWrite = (p.ct !== undefined);
+    const hasBriWrite = (p.bri !== undefined);
+
+    // Explicit OFF (when no turn-on brightness/color/ct accompanied it, or bri === 0)
+    if ((p.on === false && !hasBriWrite && !hasColorWrite && !hasCtWrite) || (hasBriWrite && p.bri <= 0)) {
+      entry.state.on = false;
+      entry.ignoreInboundUntil = now + 1500;
+      this._sendHubCommand(entry, { state: 'OFF' });
+      return;
+    }
+
+    const cmd = { state: 'ON' };
+    entry.state.on = true;
+
+    if (hasBriWrite && p.bri > 0) {
+      entry.state.bri = Math.round(p.bri);
+      cmd.level = entry.state.bri;
+    }
+
+    // Priority 1: Explicit ColorTemperature write ALWAYS wins over simultaneous Hue/Sat writes!
+    if (hasCtWrite && entry.caps.ct) {
+      entry.state.ct = p.ct;
+      entry.state.sat = 0;
+      entry.state.colorMode = 'ct';
+      entry.lastWhiteSetAt = now;
+      cmd.color_temp = p.ct;
+      entry.svc.updateCharacteristic(C.Saturation, 0);
+    } else if (hasColorWrite && entry.caps.color) {
+      const nextHue = p.hue !== undefined ? p.hue : entry.state.hue;
+      const nextSat = p.sat !== undefined ? p.sat : entry.state.sat;
+
+      // Alexa "set to White" via ColorController sends Hue: 0, Saturation: 0!
+      if (nextSat <= 3 && (entry.caps.ct || entry.caps.whiteCmd)) {
+        entry.state.sat = 0;
+        entry.state.colorMode = 'ct';
+        entry.lastWhiteSetAt = now;
+        cmd.command = 'set_white';
+      } else if (now - entry.lastWhiteSetAt < 900) {
+        // Suppress trailing stale Hue/Sat echo arriving <900ms after a White command!
+        this.log.debug(`[Mi-Light Studio Hub] Suppressed trailing Hue/Sat bounce on "${entry.alias}" after White switch`);
+        if (!hasBriWrite && p.on === undefined) return;
+      } else {
+        entry.state.hue = Math.round(nextHue);
+        entry.state.sat = Math.round(nextSat);
+        entry.state.colorMode = 'hs';
+        cmd.hue = entry.state.hue;
+        cmd.saturation = entry.state.sat;
+      }
+    }
+
+    entry.ignoreInboundUntil = now + 1500;
+    this._sendHubCommand(entry, cmd);
+  }
+
+  async _sendHubCommand(entry, cmdObj) {
+    const url = `${this.hubUrl}/gateways/${entry.hex}/${entry.remoteType}/${entry.groupId}`;
+    try {
+      await httpJsonRequest(url, 'PUT', cmdObj, 3500);
+    } catch (e) {
+      this.log.warn(`[Mi-Light Studio Hub] Command failed on "${entry.alias}" (${url}): ${e.message}`);
+    }
+  }
+
+  _handleLightStateMqtt(topic, payload) {
+    // Topic: milight/state/0x125C/fut089/2
+    const parts = topic.split('/');
+    if (parts.length < 5) return;
+    const rawDev = parts[2];
+    const rType = String(parts[3] || '').toLowerCase();
+    const grpId = Number(parts[4]);
+    if (!Number.isFinite(grpId)) return;
+
+    const devNum = rawDev.toLowerCase().startsWith('0x') ? parseInt(rawDev, 16) : parseInt(rawDev, 10);
+    if (!Number.isFinite(devNum)) return;
+    const hex = '0x' + devNum.toString(16).toUpperCase().padStart(4, '0');
+    const key = `${hex}:${rType}:${grpId}`;
+
+    const entry = this.lightZoneMap.get(key);
+    if (!entry || Date.now() < entry.ignoreInboundUntil) return;
+    if (!payload || !payload.trim()) return;
+
+    let data;
+    try { data = JSON.parse(payload); } catch (_) { return; }
+
+    const C = this.api.hap.Characteristic;
+    const { svc, caps } = entry;
+
+    if (data.state !== undefined) {
+      const isOn = String(data.state).toUpperCase() === 'ON';
+      entry.state.on = isOn;
+      svc.updateCharacteristic(C.On, isOn);
+    }
+
+    if (data.level !== undefined) {
+      entry.state.bri = Math.round(clampNum(data.level, 0, 100));
+      svc.updateCharacteristic(C.Brightness, entry.state.bri);
+    } else if (data.brightness !== undefined) {
+      entry.state.bri = Math.round(clampNum((Number(data.brightness) / 255) * 100, 0, 100));
+      svc.updateCharacteristic(C.Brightness, entry.state.bri);
+    }
+
+    const isWhiteMode = (
+      data.color_mode === 'color_temp' ||
+      data.bulb_mode === 'white' ||
+      data.effect === 'white_mode'
+    );
+
+    if (isWhiteMode) {
+      entry.state.colorMode = 'ct';
+      entry.state.sat = 0;
+      if (caps.color) {
+        svc.updateCharacteristic(C.Saturation, 0);
+      }
+      if (caps.ct && data.color_temp !== undefined) {
+        entry.state.ct = Math.round(clampNum(data.color_temp, 153, 370));
+        svc.updateCharacteristic(C.ColorTemperature, entry.state.ct);
+      }
+    } else if (caps.color) {
+      if (data.hue !== undefined || data.saturation !== undefined) {
+        if (data.hue !== undefined) entry.state.hue = Math.round(clampNum(data.hue, 0, 360));
+        if (data.saturation !== undefined) entry.state.sat = Math.round(clampNum(data.saturation, 0, 100));
+        entry.state.colorMode = 'hs';
+        svc.updateCharacteristic(C.Hue, entry.state.hue);
+        svc.updateCharacteristic(C.Saturation, entry.state.sat);
+      } else if (data.color && typeof data.color === 'object' && data.color_mode === 'rgb') {
+        const hs = rgbToHsvDeg(data.color.r, data.color.g, data.color.b);
+        entry.state.hue = hs.h;
+        entry.state.sat = hs.s;
+        entry.state.colorMode = 'hs';
+        svc.updateCharacteristic(C.Hue, hs.h);
+        svc.updateCharacteristic(C.Saturation, hs.s);
+      }
+    }
   }
 
   _handleRegistry(payload) {
@@ -349,7 +818,7 @@ class MiLightRemotePlatform {
       svc.updateCharacteristic(C.CurrentDoorState, dev.open ? C.CurrentDoorState.OPEN : C.CurrentDoorState.CLOSED);
       svc.updateCharacteristic(C.TargetDoorState, dev.open ? C.TargetDoorState.OPEN : C.TargetDoorState.CLOSED);
     } else if (dev.kind === 'ac' || dev.kind === 'radiator') {
-      const curSt = !dev.active || dev.hvacMode === 'off' ? C.CurrentHeatingCoolingState.OFF : (dev.hvacMode === 'heat' ? C.CurrentHeatingCoolingState.HEAT : C.CurrentHeatingCoolingState.COOL);
+      const curSt = !dev.active || dev.hvacMode === 'off' ? C.CurrentHeatingCoolingState.OFF : (dev.hvacMode === 'heat' ? C.TargetHeatingCoolingState.HEAT : C.CurrentHeatingCoolingState.COOL);
       const tgtSt = !dev.active || dev.hvacMode === 'off' ? C.TargetHeatingCoolingState.OFF : (dev.hvacMode === 'heat' ? C.TargetHeatingCoolingState.HEAT : C.TargetHeatingCoolingState.COOL);
       svc.updateCharacteristic(C.CurrentHeatingCoolingState, curSt);
       svc.updateCharacteristic(C.TargetHeatingCoolingState, tgtSt);

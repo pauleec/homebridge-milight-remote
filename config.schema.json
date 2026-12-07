@@ -1,5 +1,5 @@
 {
-  "pluginAlias": "MiLightRemotePlatform",
+  "pluginAlias": "MiLightStudioHub",
   "pluginType": "platform",
   "singular": true,
   "customUi": true,
@@ -10,7 +10,27 @@
       "name": {
         "title": "Name",
         "type": "string",
-        "default": "MiLight Remotes"
+        "default": "Mi-Light Studio Hub"
+      },
+      "hubUrl": {
+        "title": "ESP32 Mi-Light Hub URL",
+        "type": "string",
+        "default": "http://192.168.7.121"
+      },
+      "exposeLights": {
+        "title": "Expose Hub Lighting Zones to HomeKit & Alexa (Auto-Synced from Hub)",
+        "type": "boolean",
+        "default": true
+      },
+      "syncIntervalSec": {
+        "title": "Auto-Sync Hub Zone Names Interval (seconds)",
+        "type": "integer",
+        "default": 60
+      },
+      "coalesceWindowMs": {
+        "title": "Alexa / HomeKit Multi-Characteristic Coalesce Window (ms)",
+        "type": "integer",
+        "default": 85
       },
       "mqttHost": {
         "title": "MQTT Broker Host",
@@ -22,11 +42,6 @@
         "type": "integer",
         "default": 1883
       },
-      "hubUrl": {
-        "title": "ESP32 Mi-Light Hub URL",
-        "type": "string",
-        "default": "http://milight-hub.local"
-      },
       "exposureMode": {
         "title": "HomeKit Exposure Mode (Remotes)",
         "type": "string",
@@ -34,11 +49,15 @@
         "oneOf": [
           {
             "title": "Hidden / Clean UI (3D Twin & Real-World Mapper Only)",
-            "enum": ["none"]
+            "enum": [
+              "none"
+            ]
           },
           {
             "title": "Stateless Programmable Buttons (Apple Home Automations)",
-            "enum": ["stateless"]
+            "enum": [
+              "stateless"
+            ]
           }
         ]
       },
@@ -54,19 +73,27 @@
         "oneOf": [
           {
             "title": "Compact 3-Suite Hubs (Living & Study, Bedroom & Bath, Garage & Exterior)",
-            "enum": ["suite_composite"]
+            "enum": [
+              "suite_composite"
+            ]
           },
           {
             "title": "Per-Room Composite Hubs (1 Card per Room)",
-            "enum": ["room_composite"]
+            "enum": [
+              "room_composite"
+            ]
           },
           {
             "title": "Individual Device Tiles (10 Separate Accessories)",
-            "enum": ["individual"]
+            "enum": [
+              "individual"
+            ]
           },
           {
             "title": "Web 3D Stage & HA Only (Hide from HomeKit & Alexa)",
-            "enum": ["web_only"]
+            "enum": [
+              "web_only"
+            ]
           }
         ]
       },
@@ -86,5 +113,6 @@
         "default": true
       }
     }
-  }
+  },
+  "headerDisplay": "Mi-Light Studio Hub — Unified Hub Lights, Remotes & 3D Smart Twin"
 }
