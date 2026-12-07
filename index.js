@@ -135,6 +135,8 @@ function inferZoneCapabilities(remoteType, profileMode) {
   return { color: true, ct: true, whiteCmd: true };
 }
 
+
+const isReservedVoiceAllLights = (g, cfg) => !(cfg && cfg.exposeAllLightsAccessory === true) && (String(g?.id || '').toLowerCase() === 'all' || /^(all\s+lights?|lights?)$/i.test(String(g?.name || '').trim()));
 class MiLightStudioHubPlatform {
   constructor(log, config, api) {
     this.log = log;
@@ -338,6 +340,7 @@ class MiLightStudioHubPlatform {
     if (this.exposeGroups && zones.length >= 2) {
       groupDefs = this._buildHubGroupDefinitions(zones, this.lastHouseOrg);
       for (const g of groupDefs) {
+      if (isReservedVoiceAllLights(g, this.config || config || {})) continue;
         const gUuid = this._ensureHubGroupAccessory(g);
         if (gUuid) activeUuids.add(gUuid);
       }
@@ -624,6 +627,7 @@ class MiLightStudioHubPlatform {
     // 3. User-Created Custom Groups from Web2 (`+ Group`, e.g., "Downstairs Lights")
     const customGroups = (houseOrg && Array.isArray(houseOrg.custom_groups)) ? houseOrg.custom_groups : [];
     for (const cg of customGroups) {
+      if (isReservedVoiceAllLights(cg, this.config || config || {})) continue;
       if (!cg || !cg.id || !cg.name || !Array.isArray(cg.member_keys)) continue;
       const mSet = new Set(cg.member_keys.map((k) => String(k)));
       const cgMembers = zones.filter((z) => mSet.has(z.webKey) || mSet.has(z.key));
