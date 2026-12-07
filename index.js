@@ -340,14 +340,19 @@ class MiLightStudioHubPlatform {
     if (this.exposeGroups && zones.length >= 2) {
       groupDefs = this._buildHubGroupDefinitions(zones, this.lastHouseOrg);
       for (const g of groupDefs) {
-      if (isReservedVoiceAllLights(g, this.config || config || {})) continue;
+      if (isReservedVoiceAllLights(g, this.config || {})) continue;
         const gUuid = this._ensureHubGroupAccessory(g);
         if (gUuid) activeUuids.add(gUuid);
       }
     }
 
     this._pruneRemovedHubLights(activeUuids);
-    this.log.info(`[Mi-Light Studio Hub] Synced ${zones.length} zone(s) and ${groupDefs.length} group light(s) from ${this.hubUrl}`);
+    const exportedGroups = groupDefs.filter((g) => !isReservedVoiceAllLights(g, this.config || {}));
+    const topoSig = `${zones.map((z) => `${z.key}:${z.alias}`).sort().join('|')}#${exportedGroups.map((g) => `${g.key}:${g.alias}`).sort().join('|')}`;
+    if (this._lastSyncedTopoSig !== topoSig) {
+      this._lastSyncedTopoSig = topoSig;
+      this.log.info(`[Mi-Light Studio Hub] Synced ${zones.length} zone(s) and ${exportedGroups.length} voice sub-group(s) from ${this.hubUrl}`);
+    }
   }
 
   _pruneRemovedHubLights(activeUuids) {
@@ -434,10 +439,11 @@ class MiLightStudioHubPlatform {
   _bindHubLightCharacteristics(entry) {
     const C = this.api.hap.Characteristic;
     const { svc, caps } = entry;
+    if (entry._hapCharsBound && entry._boundSvc === svc) return;
+    entry._hapCharsBound = true;
+    entry._boundSvc = svc;
 
     const onChar = svc.getCharacteristic(C.On);
-    onChar.removeAllListeners('set');
-    onChar.removeAllListeners('get');
     if (onChar.value === undefined || onChar.value === null) onChar.updateValue(Boolean(entry.state.on));
     onChar.onGet(() => Boolean(entry.state.on));
     onChar.onSet((v) => {
@@ -446,8 +452,6 @@ class MiLightStudioHubPlatform {
     });
 
     const briChar = svc.getCharacteristic(C.Brightness);
-    briChar.removeAllListeners('set');
-    briChar.removeAllListeners('get');
     if (briChar.value === undefined || briChar.value === null) briChar.updateValue(clampNum(entry.state.bri, 0, 100));
     briChar.onGet(() => clampNum(entry.state.bri, 0, 100));
     briChar.onSet((v) => {
@@ -456,8 +460,6 @@ class MiLightStudioHubPlatform {
 
     if (caps.color) {
       const hueChar = svc.getCharacteristic(C.Hue);
-      hueChar.removeAllListeners('set');
-      hueChar.removeAllListeners('get');
       if (hueChar.value === undefined || hueChar.value === null) hueChar.updateValue(clampNum(entry.state.hue, 0, 360));
       hueChar.onGet(() => clampNum(entry.state.hue, 0, 360));
       hueChar.onSet((v) => {
@@ -465,8 +467,6 @@ class MiLightStudioHubPlatform {
       });
 
       const satChar = svc.getCharacteristic(C.Saturation);
-      satChar.removeAllListeners('set');
-      satChar.removeAllListeners('get');
       if (satChar.value === undefined || satChar.value === null) satChar.updateValue(clampNum(entry.state.sat, 0, 100));
       satChar.onGet(() => clampNum(entry.state.sat, 0, 100));
       satChar.onSet((v) => {
@@ -477,8 +477,6 @@ class MiLightStudioHubPlatform {
     if (caps.ct) {
       const ctChar = svc.getCharacteristic(C.ColorTemperature);
       ctChar.setProps({ minValue: 153, maxValue: 370 });
-      ctChar.removeAllListeners('set');
-      ctChar.removeAllListeners('get');
       if (ctChar.value === undefined || ctChar.value === null || ctChar.value < 153) {
         ctChar.updateValue(clampNum(entry.state.ct || 250, 153, 370));
       }
@@ -627,7 +625,7 @@ class MiLightStudioHubPlatform {
     // 3. User-Created Custom Groups from Web2 (`+ Group`, e.g., "Downstairs Lights")
     const customGroups = (houseOrg && Array.isArray(houseOrg.custom_groups)) ? houseOrg.custom_groups : [];
     for (const cg of customGroups) {
-      if (isReservedVoiceAllLights(cg, this.config || config || {})) continue;
+      if (isReservedVoiceAllLights(cg, this.config || {})) continue;
       if (!cg || !cg.id || !cg.name || !Array.isArray(cg.member_keys)) continue;
       const mSet = new Set(cg.member_keys.map((k) => String(k)));
       const cgMembers = zones.filter((z) => mSet.has(z.webKey) || mSet.has(z.key));
@@ -942,42 +940,30 @@ class MiLightStudioHubPlatform {
     const pushPatch = (patch) => this.twin.applyExternalPatch(dev.id, patch, 'homekit');
 
     if (dev.kind === 'curtain' || dev.kind === 'blind') {
-      svc.getCharacteristic(C.TargetPosition).removeAllListeners('set');
       svc.getCharacteristic(C.TargetPosition).onSet((v) => pushPatch({ position: Number(v), open: Number(v) > 3 }));
     } else if (dev.kind === 'garage' || dev.kind === 'gate') {
-      svc.getCharacteristic(C.TargetDoorState).removeAllListeners('set');
       svc.getCharacteristic(C.TargetDoorState).onSet((v) => {
         const open = (v === C.TargetDoorState.OPEN);
         pushPatch({ open, position: open ? 100 : 0 });
       });
     } else if (dev.kind === 'ac' || dev.kind === 'radiator') {
-      svc.getCharacteristic(C.TargetHeatingCoolingState).removeAllListeners('set');
-      svc.getCharacteristic(C.TargetTemperature).removeAllListeners('set');
       svc.getCharacteristic(C.TargetHeatingCoolingState).onSet((v) => {
         const hvacMode = v === C.TargetHeatingCoolingState.OFF ? 'off' : (v === C.TargetHeatingCoolingState.HEAT ? 'heat' : 'cool');
         pushPatch({ active: hvacMode !== 'off', hvacMode });
       });
       svc.getCharacteristic(C.TargetTemperature).setProps({ minValue: 16, maxValue: 30, minStep: 1 }).onSet((v) => pushPatch({ targetTemp: Number(v) }));
     } else if (dev.kind === 'fan') {
-      svc.getCharacteristic(C.Active).removeAllListeners('set');
-      svc.getCharacteristic(C.RotationSpeed).removeAllListeners('set');
       svc.getCharacteristic(C.Active).onSet((v) => pushPatch({ active: Boolean(v) }));
       svc.getCharacteristic(C.RotationSpeed).onSet((v) => pushPatch({ speed: Number(v), active: Number(v) > 0 }));
     } else if (dev.kind === 'sprinkler') {
       svc.setCharacteristic(C.ValveType, C.ValveType.IRRIGATION);
-      svc.getCharacteristic(C.Active).removeAllListeners('set');
       svc.getCharacteristic(C.Active).onSet((v) => pushPatch({ active: Boolean(v) }));
     } else if (dev.kind === 'rgb_light') {
-      svc.getCharacteristic(C.On).removeAllListeners('set');
-      svc.getCharacteristic(C.Brightness).removeAllListeners('set');
-      svc.getCharacteristic(C.Hue).removeAllListeners('set');
-      svc.getCharacteristic(C.Saturation).removeAllListeners('set');
       svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v) }));
       svc.getCharacteristic(C.Brightness).onSet((v) => pushPatch({ bri: Number(v), on: Number(v) > 0 }));
       svc.getCharacteristic(C.Hue).onSet((v) => pushPatch({ hue: Number(v), colorMode: 'hs' }));
       svc.getCharacteristic(C.Saturation).onSet((v) => pushPatch({ sat: Number(v), colorMode: 'hs' }));
     } else {
-      svc.getCharacteristic(C.On).removeAllListeners('set');
       svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v), scene: v ? 'party' : 'day' }));
     }
   }
