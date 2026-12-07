@@ -36,6 +36,28 @@ function rgbToHsvDeg(r, g, b) {
   return { h, s };
 }
 
+
+function hsvToRgb255(hDeg, sPct, vPct = 100) {
+  const h = ((Number(hDeg) % 360) + 360) % 360;
+  const s = clampNum(sPct, 0, 100) / 100;
+  const v = clampNum(vPct, 0, 100) / 100;
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r1 = 0, g1 = 0, b1 = 0;
+  if (h < 60) { r1 = c; g1 = x; }
+  else if (h < 120) { r1 = x; g1 = c; }
+  else if (h < 180) { g1 = c; b1 = x; }
+  else if (h < 240) { g1 = x; b1 = c; }
+  else if (h < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  return {
+    r: Math.round((r1 + m) * 255),
+    g: Math.round((g1 + m) * 255),
+    b: Math.round((b1 + m) * 255)
+  };
+}
+
 function httpJsonRequest(urlStr, method = 'GET', bodyObj = null, timeoutMs = 4000) {
   return new Promise((resolve, reject) => {
     let u;
@@ -122,12 +144,15 @@ class MiLightStudioHubPlatform {
     this.twinAccMap = new Map();
     this.prefixMap = new Map();
     this.lightZoneMap = new Map(); // key: "0x125C:fut089:2" -> zone entry
+    this.lightGroupMap = new Map(); // key: "group:all" | "group:area:indoor" | "group:custom:..." -> group entry
+    this.lastHouseOrg = null;
     this.syncTimer = null;
 
     this.mqttHost = this.config.mqttHost || '127.0.0.1';
     this.mqttPort = Number(this.config.mqttPort) || 1883;
     this.hubUrl = String(this.config.hubUrl || 'http://192.168.7.121').replace(/\/+$/, '');
     this.exposeLights = (this.config.exposeLights !== false);
+    this.exposeGroups = (this.config.exposeGroups !== false);
     this.syncIntervalSec = Math.max(15, Number(this.config.syncIntervalSec) || 60);
     this.coalesceWindowMs = clampNum(this.config.coalesceWindowMs ?? 85, 35, 300);
 
@@ -236,8 +261,10 @@ class MiLightStudioHubPlatform {
     let zoneProfiles = {};
     try {
       const meta = await httpJsonRequest(`${this.hubUrl}/api/remotes/studio_meta`, 'GET', null, 3500);
-      if (meta && meta.house_org && meta.house_org.zone_profiles) {
-        zoneProfiles = meta.house_org.zone_profiles;
+      const hOrg = (meta && (meta._house_org || meta.house_org)) || null;
+      if (hOrg && typeof hOrg === 'object') {
+        this.lastHouseOrg = hOrg;
+        if (hOrg.zone_profiles) zoneProfiles = hOrg.zone_profiles;
       }
     } catch (_) {}
 
@@ -262,7 +289,7 @@ class MiLightStudioHubPlatform {
             if (seenKeys.has(key)) continue;
             seenKeys.add(key);
             const prof = zoneProfiles[`${devId}:${grpId}`] || {};
-            discovered.push({ key, hex, deviceId: devId, remoteType: rType, groupId: grpId, alias, profileMode: prof.mode || '' });
+            discovered.push({ key, webKey: `${rType}:${devId}:${grpId}`, hex, deviceId: devId, remoteType: rType, groupId: grpId, alias, profileMode: prof.mode || '', areaId: prof.area_id || '' });
           }
         }
         numPages = Number(res.num_pages) || 1;
@@ -285,7 +312,7 @@ class MiLightStudioHubPlatform {
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
         const prof = zoneProfiles[`${devId}:${grpId}`] || {};
-        discovered.push({ key, hex, deviceId: devId, remoteType: rType, groupId: grpId, alias: String(alias).trim(), profileMode: prof.mode || '' });
+        discovered.push({ key, webKey: `${rType}:${devId}:${grpId}`, hex, deviceId: devId, remoteType: rType, groupId: grpId, alias: String(alias).trim(), profileMode: prof.mode || '', areaId: prof.area_id || '' });
       }
     }
 
@@ -306,14 +333,27 @@ class MiLightStudioHubPlatform {
       const uuid = this._ensureHubLightAccessory(z);
       if (uuid) activeUuids.add(uuid);
     }
+
+    let groupDefs = [];
+    if (this.exposeGroups && zones.length >= 2) {
+      groupDefs = this._buildHubGroupDefinitions(zones, this.lastHouseOrg);
+      for (const g of groupDefs) {
+        const gUuid = this._ensureHubGroupAccessory(g);
+        if (gUuid) activeUuids.add(gUuid);
+      }
+    }
+
     this._pruneRemovedHubLights(activeUuids);
-    this.log.info(`[Mi-Light Studio Hub] Synced ${zones.length} lighting zone(s) from ${this.hubUrl}`);
+    this.log.info(`[Mi-Light Studio Hub] Synced ${zones.length} zone(s) and ${groupDefs.length} group light(s) from ${this.hubUrl}`);
   }
 
   _pruneRemovedHubLights(activeUuids) {
     for (const [uuid, acc] of Array.from(this.accessories.entries())) {
       const sn = acc.getService(this.api.hap.Service.AccessoryInformation)?.getCharacteristic(this.api.hap.Characteristic.SerialNumber)?.value || '';
-      if (String(sn).startsWith('MLS-') && !activeUuids.has(uuid)) {
+      if ((String(sn).startsWith('MLS-') || String(sn).startsWith('MLSG-')) && !activeUuids.has(uuid)) {
+        for (const [gk, ge] of Array.from(this.lightGroupMap.entries())) {
+          if (ge.uuid === uuid) this.lightGroupMap.delete(gk);
+        }
         try {
           this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
           this.accessories.delete(uuid);
@@ -516,11 +556,236 @@ class MiLightStudioHubPlatform {
   }
 
   async _sendHubCommand(entry, cmdObj) {
+    if (entry.isGroup) {
+      return this._sendHubGroupBatchCommand(entry, cmdObj);
+    }
     const url = `${this.hubUrl}/gateways/${entry.hex}/${entry.remoteType}/${entry.groupId}`;
     try {
       await httpJsonRequest(url, 'PUT', cmdObj, 3500);
     } catch (e) {
       this.log.warn(`[Mi-Light Studio Hub] Command failed on "${entry.alias}" (${url}): ${e.message}`);
+    }
+  }
+
+  _buildHubGroupDefinitions(zones, houseOrg) {
+    const groups = [];
+    const usedNames = new Set(zones.map((z) => z.alias.toLowerCase()));
+    const safeGroupName = (raw) => {
+      let candidate = String(raw || '').trim();
+      if (!candidate) return '';
+      if (usedNames.has(candidate.toLowerCase())) {
+        candidate = `${candidate} Group`;
+      }
+      usedNames.add(candidate.toLowerCase());
+      return candidate;
+    };
+
+    // 1. All Lights Master Group
+    if (zones.length >= 2) {
+      groups.push({
+        key: 'group:all',
+        serialId: 'ALL-LIGHTS',
+        alias: safeGroupName('All Lights'),
+        members: zones
+      });
+    }
+
+    // 2. Area Groups (Indoor Lights, Outdoor & Fence Lights, etc.)
+    const defaultAreas = [
+      { id: 'indoor', name: 'Indoor' },
+      { id: 'outdoor', name: 'Outdoor & Fence' }
+    ];
+    const areas = (houseOrg && Array.isArray(houseOrg.areas) && houseOrg.areas.length > 0)
+      ? houseOrg.areas
+      : defaultAreas;
+
+    for (const ar of areas) {
+      const arMembers = zones.filter((z) => {
+        if (z.areaId) return z.areaId === ar.id;
+        const lower = z.alias.toLowerCase();
+        const isOut = /fence|garden|outdoor|patio|yard|deck|garage|balcony|gate|pool/.test(lower);
+        return ar.id === 'outdoor' ? isOut : (ar.id === 'indoor' ? !isOut : false);
+      });
+      if (arMembers.length >= 2) {
+        const rawArName = String(ar.name || ar.id).trim();
+        const baseTitle = /lights$/i.test(rawArName) ? rawArName : `${rawArName} Lights`;
+        const cleanTitle = safeGroupName(baseTitle);
+        if (cleanTitle) {
+          groups.push({
+            key: `group:area:${ar.id}`,
+            serialId: `AREA-${String(ar.id).toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`,
+            alias: cleanTitle,
+            members: arMembers
+          });
+        }
+      }
+    }
+
+    // 3. User-Created Custom Groups from Web2 (`+ Group`, e.g., "Downstairs Lights")
+    const customGroups = (houseOrg && Array.isArray(houseOrg.custom_groups)) ? houseOrg.custom_groups : [];
+    for (const cg of customGroups) {
+      if (!cg || !cg.id || !cg.name || !Array.isArray(cg.member_keys)) continue;
+      const mSet = new Set(cg.member_keys.map((k) => String(k)));
+      const cgMembers = zones.filter((z) => mSet.has(z.webKey) || mSet.has(z.key));
+      if (cgMembers.length >= 1) {
+        const cleanTitle = safeGroupName(cg.name);
+        if (cleanTitle) {
+          groups.push({
+            key: `group:custom:${cg.id}`,
+            serialId: `CUSTOM-${String(cg.id).toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`,
+            alias: cleanTitle,
+            members: cgMembers
+          });
+        }
+      }
+    }
+
+    return groups;
+  }
+
+  _ensureHubGroupAccessory(g) {
+    const S = this.api.hap.Service;
+    const C = this.api.hap.Characteristic;
+    const uuid = this.api.hap.uuid.generate(`milight-studio-group-${g.key}`);
+    const serial = `MLSG-${g.serialId}`;
+
+    const memberCaps = g.members.map((m) => inferZoneCapabilities(m.remoteType, m.profileMode));
+    const caps = {
+      color: memberCaps.some((c) => c.color),
+      ct: memberCaps.some((c) => c.ct),
+      whiteCmd: memberCaps.some((c) => c.whiteCmd)
+    };
+
+    let acc = this.accessories.get(uuid);
+    const isNew = !acc;
+    if (isNew) {
+      acc = new this.api.platformAccessory(g.alias, uuid);
+    }
+
+    const nameChanged = acc.displayName !== g.alias;
+    acc.displayName = g.alias;
+    acc.context.groupKey = g.key;
+
+    acc.getService(S.AccessoryInformation)
+      .setCharacteristic(C.Manufacturer, 'You-Automate / MiBoxer')
+      .setCharacteristic(C.Model, `Synchronized Light Group (${g.members.length} Zones)`)
+      .setCharacteristic(C.SerialNumber, serial);
+
+    const svc = acc.getService(S.Lightbulb) || acc.addService(S.Lightbulb, g.alias);
+    svc.displayName = g.alias;
+    svc.setCharacteristic(C.Name, g.alias);
+    if (C.ConfiguredName && svc.testCharacteristic(C.ConfiguredName)) {
+      try { svc.removeCharacteristic(svc.getCharacteristic(C.ConfiguredName)); } catch (_) {}
+    }
+
+    let entry = this.lightGroupMap.get(g.key);
+    if (!entry) {
+      entry = {
+        isGroup: true,
+        key: g.key,
+        alias: g.alias,
+        members: g.members,
+        uuid,
+        acc,
+        svc,
+        caps,
+        state: { on: false, bri: 100, hue: 0, sat: 0, ct: 250, colorMode: 'ct' },
+        pending: {},
+        timer: null,
+        lastWhiteSetAt: 0,
+        ignoreInboundUntil: 0
+      };
+      this.lightGroupMap.set(g.key, entry);
+    } else {
+      entry.alias = g.alias;
+      entry.members = g.members;
+      entry.acc = acc;
+      entry.svc = svc;
+      entry.caps = caps;
+    }
+
+    this._bindHubLightCharacteristics(entry);
+
+    if (isNew) {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
+      this.accessories.set(uuid, acc);
+      this.log.info(`[Mi-Light Studio Hub] Registered Group Lightbulb for Siri/Alexa: "${g.alias}" (${g.members.length} zones)`);
+    } else if (nameChanged) {
+      this.api.updatePlatformAccessories([acc]);
+      this.log.info(`[Mi-Light Studio Hub] Updated Group Lightbulb name -> "${g.alias}"`);
+    }
+
+    return uuid;
+  }
+
+  async _sendHubGroupBatchCommand(groupEntry, cmdObj) {
+    const gateways = groupEntry.members.map((m) => ({
+      device_id: m.deviceId,
+      device_type: m.remoteType,
+      group_id: m.groupId
+    }));
+    if (gateways.length === 0) return;
+
+    // Normalize command payload for batch `/gateways?fmt=normalized` so brightness & color unify cleanly across mixed protocols!
+    const normUpdate = { state: cmdObj.state || 'ON' };
+    if (normUpdate.state !== 'OFF') {
+      if (typeof cmdObj.level === 'number') {
+        normUpdate.level = clampNum(Math.round(cmdObj.level), 1, 100);
+      } else {
+        normUpdate.level = clampNum(Math.round(groupEntry.state.bri || 100), 10, 100);
+      }
+      if (cmdObj.color_temp !== undefined) {
+        // Map HomeKit mireds (153..370) -> Hub normalized kelvin (0 = cool 6500K, 100 = warm 2700K)
+        const kvNorm = Math.round(clampNum(((Number(cmdObj.color_temp) - 153) / (370 - 153)) * 100, 0, 100));
+        normUpdate.kelvin = kvNorm;
+      } else if (cmdObj.command === 'set_white') {
+        normUpdate.command = 'set_white';
+      } else if (cmdObj.hue !== undefined || cmdObj.saturation !== undefined) {
+        normUpdate.color = hsvToRgb255(cmdObj.hue ?? groupEntry.state.hue, cmdObj.saturation ?? groupEntry.state.sat, 100);
+      }
+    }
+
+    const url = `${this.hubUrl}/gateways?fmt=normalized`;
+    try {
+      await httpJsonRequest(url, 'PUT', [{ gateways, update: normUpdate }], 4000);
+    } catch (e) {
+      this.log.warn(`[Mi-Light Studio Hub] Batch group command failed on "${groupEntry.alias}": ${e.message}`);
+    }
+  }
+
+  _recomputeGroupStatesFromMembers() {
+    const C = this.api.hap.Characteristic;
+    const now = Date.now();
+    for (const grpEntry of this.lightGroupMap.values()) {
+      if (now < grpEntry.ignoreInboundUntil) continue;
+      const memberEntries = grpEntry.members
+        .map((m) => this.lightZoneMap.get(m.key))
+        .filter(Boolean);
+      if (memberEntries.length === 0) continue;
+
+      const onMembers = memberEntries.filter((me) => me.state.on);
+      const anyOn = onMembers.length > 0;
+      if (grpEntry.state.on !== anyOn) {
+        grpEntry.state.on = anyOn;
+        grpEntry.svc.updateCharacteristic(C.On, anyOn);
+      }
+      if (anyOn) {
+        const avgBri = Math.round(onMembers.reduce((s, me) => s + (me.state.bri || 100), 0) / onMembers.length);
+        if (grpEntry.state.bri !== avgBri) {
+          grpEntry.state.bri = avgBri;
+          grpEntry.svc.updateCharacteristic(C.Brightness, avgBri);
+        }
+        const lead = onMembers[0].state;
+        if (grpEntry.caps.color && lead.colorMode === 'hs') {
+          grpEntry.state.hue = lead.hue;
+          grpEntry.state.sat = lead.sat;
+          grpEntry.svc.updateCharacteristic(C.Hue, lead.hue);
+          grpEntry.svc.updateCharacteristic(C.Saturation, lead.sat);
+        } else if (grpEntry.caps.ct && lead.ct) {
+          grpEntry.state.ct = lead.ct;
+          grpEntry.svc.updateCharacteristic(C.ColorTemperature, clampNum(lead.ct, 153, 370));
+        }
+      }
     }
   }
 
@@ -594,6 +859,7 @@ class MiLightStudioHubPlatform {
         svc.updateCharacteristic(C.Saturation, hs.s);
       }
     }
+    this._recomputeGroupStatesFromMembers();
   }
 
   _handleRegistry(payload) {

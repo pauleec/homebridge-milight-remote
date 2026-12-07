@@ -22,6 +22,11 @@
         "type": "boolean",
         "default": true
       },
+      "exposeGroups": {
+        "title": "Expose Hub Group Tiles (All Lights, Area Groups & Custom Groups) as Controllable Lights for Siri & Alexa",
+        "type": "boolean",
+        "default": true
+      },
       "syncIntervalSec": {
         "title": "Auto-Sync Hub Zone Names Interval (seconds)",
         "type": "integer",
