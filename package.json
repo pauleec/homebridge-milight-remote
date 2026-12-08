@@ -1,6 +1,6 @@
 {
   "name": "@you-automate/homebridge-milight-studio",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Mi-Light Studio Hub — Unified 2.4GHz Lighting Zones, Capacitive Remote Studio & 3D Smart Home Twin for ESP32 MiLight Hub",
   "main": "index.js",
   "keywords": [
