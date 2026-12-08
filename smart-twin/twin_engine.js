@@ -1226,11 +1226,15 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (String(rl.fromHex || '').toUpperCase() === srcHex) {
           if (rl.fromProto && String(rl.fromProto).toLowerCase() !== proto) continue;
           if (Array.isArray(rl.excludeZones) && rl.excludeZones.includes(Number(grp))) continue;
+          const dstHex = String(rl.toHex || '').toUpperCase();
+          if (!dstHex || dstHex === srcHex) continue; // Never self-relay a remote onto itself!
+          if (String(topic || '').includes('/state/')) return; // Only relay inbound RF updates, never /state/ echoes!
           const now = Date.now();
-          const sig = `${srcHex}:${grp}:${payload}`;
-          if (this._lastRelaySig === sig && (now - (this._lastRelayTs || 0)) < 160) return;
-          this._lastRelaySig = sig;
-          this._lastRelayTs = now;
+          if (!this._lastRelayByZone) this._lastRelayByZone = new Map();
+          const zKey = `${srcHex}:${grp}`;
+          const prev = this._lastRelayByZone.get(zKey);
+          if (prev && prev.payload === payload && (now - prev.ts) < 350) return;
+          this._lastRelayByZone.set(zKey, { payload, ts: now });
           const outTopic = `milight/commands/${rl.toHex}/${rl.toProto || 'fut089'}/${grp}`;
           if (this.mqtt) {
             this.mqtt.publish(outTopic, payload, false);
