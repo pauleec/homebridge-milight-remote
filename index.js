@@ -9,6 +9,7 @@ const PLATFORM_NAME = 'MiLightStudioHub';
 
 module.exports = (api) => {
   api.registerPlatform(PLUGIN_NAME, PLATFORM_NAME, MiLightStudioHubPlatform);
+  api.registerPlatform(PLUGIN_NAME, 'MiLightRemoteStudio', MiLightStudioHubPlatform);
 };
 
 function clampNum(v, lo, hi) {

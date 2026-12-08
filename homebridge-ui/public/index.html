@@ -142,7 +142,7 @@
     <button type="button" class="tab-btn" id="tbtn_sandbox" onclick="switchTab('sandbox')">🎯 2. 3D Sandbox Mapper</button>
     <button type="button" class="tab-btn" id="tbtn_real" onclick="switchTab('real')">⚡ 3. Real-World Mapper</button>
     <button type="button" class="tab-btn" id="tbtn_3d" onclick="switchTab('3d')">🏠 4. 3D Smart Home</button>
-    <button type="button" class="tab-btn" id="tbtn_settings" onclick="switchTab('settings')">⚙️ 5. Connection Settings</button>
+    <button type="button" class="tab-btn" id="tbtn_settings" onclick="switchTab('settings')">⚙️ 5. Plugin Settings (GUI)</button>
   </div>
   <div style="display:flex;gap:6px;align-items:center">
     <button type="button" class="btn" onclick="syncHubRemotesNow()">🔄 Sync Hub Remotes</button>
@@ -316,7 +316,7 @@
   </div>
 </div>
 
-<div id="tab_settings" style="display:none"><div class="card"><h3 class="card-title">⚙️ Broker, ESP32 Hub URL &amp; HomeKit Exposure Settings</h3><div class="card-sub" style="margin-bottom:12px">Saved to Homebridge config.json when you click Save below.</div>
+<div id="tab_settings" style="display:none"><div style="margin:10px 0 12px;padding:12px 16px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;color:#0c4a6e;font-size:13px;font-weight:700;">✅ Standard Homebridge GUI Settings Form Active Below — toggle switches, dropdowns, and Hub/MQTT options sync directly with Homebridge's <b>SAVE</b> button (no raw JSON editing required).</div><div class="card"><h3 class="card-title">⚙️ Broker, ESP32 Hub URL &amp; HomeKit Exposure Settings</h3><div class="card-sub" style="margin-bottom:12px">Saved to Homebridge config.json when you click Save below.</div>
   <div class="grid-2" style="margin-top:10px">
     <div><label>MQTT Broker Host</label><input id="mqttHost" value="127.0.0.1"></div>
     <div><label>MQTT Broker Port</label><input id="mqttPort" type="number" value="1883"></div>
@@ -390,7 +390,7 @@
   </div>
 </div>
 <script src="./miboxer_catalog.js?v=1795763666"></script>
-<script src="./remote_studio.js?v=1795763666"></script>
+<script src="./remote_studio.js?v=20261208_doc2"></script>
 <script src="./three.min.js"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -541,6 +541,13 @@ function switchTab(name) {
     document.getElementById('tbtn_'+t).classList.toggle('active', t === name);
   });
   if (name === '3d') { renderModal3DRemoteDock(); if (window.ensureModal3DStarted) window.ensureModal3DStarted(); }
+  if (window.homebridge) {
+    if (name === 'settings' && typeof homebridge.showSchemaForm === 'function') {
+      try { homebridge.showSchemaForm(); } catch (_) {}
+    } else if (typeof homebridge.hideSchemaForm === 'function') {
+      try { homebridge.hideSchemaForm(); } catch (_) {}
+    }
+  }
 }
 
 function getDevId(r) { return Number(r.device_id || r.id || parseInt(String(r.hex_id || r.hex || '0').replace(/^0x/i,''), 16) || 0); }
@@ -558,8 +565,25 @@ async function initUi() {
   let hostInfo = { lanIp: location.hostname || location.hostname || 'localhost', twinPort: 8588 };
   if (window.homebridge) {
     try { hostInfo = await homebridge.request('/host-info') || hostInfo; } catch (_) {}
-    try { const l = await homebridge.getPluginConfig(); if (Array.isArray(l)&&l[0]) cfgObj = Object.assign(cfgObj, l[0]); } catch (_) {}
-    ['mqttHost','mqttPort','exposureMode','hubUrl'].forEach((id) => { const el=document.getElementById(id); if(cfgObj[id]!==undefined) el.value=String(cfgObj[id]); el.onchange=saveCfg; });
+    try {
+      try { homebridge.hideSchemaForm(); } catch (_) {}
+      const l = await homebridge.getPluginConfig();
+      window.__hbFullCfgList = (Array.isArray(l) && l.length) ? l : [Object.assign({ platform: 'MiLightStudioHub', name: 'Mi-Light Studio Hub' }, cfgObj)];
+      cfgObj = Object.assign(cfgObj, window.__hbFullCfgList[0]);
+      if (typeof homebridge.addEventListener === 'function') {
+        homebridge.addEventListener('configChanged', (ev) => {
+          if (ev && Array.isArray(ev.data) && ev.data[0]) {
+            window.__hbFullCfgList = ev.data;
+            cfgObj = Object.assign(cfgObj, ev.data[0]);
+            ['mqttHost','mqttPort','exposureMode','hubUrl'].forEach((id) => {
+              const el = document.getElementById(id);
+              if (el && cfgObj[id] !== undefined) el.value = String(cfgObj[id]);
+            });
+          }
+        });
+      }
+    } catch (_) {}
+    ['mqttHost','mqttPort','exposureMode','hubUrl'].forEach((id) => { const el=document.getElementById(id); if(el && cfgObj[id]!==undefined) el.value=String(cfgObj[id]); if(el) el.onchange=saveCfg; });
   }
   const host = (location.hostname && location.hostname.length > 1) ? location.hostname : (document.referrer ? new URL(document.referrer).hostname : hostInfo.lanIp);
   /* URL managed dynamically via openSingletonTwin() */
@@ -592,7 +616,10 @@ async function saveCfg() {
   cfgObj.mqttPort = Number(document.getElementById('mqttPort').value) || 1883;
   cfgObj.exposureMode = document.getElementById('exposureMode').value || 'none';
   cfgObj.hubUrl = document.getElementById('hubUrl').value.trim() || 'http://milight-hub.local';
-  await homebridge.updatePluginConfig([cfgObj]);
+  const nextList = Array.isArray(window.__hbFullCfgList) && window.__hbFullCfgList.length ? window.__hbFullCfgList.slice() : [cfgObj];
+  nextList[0] = Object.assign({}, nextList[0] || {}, cfgObj);
+  window.__hbFullCfgList = nextList;
+  await homebridge.updatePluginConfig(nextList);
   document.getElementById('cfgStatus').textContent = 'Staged — click SAVE at bottom-right to write config.json.';
 }
 
