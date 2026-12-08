@@ -722,23 +722,39 @@ class MiLightStudioHubPlatform {
   }
 
   async _sendHubGroupBatchCommand(groupEntry, cmdObj) {
-    const gateways = groupEntry.members.map((m) => ({
-      device_id: m.deviceId,
-      device_type: m.remoteType,
-      group_id: m.groupId
-    }));
-    if (gateways.length === 0) return;
+    const members = Array.isArray(groupEntry.members) ? groupEntry.members : [];
+    if (members.length === 0) return;
 
-    // Normalize command payload for batch `/gateways?fmt=normalized` so brightness & color unify cleanly across mixed protocols!
-    const normUpdate = { state: cmdObj.state || 'ON' };
-    if (normUpdate.state !== 'OFF') {
+    const C = this.api.hap.Characteristic;
+    const isTurningOn = String(cmdObj.state || cmdObj.status || 'ON').toUpperCase() !== 'OFF';
+    const lockUntil = Date.now() + 4200;
+    groupEntry.ignoreInboundUntil = lockUntil;
+
+    // Immediately sync all member zone accessories in HomeKit/Alexa & lock against stale MQTT mid-batch bounce!
+    for (const m of members) {
+      const zEntry = this.lightZoneMap.get(m.key);
+      if (zEntry) {
+        zEntry.ignoreInboundUntil = lockUntil;
+        zEntry.state.on = isTurningOn;
+        zEntry.svc.updateCharacteristic(C.On, isTurningOn);
+        if (isTurningOn && typeof cmdObj.level === 'number') {
+          zEntry.state.bri = clampNum(Math.round(cmdObj.level), 1, 100);
+          zEntry.svc.updateCharacteristic(C.Brightness, zEntry.state.bri);
+        }
+      }
+    }
+
+    const normUpdate = {
+      state: isTurningOn ? 'ON' : 'OFF',
+      status: isTurningOn ? 'ON' : 'OFF'
+    };
+    if (isTurningOn) {
       if (typeof cmdObj.level === 'number') {
         normUpdate.level = clampNum(Math.round(cmdObj.level), 1, 100);
       } else {
         normUpdate.level = clampNum(Math.round(groupEntry.state.bri || 100), 10, 100);
       }
       if (cmdObj.color_temp !== undefined) {
-        // Map HomeKit mireds (153..370) -> Hub normalized kelvin (0 = cool 6500K, 100 = warm 2700K)
         const kvNorm = Math.round(clampNum(((Number(cmdObj.color_temp) - 153) / (370 - 153)) * 100, 0, 100));
         normUpdate.kelvin = kvNorm;
       } else if (cmdObj.command === 'set_white') {
@@ -748,11 +764,39 @@ class MiLightStudioHubPlatform {
       }
     }
 
-    const url = `${this.hubUrl}/gateways?fmt=normalized`;
-    try {
-      await httpJsonRequest(url, 'PUT', [{ gateways, update: normUpdate }], 4000);
-    } catch (e) {
-      this.log.warn(`[Mi-Light Studio Hub] Batch group command failed on "${groupEntry.alias}": ${e.message}`);
+    // Group members by (hex, remoteType) for Group-0 Master Broadcast + paced 55ms per-zone HTTP PUTs!
+    const byRemote = new Map();
+    for (const m of members) {
+      const rk = `${m.hex}:${m.remoteType}`;
+      if (!byRemote.has(rk)) byRemote.set(rk, []);
+      byRemote.get(rk).push(m);
+    }
+
+    for (const [rk, remMembers] of byRemote.entries()) {
+      const [hexId, rType] = rk.split(':');
+      let totalPairedOnRemote = 0;
+      for (const z of this.lightZoneMap.values()) {
+        if (z.hex === hexId && z.remoteType === rType) totalPairedOnRemote++;
+      }
+
+      if (totalPairedOnRemote >= 4 && remMembers.length === totalPairedOnRemote) {
+        try {
+          await httpJsonRequest(`${this.hubUrl}/gateways/${hexId}/${rType}/0?fmt=normalized`, 'PUT', normUpdate, 3500);
+          await new Promise((r) => setTimeout(r, 65));
+        } catch (_) {}
+      }
+
+      for (let i = 0; i < remMembers.length; i++) {
+        const m = remMembers[i];
+        try {
+          await httpJsonRequest(`${this.hubUrl}/gateways/${m.hex}/${m.remoteType}/${m.groupId}?fmt=normalized`, 'PUT', normUpdate, 3500);
+        } catch (e) {
+          this.log.warn(`[Mi-Light Studio Hub] Group member command failed on "${m.alias}": ${e.message}`);
+        }
+        if (i < remMembers.length - 1) {
+          await new Promise((r) => setTimeout(r, 55));
+        }
+      }
     }
   }
 
