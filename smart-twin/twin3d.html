@@ -555,6 +555,29 @@
   }
   .crys-bar { height: 3px !important; }
 
+
+  /* Pinned Click-to-Select State vs Passive Hover Lift */
+  .crys-tile:hover {
+    transform: translateY(-1px);
+    border-color: rgba(var(--c-rgb), 0.58) !important;
+    box-shadow: 0 4px 10px -3px rgba(15, 23, 42, 0.12) !important;
+  }
+  .crys-tile.focused {
+    transform: translateY(-1px);
+    border-color: var(--hb-orange, var(--acc, rgb(var(--c-rgb)))) !important;
+    box-shadow:
+      0 0 0 2.5px rgba(234, 88, 12, 0.28),
+      0 6px 15px -3px rgba(15, 23, 42, 0.18) !important;
+  }
+  .crys-badge {
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.12s ease;
+  }
+  .crys-badge:hover {
+    transform: scale(1.06);
+    filter: brightness(0.95) saturate(1.25);
+  }
+
 </style>
 </head>
 <body>
@@ -681,7 +704,7 @@
       </div>
       <div id="sideList"></div>
       <div style="font-size:10px;color:var(--mut);display:flex;justify-content:space-between;border-top:1px solid var(--bdr);padding-top:5px">
-        <span>🖱️ Hover / Tap to inspect</span>
+        <span>🖱️ Click tile to select • Click again / pill to toggle</span>
         <span>🎮 Arrows + Enter (D-Pad)</span>
       </div>
     </div>
@@ -2145,11 +2168,23 @@ function matchesRoomFilter(d, rf) {
 }
 
 window.setHovered3dDevice = function(id) {
+  window.__hovered3dOnlyId = id || null;
+  if (!window.__focusedDevId && id) {
+    openGadgetPopCard(id, true);
+  }
+};
+
+window.selectSidebarTile = function(id, togglePayload, forceToggle) {
+  const alreadySelected = (window.__focusedDevId === id) && document.getElementById('gadgetPopCard')?.classList.contains('show');
   window.__focusedDevId = id;
   document.querySelectorAll('#sideList .dcard').forEach((c) => {
     c.classList.toggle('focused', c.getAttribute('data-did') === id);
   });
-  if (id) openGadgetPopCard(id, true);
+  openGadgetPopCard(id, false);
+  if (typeof eng !== 'undefined' && eng.pulseBadge) eng.pulseBadge(id);
+  if (forceToggle || alreadySelected) {
+    sendCmd(id, togglePayload);
+  }
 };
 
 window.openGadgetPopCard = function(id, isHoverOnly) {
@@ -2648,8 +2683,7 @@ function renderSidebar() {
       ? `<div class="crys-bar"><div class="crys-bar-fill" style="width:${Math.min(100, Math.max(0, vis.pct))}%"></div></div>`
       : '';
     return `<div class="dcard crys-tile ${vis.active ? 'is-active' : ''} ${isFoc ? 'focused' : ''}" data-did="${d.id}" style="--c-rgb:${vis.rgb}${vis.styleVars || ''}"
-      onmouseenter="window.setHovered3dDevice('${d.id}')"
-      onclick="openGadgetPopCard('${d.id}');eng.pulseBadge('${d.id}');sendCmd('${d.id}',${toggleObj})">
+      onclick="window.selectSidebarTile('${d.id}',${toggleObj},false)">
       <div class="crys-top">
         <span class="crys-ico ${vis.anim}">${vis.icon}</span>
         <div class="crys-head">
@@ -2659,7 +2693,7 @@ function renderSidebar() {
       </div>
       <div class="crys-foot">
         <span class="crys-type-tag">${vis.tag}</span>
-        <span class="crys-badge">${vis.badge}</span>
+        <span class="crys-badge" title="Click badge to toggle power/state immediately" onclick="event.stopPropagation();window.selectSidebarTile('${d.id}',${toggleObj},true)">${vis.badge}</span>
       </div>
       ${barHtml}
     </div>`;
