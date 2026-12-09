@@ -224,6 +224,27 @@
     width: auto !important; height: auto !important;
   }
 
+
+  /* Refined 6px Jewel Micro-Dots & Fine Architectural Labels (:8588 Parity) */
+  .m3d-lbl {
+    font-size: 9.5px !important; font-weight: 500 !important; padding: 2px 6.5px !important;
+    border-radius: 5px !important; border-width: 1px !important;
+    background: rgba(255, 255, 255, 0.88) !important; backdrop-filter: blur(6px) !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10) !important;
+  }
+  body.dark .m3d-lbl { background: rgba(15, 23, 42, 0.86) !important; }
+  .m3d-lbl .exp-hint { display: none !important; }
+  .m3d-lbl.pin-mode {
+    width: 6px !important; height: 6px !important; padding: 0 !important;
+    border-radius: 50% !important; border: 1px solid rgba(255,255,255,0.92) !important;
+    background: rgba(100, 116, 139, 0.72) !important;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25) !important;
+  }
+  .m3d-lbl.pin-mode.on {
+    background: #10b981 !important;
+    box-shadow: 0 0 0 2px rgba(16,185,129,0.20), 0 1px 3px rgba(0,0,0,0.25) !important;
+  }
+
 </style>
 </head>
 <body>
