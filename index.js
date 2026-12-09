@@ -177,7 +177,7 @@ class MiLightStudioHubPlatform {
   }
 
   _formatLabel(baseText) {
-    const clean = cleanVirtualBaseName(baseText);
+    const clean = cleanVirtualBaseName(baseText).replace(/[+/&]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (!this.twinNamePrefix) return clean;
     if (clean.toLowerCase().startsWith(this.twinNamePrefix.toLowerCase() + ' ')) return clean;
     return `${this.twinNamePrefix} ${clean}`;
@@ -358,9 +358,17 @@ class MiLightStudioHubPlatform {
   }
 
   _pruneRemovedHubLights(activeUuids) {
+    // Resilience guard: NEVER unregister cached HomeKit accessories on empty/partial boot syncs (preserves HAP aid/iid for Alexa!)
+    if (!activeUuids || activeUuids.size === 0) return;
+    this._missingUuidStrikes = this._missingUuidStrikes || new Map();
+    for (const u of activeUuids) this._missingUuidStrikes.delete(u);
     for (const [uuid, acc] of Array.from(this.accessories.entries())) {
       const sn = acc.getService(this.api.hap.Service.AccessoryInformation)?.getCharacteristic(this.api.hap.Characteristic.SerialNumber)?.value || '';
       if ((String(sn).startsWith('MLS-') || String(sn).startsWith('MLSG-')) && !activeUuids.has(uuid)) {
+        const strikes = (this._missingUuidStrikes.get(uuid) || 0) + 1;
+        this._missingUuidStrikes.set(uuid, strikes);
+        if (strikes < 5) continue; // Require 5 consecutive full syncs (~5 min) missing before ever removing an aid!
+        this._missingUuidStrikes.delete(uuid);
         for (const [gk, ge] of Array.from(this.lightGroupMap.entries())) {
           if (ge.uuid === uuid) this.lightGroupMap.delete(gk);
         }
@@ -465,6 +473,9 @@ class MiLightStudioHubPlatform {
       if (hueChar.value === undefined || hueChar.value === null) hueChar.updateValue(clampNum(entry.state.hue, 0, 360));
       hueChar.onGet(() => clampNum(entry.state.hue, 0, 360));
       hueChar.onSet((v) => {
+        if (entry.adaptiveLighting && entry.adaptiveLighting.isAdaptiveLightingActive()) {
+          entry.adaptiveLighting.disableAdaptiveLighting();
+        }
         this._queueLightPatch(entry, { hue: clampNum(v, 0, 360) });
       });
 
@@ -472,6 +483,9 @@ class MiLightStudioHubPlatform {
       if (satChar.value === undefined || satChar.value === null) satChar.updateValue(clampNum(entry.state.sat, 0, 100));
       satChar.onGet(() => clampNum(entry.state.sat, 0, 100));
       satChar.onSet((v) => {
+        if (entry.adaptiveLighting && entry.adaptiveLighting.isAdaptiveLightingActive()) {
+          entry.adaptiveLighting.disableAdaptiveLighting();
+        }
         this._queueLightPatch(entry, { sat: clampNum(v, 0, 100) });
       });
     }
@@ -486,6 +500,13 @@ class MiLightStudioHubPlatform {
       ctChar.onSet((v) => {
         this._queueLightPatch(entry, { ct: Math.round(clampNum(v, 153, 370)) });
       });
+
+      if (caps.color && this.api.hap.AdaptiveLightingController && !entry.adaptiveLighting && entry.acc) {
+        try {
+          entry.adaptiveLighting = new this.api.hap.AdaptiveLightingController(svc);
+          entry.acc.configureController(entry.adaptiveLighting);
+        } catch (_) {}
+      }
     }
   }
 
@@ -523,31 +544,28 @@ class MiLightStudioHubPlatform {
       cmd.level = entry.state.bri;
     }
 
-    // Priority 1: Explicit ColorTemperature write ALWAYS wins over simultaneous Hue/Sat writes!
+    // Priority 1: CCT-only bulb ColorTemperature write
     if (hasCtWrite && entry.caps.ct) {
       entry.state.ct = p.ct;
       entry.state.sat = 0;
       entry.state.colorMode = 'ct';
-      entry.lastWhiteSetAt = now;
       cmd.color_temp = p.ct;
-      entry.svc.updateCharacteristic(C.Saturation, 0);
     } else if (hasColorWrite && entry.caps.color) {
       const nextHue = p.hue !== undefined ? p.hue : entry.state.hue;
       const nextSat = p.sat !== undefined ? p.sat : entry.state.sat;
+      entry.state.hue = Math.round(nextHue);
+      entry.state.sat = Math.round(nextSat);
 
-      // Alexa "set to White" via ColorController sends Hue: 0, Saturation: 0!
-      if (nextSat <= 3 && (entry.caps.ct || entry.caps.whiteCmd)) {
-        entry.state.sat = 0;
+      // Center of Apple Home swatch / Alexa "set to White" (Saturation <= 5%) -> native Mi-Light White CCT mode!
+      if (nextSat <= 5 && (entry.caps.ct || entry.caps.whiteCmd)) {
         entry.state.colorMode = 'ct';
-        entry.lastWhiteSetAt = now;
-        cmd.command = 'set_white';
-      } else if (now - entry.lastWhiteSetAt < 900) {
-        // Suppress trailing stale Hue/Sat echo arriving <900ms after a White command!
-        this.log.debug(`[Mi-Light Studio Hub] Suppressed trailing Hue/Sat bounce on "${entry.alias}" after White switch`);
-        if (!hasBriWrite && p.on === undefined) return;
+        if (entry.caps.ct) {
+          entry.state.ct = 250;
+          cmd.color_temp = 250;
+        } else {
+          cmd.command = 'set_white';
+        }
       } else {
-        entry.state.hue = Math.round(nextHue);
-        entry.state.sat = Math.round(nextSat);
         entry.state.colorMode = 'hs';
         cmd.hue = entry.state.hue;
         cmd.saturation = entry.state.sat;
@@ -1004,6 +1022,30 @@ class MiLightStudioHubPlatform {
     } else if (dev.kind === 'sprinkler') {
       svc.setCharacteristic(C.ValveType, C.ValveType.IRRIGATION);
       svc.getCharacteristic(C.Active).onSet((v) => pushPatch({ active: Boolean(v) }));
+    } else if (dev.kind === 'humidifier') {
+      svc.getCharacteristic(C.Active).onSet((v) => pushPatch({ active: Boolean(v) }));
+      if (C.RelativeHumidityHumidifierThreshold) {
+        svc.getCharacteristic(C.RelativeHumidityHumidifierThreshold).onSet((v) => pushPatch({ humidity: Number(v), active: Number(v) > 0 }));
+      }
+    } else if (dev.kind === 'media') {
+      svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v) }));
+    } else if (dev.kind === 'purifier') {
+      svc.getCharacteristic(C.Active).onSet((v) => pushPatch({ active: Boolean(v) }));
+      svc.getCharacteristic(C.TargetAirPurifierState).onSet((v) => pushPatch({ autoMode: Number(v) === 1 }));
+      svc.getCharacteristic(C.RotationSpeed).onSet((v) => pushPatch({ speed: Number(v), active: Number(v) > 0 }));
+    } else if (dev.kind === 'lock') {
+      svc.getCharacteristic(C.LockTargetState).onSet((v) => pushPatch({ locked: Number(v) === C.LockTargetState.SECURED }));
+    } else if (dev.kind === 'occupancy' || dev.kind === 'motion') {
+      // Read-only HomeKit sensor driven by 2.4GHz RF & 3D Twin
+    } else if (dev.kind === 'outlet') {
+      svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v) }));
+    } else if (dev.kind === 'security') {
+      const codeToMode = { 0: 'stay', 1: 'away', 2: 'night', 3: 'disarmed', 4: 'triggered' };
+      svc.getCharacteristic(C.SecuritySystemTargetState).onSet((v) => pushPatch({ stateCode: Number(v), mode: codeToMode[Number(v)] || 'disarmed' }));
+    } else if (dev.kind === 'cct_light') {
+      svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v) }));
+      svc.getCharacteristic(C.Brightness).onSet((v) => pushPatch({ bri: Number(v), on: Number(v) > 0 }));
+      svc.getCharacteristic(C.ColorTemperature).setProps({ minValue: 153, maxValue: 370 }).onSet((v) => pushPatch({ ct: Number(v), colorMode: 'ct' }));
     } else if (dev.kind === 'rgb_light') {
       svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v) }));
       svc.getCharacteristic(C.Brightness).onSet((v) => pushPatch({ bri: Number(v), on: Number(v) > 0 }));
@@ -1020,8 +1062,11 @@ class MiLightStudioHubPlatform {
       curtain: S.WindowCovering, blind: S.WindowCovering,
       garage: S.GarageDoorOpener, gate: S.GarageDoorOpener,
       ac: S.Thermostat, radiator: S.Thermostat,
-      fan: S.Fanv2, sprinkler: S.Valve,
-      rgb_light: S.Lightbulb, scene: S.Switch
+      fan: S.Fanv2, purifier: S.AirPurifier, humidifier: S.HumidifierDehumidifier, media: S.Switch,
+      sprinkler: S.Valve, outlet: S.Outlet,
+      lock: S.LockMechanism, security: S.SecuritySystem,
+      occupancy: S.OccupancySensor, motion: S.MotionSensor,
+      rgb_light: S.Lightbulb, cct_light: S.Lightbulb, scene: S.Switch
     };
     return svcMap[kind] || S.Switch;
   }
@@ -1132,6 +1177,45 @@ class MiLightStudioHubPlatform {
     } else if (dev.kind === 'sprinkler') {
       svc.updateCharacteristic(C.Active, dev.active ? 1 : 0);
       svc.updateCharacteristic(C.InUse, dev.active ? 1 : 0);
+    } else if (dev.kind === 'humidifier') {
+      svc.getCharacteristic(C.Active).onSet((v) => pushPatch({ active: Boolean(v) }));
+      if (C.RelativeHumidityHumidifierThreshold) {
+        svc.getCharacteristic(C.RelativeHumidityHumidifierThreshold).onSet((v) => pushPatch({ humidity: Number(v), active: Number(v) > 0 }));
+      }
+    } else if (dev.kind === 'media') {
+      svc.getCharacteristic(C.On).onSet((v) => pushPatch({ on: Boolean(v) }));
+    } else if (dev.kind === 'humidifier') {
+      svc.updateCharacteristic(C.Active, dev.active ? 1 : 0);
+      svc.updateCharacteristic(C.CurrentHumidifierDehumidifierState, dev.active ? C.CurrentHumidifierDehumidifierState.HUMIDIFYING : C.CurrentHumidifierDehumidifierState.INACTIVE);
+      svc.updateCharacteristic(C.TargetHumidifierDehumidifierState, C.TargetHumidifierDehumidifierState.HUMIDIFIER);
+      svc.updateCharacteristic(C.CurrentRelativeHumidity, dev.humidity || 50);
+      if (C.RelativeHumidityHumidifierThreshold) svc.updateCharacteristic(C.RelativeHumidityHumidifierThreshold, dev.humidity || 55);
+    } else if (dev.kind === 'media') {
+      svc.updateCharacteristic(C.On, Boolean(dev.on));
+    } else if (dev.kind === 'purifier') {
+      svc.updateCharacteristic(C.Active, dev.active ? 1 : 0);
+      svc.updateCharacteristic(C.CurrentAirPurifierState, dev.active ? C.CurrentAirPurifierState.PURIFYING_AIR : C.CurrentAirPurifierState.INACTIVE);
+      svc.updateCharacteristic(C.TargetAirPurifierState, dev.autoMode ? C.TargetAirPurifierState.AUTO : C.TargetAirPurifierState.MANUAL);
+      svc.updateCharacteristic(C.RotationSpeed, dev.speed || 0);
+    } else if (dev.kind === 'lock') {
+      const st = dev.locked ? C.LockCurrentState.SECURED : C.LockCurrentState.UNSECURED;
+      svc.updateCharacteristic(C.LockCurrentState, st);
+      svc.updateCharacteristic(C.LockTargetState, st);
+    } else if (dev.kind === 'occupancy') {
+      svc.updateCharacteristic(C.OccupancyDetected, dev.detected ? C.OccupancyDetected.OCCUPANCY_DETECTED : C.OccupancyDetected.OCCUPANCY_NOT_DETECTED);
+    } else if (dev.kind === 'motion') {
+      svc.updateCharacteristic(C.MotionDetected, Boolean(dev.detected));
+    } else if (dev.kind === 'outlet') {
+      svc.updateCharacteristic(C.On, Boolean(dev.on));
+      svc.updateCharacteristic(C.OutletInUse, Boolean(dev.on));
+    } else if (dev.kind === 'security') {
+      const code = Number(dev.stateCode ?? 3);
+      svc.updateCharacteristic(C.SecuritySystemCurrentState, code);
+      svc.updateCharacteristic(C.SecuritySystemTargetState, code);
+    } else if (dev.kind === 'cct_light') {
+      svc.updateCharacteristic(C.On, Boolean(dev.on));
+      svc.updateCharacteristic(C.Brightness, dev.bri || 0);
+      svc.updateCharacteristic(C.ColorTemperature, Math.max(153, Math.min(370, dev.ct || 280)));
     } else if (dev.kind === 'rgb_light') {
       svc.updateCharacteristic(C.On, Boolean(dev.on));
       svc.updateCharacteristic(C.Brightness, dev.bri || 0);

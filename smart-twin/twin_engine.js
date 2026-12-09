@@ -118,8 +118,18 @@ const DEFAULT_DEVICES = [
   { id: 'z6_garage',     zone: 6, name: '[Virtual] Z6 Garage Door',      room: 'Garage',      kind: 'garage',     open: false, position: 0 },
   { id: 'z7_gate',       zone: 7, name: '[Virtual] Z7 Entrance Gate',    room: 'Driveway',    kind: 'gate',       open: false, position: 0 },
   { id: 'z8_sprinklers', zone: 8, name: '[Virtual] Z8 Lawn Sprinklers',  room: 'Front Lawn',  kind: 'sprinkler',  active: false, flowPct: 80 },
-  { id: 'z0_driveway',   zone: 0, name: '[Virtual] S+/S- Driveway Lights', room: 'Driveway',  kind: 'rgb_light',  on: true, bri: 85, hue: 36, sat: 35, ct: 290, colorMode: 'ct', presetIdx: 0, presetName: 'Warm 2700K' },
-  { id: 'scene_mode',    zone: 9, name: '[Virtual] Scene & Beat Mode',   room: 'Whole Home',  kind: 'scene',      on: false, scene: 'sunset', speedBpm: 90 }
+  { id: 'z0_driveway',   zone: 0, name: '[Virtual] Driveway Bollard Lights', room: 'Driveway',    kind: 'rgb_light',  on: true,  bri: 85, hue: 36,  sat: 35, ct: 290, colorMode: 'ct', presetIdx: 0, presetName: 'Warm 2700K' },
+  { id: 'lounge_cove',   zone: 1, name: '[Virtual] Lounge RGB CCT Cove',   room: 'Living Room', kind: 'rgb_light',  on: true,  bri: 90, hue: 32,  sat: 25, ct: 270, colorMode: 'ct', presetIdx: 0, presetName: 'Lounge Warm' },
+  { id: 'bed_pendant',   zone: 3, name: '[Virtual] Bedroom CCT Pendants',  room: 'Bedroom',     kind: 'cct_light',  on: true,  bri: 75, ct: 310, colorMode: 'ct' },
+  { id: 'bed_purifier',  zone: 3, name: '[Virtual] Bedroom Air Purifier',  room: 'Bedroom',     kind: 'purifier',   active: true, autoMode: true, speed: 75 },
+  { id: 'study_humid',   zone: 2, name: '[Virtual] Study Mist Humidifier', room: 'Study',       kind: 'humidifier', active: true, humidity: 55 },
+  { id: 'lounge_tv',     zone: 1, name: '[Virtual] Lounge TV and Sonos',   room: 'Living Room', kind: 'media',      on: true, volume: 45, inputName: 'Apple TV' },
+  { id: 'front_lock',    zone: 7, name: '[Virtual] Front Door Smart Lock', room: 'Entrance',    kind: 'lock',       locked: true },
+  { id: 'patio_fountain',zone: 8, name: '[Virtual] Patio Fountain Plug',   room: 'Front Lawn',  kind: 'outlet',     on: true },
+  { id: 'lounge_hps1',   zone: 1, name: '[Virtual] HPS1 Human Presence',   room: 'Living Room', kind: 'occupancy',  detected: true, lux: 185, modelSku: 'HPS1-RF' },
+  { id: 'entry_pir1',    zone: 0, name: '[Virtual] PIR1 Entrance Motion',  room: 'Entrance',    kind: 'motion',     detected: false, battery: 100, modelSku: 'PIR1-RF' },
+  { id: 'home_alarm',    zone: 0, name: '[Virtual] Home Security Panel',   room: 'Whole Home',  kind: 'security',   mode: 'disarmed', stateCode: 3 },
+  { id: 'scene_mode',    zone: 9, name: '[Virtual] Scene and Beat Mode',     room: 'Whole Home',  kind: 'scene',      on: false, scene: 'sunset', speedBpm: 90 }
 ];
 
 const FACTORY_SANDBOX_BINDINGS = [
@@ -282,6 +292,11 @@ class SmartHomeTwinEngine extends EventEmitter {
         patchDev('z6_garage',     { open: false, position: 0 });
         patchDev('z7_gate',       { open: false, position: 0 });
         patchDev('z8_sprinklers', { active: false, flowPct: 0 });
+        patchDev('lounge_cove',   { on: false });
+        patchDev('bed_pendant',   { on: true, bri: 12, ct: 365 });
+        patchDev('front_lock',    { locked: true });
+        patchDev('patio_fountain',{ on: false });
+        patchDev('home_alarm',    { mode: 'night', stateCode: 2 });
         patchDev('scene_mode',    { scene: 'night', on: true });
       } else {
         const anyOpen = Boolean((this.devices.get('z1_curtains') || {}).open || (this.devices.get('z4_fan') || {}).active || dLight.on);
@@ -310,7 +325,45 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (dev) {
         const isHoldOff = act.endsWith('_hold') || (gesture === 'hold' && p.hold_on === false);
         const segM = String(act).match(/^(hue|cct|sat|bri)_seg_([0-9]+)$/);
-        if (dev.kind === 'rgb_light') {
+        if (dev.kind === 'humidifier') {
+          if (act === 'slider' || act === 'brightness' || act === 'step') patchDev(tid, { active: pct > 3, humidity: pct > 3 ? pct : 0 });
+          else if (act === 'off' || act === 'zone_off' || isHoldOff) patchDev(tid, { active: false });
+          else if (act === 'on' || act === 'zone_on') patchDev(tid, { active: true, humidity: dev.humidity > 10 ? dev.humidity : 55 });
+          else patchDev(tid, { active: !dev.active });
+        } else if (dev.kind === 'media') {
+          const inputs = ['Apple TV', 'Sonos Music', 'Cinema HDMI', 'Gaming'];
+          if (act === 'slider' || act === 'brightness' || act === 'step') patchDev(tid, { on: pct > 2, volume: pct });
+          else if (act === 'mode' || act === 'mode_speed_up') {
+            const ni = inputs[(inputs.indexOf(dev.inputName) + 1) % inputs.length];
+            patchDev(tid, { on: true, inputName: ni });
+          } else if (act === 'off' || act === 'zone_off' || isHoldOff) patchDev(tid, { on: false });
+          else if (act === 'on' || act === 'zone_on') patchDev(tid, { on: true });
+          else patchDev(tid, { on: !dev.on });
+        } else if (dev.kind === 'purifier') {
+          if (act === 'slider' || act === 'brightness' || act === 'step') patchDev(tid, { active: pct > 3, speed: pct > 3 ? pct : 0 });
+          else if (act === 'off' || act === 'zone_off' || isHoldOff) patchDev(tid, { active: false, speed: 0 });
+          else if (act === 'on' || act === 'zone_on') patchDev(tid, { active: true, speed: dev.speed > 10 ? dev.speed : 60 });
+          else patchDev(tid, { active: !dev.active, speed: !dev.active ? 60 : 0 });
+        } else if (dev.kind === 'lock') {
+          const nextLock = (act === 'off' || act === 'night_mode' || isHoldOff) ? true : (act === 'on' ? false : !dev.locked);
+          patchDev(tid, { locked: nextLock });
+        } else if (dev.kind === 'occupancy' || dev.kind === 'motion') {
+          const nextDet = (act === 'off' || act === 'zone_off' || isHoldOff) ? false : (act === 'on' || act === 'zone_on' ? true : !dev.detected);
+          patchDev(tid, { detected: nextDet });
+          if (tid === 'lounge_hps1' && nextDet) patchDev('lounge_cove', { on: true });
+          if (tid === 'entry_pir1' && nextDet) patchDev('z0_driveway', { on: true });
+        } else if (dev.kind === 'outlet') {
+          const nextOn = (act === 'off' || act === 'zone_off' || isHoldOff) ? false : (act === 'on' || act === 'zone_on' ? true : !dev.on);
+          patchDev(tid, { on: nextOn });
+        } else if (dev.kind === 'security') {
+          const modes = [['stay', 0], ['away', 1], ['night', 2], ['disarmed', 3]];
+          if (act === 'off' || isHoldOff) patchDev(tid, { mode: 'disarmed', stateCode: 3 });
+          else if (act === 'night_mode') patchDev(tid, { mode: 'night', stateCode: 2 });
+          else {
+            const idx = (modes.findIndex((m) => m[0] === dev.mode) + 1) % modes.length;
+            patchDev(tid, { mode: modes[idx][0], stateCode: modes[idx][1] });
+          }
+        } else if (dev.kind === 'rgb_light' || dev.kind === 'cct_light') {
           if (act === 'slider' || act === 'brightness' || act === 'step') patchDev(tid, { on: pct > 2, bri: pct });
           else if (act === 'hue') patchDev(tid, { on: true, colorMode: 'hs', hue: ((Math.round(numVal || 0) % 360) + 360) % 360, sat: 90 });
           else if (act === 'color_temp' || act === 'kelvin') patchDev(tid, { on: true, colorMode: 'ct', ct: (numVal && numVal > 100) ? Math.round(numVal) : Math.round(370 - (pct / 100) * 217), sat: 0 });
@@ -701,6 +754,16 @@ class SmartHomeTwinEngine extends EventEmitter {
   }
 
   _dispatchClassifiedEvent(rem, z, normAct, val, normPct, srcKind, gesture, topic, extraMeta = {}) {
+    const remHint = `${rem.name || ''} ${rem.model || ''} ${rem.visual_model || ''}`.toUpperCase();
+    if (srcKind === 'rf' && (remHint.includes('HPS1') || remHint.includes('PRESENCE'))) {
+      const isOcc = normAct !== 'off' && normAct !== 'night_mode';
+      this.applyExternalPatch('lounge_hps1', { detected: isOcc }, 'rf');
+      if (isOcc) this.applyExternalPatch('lounge_cove', { on: true }, 'rf');
+    } else if (srcKind === 'rf' && (remHint.includes('PIR1') || remHint.includes('MOTION'))) {
+      const isMot = normAct !== 'off' && normAct !== 'night_mode';
+      this.applyExternalPatch('entry_pir1', { detected: isMot }, 'rf');
+      if (isMot) this.applyExternalPatch('z0_driveway', { on: true }, 'rf');
+    }
     const gestureAction = (gesture === 'double' || gesture === 'triple') ? `${normAct}_${gesture}` : normAct;
     this.lastEvent = {
       ts: new Date().toISOString(), source: srcKind,
@@ -1220,7 +1283,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       const grp = parts[4];
       const relays = (this.routing && Array.isArray(this.routing.rfRelays) && this.routing.rfRelays.length)
         ? this.routing.rfRelays
-        : [{ fromHex: '0X4542', toHex: '0x125C', toProto: 'fut089', enabled: true }];
+        : []; // Never default-enable software MQTT relay; ESP32 Hub zone_bridges handles 0x4542->0x125C natively without state-flush storms!
       for (const rl of relays) {
         if (rl.enabled === false) continue;
         if (String(rl.fromHex || '').toUpperCase() === srcHex) {
@@ -1498,6 +1561,30 @@ class SmartHomeTwinEngine extends EventEmitter {
         res.write(`event: init\ndata: ${JSON.stringify(this.getSnapshot())}\n\n`);
         this.sseClients.add(res);
         req.on('close', () => this.sseClients.delete(res));
+      } else if (u.pathname === '/api/twincraft/space') {
+        if (req.method === 'POST') {
+          const spaceDoc = await readJson();
+          if (Array.isArray(spaceDoc.devices)) {
+            for (const sd of spaceDoc.devices) {
+              if (sd && sd.id) {
+                this.devices.set(sd.id, Object.assign({}, this.devices.get(sd.id) || {}, sd));
+                this._publishTwinState(this.devices.get(sd.id));
+              }
+            }
+            this._broadcastSse('init', this.getSnapshot());
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({ ok: true, schema: 'twincraft.space.v1', count: this.devices.size }));
+        } else {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({
+            schema: 'twincraft.space.v1',
+            spaceId: 'milight-showcase-home',
+            title: '3D Smart Home Remote Showcase',
+            rooms: ['Living Room', 'Study', 'Bedroom', 'Hall / Bath', 'Garage', 'Driveway', 'Front Lawn', 'Entrance'],
+            devices: Array.from(this.devices.values())
+          }, null, 2));
+        }
       } else if (req.method === 'GET' && u.pathname === '/api/state') {
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify(this.getSnapshot()));
       } else if (req.method === 'GET' && u.pathname === '/api/routing') {
