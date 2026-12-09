@@ -2209,7 +2209,9 @@ window.openGadgetPopCard = function(id, isHoverOnly) {
       <button class="kp-btn ${!d.detected ? 'active' : ''}" onclick="sendCmd('${d.id}',{detected:false})">⚪ Clear Idle</button>
     </div>`;
   } else if (d.position !== undefined) {
-    controls = `<input type="range" style="width:100%;margin-top:7px" min="0" max="100" value="${d.position||0}" oninput="sendCmd('${d.id}',{position:Number(this.value),open:Number(this.value)>3})">`;
+    const revGate = (d.kind === 'gate' || d.id === 'z7_gate') ? ';direction:rtl' : '';
+    const gateHint = revGate ? '<div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--mut);margin-top:4px"><span>◀ Slide Open (100%)</span><span>Shut (0%) ▶</span></div>' : '';
+    controls = `${gateHint}<input type="range" style="width:100%;margin-top:5px${revGate}" min="0" max="100" value="${d.position||0}" oninput="sendCmd('${d.id}',{position:Number(this.value),open:Number(this.value)>3})">`;
   } else if (d.kind === 'purifier') {
     controls = `<div class="kp-grid">
       <button class="kp-btn ${d.active ? 'active' : ''}" onclick="sendCmd('${d.id}',{active:!${Boolean(d.active)},speed:${d.active?0:75}})">${d.active ? '💨 Purifying ON' : '⚪ Power ON'}</button>
