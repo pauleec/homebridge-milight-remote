@@ -895,7 +895,7 @@ class MiLightStudioHubPlatform {
       if (memberEntries.length === 0) continue;
 
       const onMembers = memberEntries.filter((me) => me.state.on);
-      const anyOn = onMembers.length > 0;
+      const anyOn = memberEntries.length > 0 && onMembers.length === memberEntries.length;
       if (grpEntry.state.on !== anyOn) {
         grpEntry.state.on = anyOn;
         grpEntry.svc.updateCharacteristic(C.On, anyOn);
