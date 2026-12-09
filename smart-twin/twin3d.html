@@ -1290,6 +1290,27 @@ function createCutawaySmartHome3D(opts) {
     }
 
     const vw = vp.clientWidth, vh = vp.clientHeight;
+    if (vw && vh) {
+      const dockNode = vp.querySelector('#remDock, #m3dRemDock');
+      const isDockVis = dockNode && !dockNode.classList.contains('min') && !dockNode.classList.contains('collapsed') && getComputedStyle(dockNode).display !== 'none' && dockNode.offsetWidth > 80;
+      const targetLeftInset = isDockVis ? Math.min(vw * 0.52, dockNode.offsetLeft + dockNode.offsetWidth + 10) : 0;
+      camera.__curLeftInset = (camera.__curLeftInset === undefined)
+        ? targetLeftInset
+        : (camera.__curLeftInset + (targetLeftInset - camera.__curLeftInset) * 0.22);
+      const insetPx = Math.abs(camera.__curLeftInset) < 0.5 ? 0 : camera.__curLeftInset;
+      const aspectKey = vw + 'x' + vh + ':' + insetPx.toFixed(1);
+      if (camera.__lastOffsetKey !== aspectKey) {
+        camera.__lastOffsetKey = aspectKey;
+        camera.aspect = vw / vh;
+        if (insetPx > 1) {
+          // Shift frustum optical center right by +insetPx/2 so world target sits dead-center in [insetPx .. vw]!
+          camera.setViewOffset(vw, vh, -insetPx * 0.5, 0, vw, vh);
+        } else {
+          camera.clearViewOffset();
+        }
+        camera.updateProjectionMatrix();
+      }
+    }
     if (lblLayer && vw && vh) {
       if (!lblLayer._leaderSvg) {
         const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1439,7 +1460,7 @@ function createCutawaySmartHome3D(opts) {
 
   window.addEventListener('resize', function() {
     if (!vp.clientWidth || !vp.clientHeight) return;
-    camera.aspect = vp.clientWidth / vp.clientHeight;
+    camera.__lastOffsetKey = ''; camera.aspect = vp.clientWidth / vp.clientHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(vp.clientWidth, vp.clientHeight);
   });
@@ -2468,7 +2489,7 @@ async function boot() {
   if (initIdx < 0) initIdx = remotes.findIndex((r) => !hiddenBoot.has(String(r.hex_id || r.hex || '').toUpperCase()));
   if (initIdx >= 0) selRem = initIdx;
   if (window.eng && typeof eng.setCam === 'function') {
-    eng.setCam(2.2, 15.5, 19.5, -1.6, 0.5, 2.0);
+    eng.setCam(0.6, 16.2, 20.5, 0.6, 0.4, 1.2);
   }
   renderSidebar();
   renderDock();
