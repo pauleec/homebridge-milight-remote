@@ -294,6 +294,160 @@
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.20);
   }
 
+
+  /* === Diffused Crystal Color-Coded Smart Home Tiles (Studio Design Language) === */
+  @keyframes crysSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes crysPulse { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.13); opacity: 1; } }
+  @keyframes crysFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-1.6px); } }
+
+  .crys-tile {
+    --c-rgb: 100, 116, 139;
+    position: relative;
+    overflow: hidden;
+    border-radius: 10px !important;
+    padding: 7px 8.5px 8px !important;
+    cursor: pointer;
+    background:
+      radial-gradient(125% 120% at 8% 10%, rgba(var(--c-rgb), 0.10) 0%, rgba(var(--c-rgb), 0.02) 58%, transparent 100%),
+      var(--card) !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.2s ease !important;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  body.dark .crys-tile {
+    background:
+      radial-gradient(125% 120% at 8% 10%, rgba(var(--c-rgb), 0.16) 0%, rgba(var(--c-rgb), 0.03) 60%, transparent 100%),
+      rgba(17, 28, 51, 0.86) !important;
+    border-color: rgba(100, 116, 139, 0.28) !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .crys-tile.is-active {
+    background:
+      radial-gradient(130% 130% at 6% 8%, rgba(var(--c-rgb), 0.23) 0%, rgba(var(--c-rgb), 0.07) 56%, rgba(var(--c-rgb), 0.015) 100%),
+      var(--card) !important;
+    border-color: rgba(var(--c-rgb), 0.46) !important;
+    box-shadow:
+      0 4px 12px -2px rgba(var(--c-rgb), 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+  body.dark .crys-tile.is-active {
+    background:
+      radial-gradient(130% 130% at 6% 8%, rgba(var(--c-rgb), 0.30) 0%, rgba(var(--c-rgb), 0.10) 58%, rgba(15, 23, 42, 0.92) 100%),
+      rgba(17, 28, 51, 0.92) !important;
+    border-color: rgba(var(--c-rgb), 0.55) !important;
+    box-shadow:
+      0 5px 14px -2px rgba(var(--c-rgb), 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  }
+  .crys-tile:hover, .crys-tile.focused {
+    transform: translateY(-1px);
+    border-color: rgba(var(--c-rgb), 0.85) !important;
+    box-shadow:
+      0 0 0 2px rgba(var(--c-rgb), 0.22),
+      0 6px 14px -3px rgba(15, 23, 42, 0.14) !important;
+  }
+  .crys-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .crys-ico {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--c-rgb), 0.13);
+    border: 1px solid rgba(var(--c-rgb), 0.26);
+    color: rgb(var(--c-rgb));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  }
+  .crys-tile.is-active .crys-ico {
+    background: rgba(var(--c-rgb), 0.22);
+    border-color: rgba(var(--c-rgb), 0.48);
+    box-shadow: 0 2px 6px rgba(var(--c-rgb), 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+  .crys-ico svg { width: 13.5px; height: 13.5px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .crys-tile.is-active .ico-spin svg { animation: crysSpin 2.4s linear infinite; }
+  .crys-tile.is-active .ico-pulse svg { animation: crysPulse 1.8s ease-in-out infinite; }
+  .crys-tile.is-active .ico-float svg { animation: crysFloat 2.1s ease-in-out infinite; }
+
+  .crys-head { min-width: 0; flex: 1 1 auto; }
+  .crys-title {
+    font-size: 10.8px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--txt);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crys-room {
+    font-size: 9px;
+    color: var(--mut);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+  .crys-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .crys-type-tag {
+    font-size: 8.5px;
+    font-weight: 600;
+    color: var(--mut);
+    opacity: 0.86;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .crys-badge {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1.5px 6px;
+    border-radius: 999px;
+    line-height: 1.25;
+    white-space: nowrap;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--mut);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+  }
+  .crys-tile.is-active .crys-badge {
+    background: rgba(var(--c-rgb), 0.17);
+    color: rgb(var(--c-rgb));
+    border-color: rgba(var(--c-rgb), 0.38);
+    filter: brightness(0.84) saturate(1.2);
+  }
+  body.dark .crys-tile.is-active .crys-badge {
+    filter: brightness(1.22) saturate(1.1);
+  }
+  .crys-bar {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 2.5px;
+    background: rgba(148, 163, 184, 0.12);
+    overflow: hidden;
+  }
+  .crys-bar-fill {
+    height: 100%;
+    border-radius: 0 2px 2px 0;
+    background: linear-gradient(90deg, rgba(var(--c-rgb), 0.55), rgb(var(--c-rgb)));
+    transition: width 0.25s ease;
+  }
+
 </style>
 </head>
 <body>
@@ -1989,6 +2143,213 @@ function shortCardStatus(d) {
   return d.on ? `${d.bri || 100}%` : 'Off';
 }
 
+
+/* === Shared Diffused Crystal Archetype Visual Resolver === */
+function _hslToRgbTuple(hDeg, sPct, lPct) {
+  const h = (((Number(hDeg) || 0) % 360) + 360) % 360 / 360;
+  const s = Math.max(0, Math.min(1, (Number(sPct) || 0) / 100));
+  const l = Math.max(0, Math.min(1, (Number(lPct) || 50) / 100));
+  if (s === 0) { const v = Math.round(l * 255); return `${v}, ${v}, ${v}`; }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue2rgb = (t) => {
+    if (t < 0) t += 1; if (t > 1) t -= 1;
+    if (t < 1/6) return p + (q - p) * 6 * t;
+    if (t < 1/2) return q;
+    if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+    return p;
+  };
+  return `${Math.round(hue2rgb(h + 1/3) * 255)}, ${Math.round(hue2rgb(h) * 255)}, ${Math.round(hue2rgb(h - 1/3) * 255)}`;
+}
+
+function _ctMiredToRgbTuple(mired) {
+  const t = Math.max(0, Math.min(1, ((Number(mired) || 260) - 153) / 217));
+  // 153 mired (6500K cool sky: 56,189,248) -> 370 mired (2700K warm amber: 245,158,11)
+  const r = Math.round(56 + (245 - 56) * t);
+  const g = Math.round(189 + (158 - 189) * t);
+  const b = Math.round(248 + (11 - 248) * t);
+  return `${r}, ${g}, ${b}`;
+}
+
+function resolveCrystalTileVisual(d) {
+  const k = String(d.kind || '').toLowerCase();
+  const svgs = {
+    bulb:      '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V18h6v-1.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2Z"/></svg>',
+    shade:     '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="4" rx="1"/><path d="M5 7v11M19 7v11M5 11h14M5 15h14M12 7v13"/><circle cx="12" cy="21" r="1"/></svg>',
+    fan:       '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><path d="M12 9.8c-1.5-3.8.5-6.8 3.2-6.3 2 .4 2.2 3.2-.8 5.8M14.2 12c3.8-1.5 6.8.5 6.3 3.2-.4 2-3.2 2.2-5.8-.8M12 14.2c1.5 3.8-.5 6.8-3.2 6.3-2-.4-2.2-3.2.8-5.8M9.8 12c-3.8 1.5-6.8-.5-6.3-3.2.4-2 3.2-2.2 5.8.8"/></svg>',
+    cool:      '<svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/></svg>',
+    heat:      '<svg viewBox="0 0 24 24"><path d="M12 2c1.5 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.3-4.5 2.5-6 0 2 1.5 3 2.5 2 0-2.5-.5-4.5 0-6Z"/></svg>',
+    purifier:  '<svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="9" r="2.5"/><path d="M9 15h6M9 17.5h6"/></svg>',
+    mist:      '<svg viewBox="0 0 24 24"><path d="M12 3.5c-3 4-5.5 6.8-5.5 10.2a5.5 5.5 0 0 0 11 0C17.5 10.3 15 7.5 12 3.5Z"/></svg>',
+    garage:    '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 4l9 6.5V20H3v-9.5Z"/><rect x="6" y="12" width="12" height="8"/><path d="M6 15h12M6 17.5h12"/></svg>',
+    gate:      '<svg viewBox="0 0 24 24"><path d="M4 6v13M20 6v13M4 9h16M4 15h16M8 6v13M12 6v13M16 6v13"/></svg>',
+    water:     '<svg viewBox="0 0 24 24"><path d="M12 14v7M8 9c1.5-2 2.5-3 4-3s2.5 1 4 3M5 6c2-2.5 4.5-3.5 7-3.5S17 3.5 19 6"/></svg>',
+    plug:      '<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-5 5v5M12 16a5 5 0 0 1-5-5V8"/></svg>',
+    lock:      '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+    unlock:    '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-1.8"/></svg>',
+    shield:    '<svg viewBox="0 0 24 24"><path d="M12 2.5 4.5 6v5.8c0 5 3.2 8.9 7.5 10.2 4.3-1.3 7.5-5.2 7.5-10.2V6L12 2.5Z"/></svg>',
+    radar:     '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><path d="M7.5 16.5a6.4 6.4 0 0 1 0-9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.5 19.5a10.6 10.6 0 0 1 0-15M19.5 4.5a10.6 10.6 0 0 1 0 15"/></svg>',
+    tv:        '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+    bell:      '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="14.5" r="2.5"/><circle cx="12" cy="7.5" r="1"/></svg>',
+    sensor:    '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>',
+    spark:     '<svg viewBox="0 0 24 24"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z"/></svg>',
+  };
+
+  let rgb = '100, 116, 139', icon = svgs.bulb, anim = '', active = false, pct = null, badge = 'Off', tag = d.hapService || k.toUpperCase();
+
+  if (k === 'rgb_light' || k === 'cct_light' || k === 'light') {
+    active = Boolean(d.on);
+    const bri = Number(d.bri ?? d.brightness ?? 100);
+    pct = active ? Math.max(4, bri) : 0;
+    if (active) {
+      rgb = (d.colorMode === 'hs' || ((d.sat ?? 0) > 12 && d.hue !== undefined))
+        ? _hslToRgbTuple(d.hue, Math.max(70, d.sat || 85), 48)
+        : _ctMiredToRgbTuple(d.ct || 265);
+      badge = d.presetName ? `${bri}%` : `${bri}%`;
+    } else {
+      badge = 'Off';
+    }
+    icon = svgs.bulb;
+    tag = (k === 'rgb_light' || d.hue !== undefined) ? 'RGB+CCT' : 'Lightbulb';
+  } else if (k === 'curtain' || k === 'blind' || k === 'window' || k === 'door') {
+    const pos = Number(d.position ?? (d.open ? 100 : 0));
+    active = pos > 3;
+    pct = pos;
+    rgb = active ? '99, 102, 241' : '100, 116, 139'; // Indigo crystal
+    badge = active ? (pos >= 98 ? 'Open' : `${pos}%`) : 'Shut';
+    icon = svgs.shade;
+    tag = d.hapService || (k === 'curtain' ? 'Curtains' : (k === 'blind' ? 'Blinds' : k.toUpperCase()));
+  } else if (k === 'garage' || k === 'gate') {
+    const pos = Number(d.position ?? (d.open ? 100 : 0));
+    active = Boolean(d.open || pos > 3);
+    pct = active ? Math.max(15, pos || 100) : 0;
+    rgb = active ? '245, 158, 11' : '100, 116, 139'; // Amber alert when garage/gate open!
+    badge = active ? (pos > 0 && pos < 98 ? `${pos}%` : 'Open') : 'Shut';
+    icon = k === 'garage' ? svgs.garage : svgs.gate;
+    tag = k === 'garage' ? 'Garage' : 'Gate';
+  } else if (k === 'ac' || k === 'thermostat' || k === 'heater_cooler') {
+    const mode = String(d.hvacMode || d.mode || '').toLowerCase();
+    active = (d.active !== undefined ? Boolean(d.active) : mode !== 'off') && mode !== 'off';
+    const temp = d.targetTemp ?? d.temp ?? 21;
+    if (!active) {
+      rgb = '100, 116, 139'; badge = 'Off'; icon = svgs.cool;
+    } else if (mode.includes('heat') || Number(temp) >= 24) {
+      rgb = '249, 115, 22'; badge = `Heat ${temp}°C`; icon = svgs.heat; anim = 'ico-pulse';
+    } else if (mode.includes('auto')) {
+      rgb = '16, 185, 129'; badge = `Auto ${temp}°C`; icon = svgs.cool;
+    } else {
+      rgb = '6, 182, 212'; badge = `Cool ${temp}°C`; icon = svgs.cool; anim = 'ico-float';
+    }
+    pct = active ? Math.round(((Math.max(16, Math.min(30, Number(temp))) - 16) / 14) * 100) : 0;
+    tag = d.hapService || 'Climate';
+  } else if (k === 'radiator') {
+    active = Boolean(d.active) && String(d.hvacMode || 'heat') !== 'off';
+    const vp = Number(d.valvePct ?? 80);
+    pct = active ? vp : 0;
+    rgb = active ? '249, 115, 22' : '100, 116, 139';
+    badge = active ? `Heat ${d.targetTemp || 24}°C` : 'Off';
+    icon = svgs.heat; anim = 'ico-pulse';
+    tag = 'Hydronic';
+  } else if (k === 'fan') {
+    const spd = Number(d.speed ?? 60);
+    active = Boolean(d.active ?? d.on) && spd > 0;
+    pct = active ? spd : 0;
+    rgb = active ? '20, 184, 166' : '100, 116, 139'; // Teal breeze
+    badge = active ? `${spd}%` : 'Off';
+    icon = svgs.fan; anim = 'ico-spin';
+    tag = d.hapService || 'Fanv2';
+  } else if (k === 'purifier') {
+    const spd = Number(d.speed ?? 70);
+    active = Boolean(d.active ?? d.on);
+    pct = active ? spd : 0;
+    rgb = active ? '14, 165, 233' : '100, 116, 139'; // Clean Sky Air
+    badge = active ? (d.autoMode ? `Auto ${spd}%` : `${spd}%`) : 'Off';
+    icon = svgs.purifier; anim = 'ico-float';
+    tag = 'AirPurifier';
+  } else if (k === 'humidifier') {
+    const hum = Number(d.humidity ?? 55);
+    active = Boolean(d.active ?? d.on);
+    pct = active ? hum : 0;
+    rgb = active ? '56, 189, 248' : '100, 116, 139';
+    badge = active ? `Mist ${hum}%` : 'Off';
+    icon = svgs.mist; anim = 'ico-float';
+    tag = 'Humidifier';
+  } else if (k === 'sprinkler' || k === 'valve' || k === 'faucet') {
+    active = Boolean(d.active ?? d.on);
+    const flw = Number(d.flowPct ?? 85);
+    pct = active ? flw : 0;
+    rgb = active ? '2, 132, 199' : '100, 116, 139'; // Aqua Irrigation
+    badge = active ? (d.flowPct !== undefined ? `Spray ${flw}%` : 'Flowing') : 'Off';
+    icon = svgs.water; anim = 'ico-pulse';
+    tag = k === 'faucet' ? 'Faucet' : 'Irrigation';
+  } else if (k === 'outlet' || k === 'switch') {
+    active = Boolean(d.on ?? d.active);
+    rgb = active ? '16, 185, 129' : '100, 116, 139';
+    badge = active ? (d.id && d.id.includes('fountain') ? 'Flowing' : 'On') : 'Off';
+    icon = (d.id && d.id.includes('fountain')) ? svgs.water : svgs.plug;
+    anim = (d.id && d.id.includes('fountain')) ? 'ico-float' : '';
+    tag = d.hapService || (k === 'outlet' ? 'Outlet' : 'Switch');
+  } else if (k === 'lock') {
+    const locked = Boolean(d.locked);
+    active = true; // Lock always shows live semantic security state!
+    rgb = locked ? '16, 185, 129' : '245, 158, 11'; // Emerald Locked vs Amber Unlocked
+    badge = locked ? 'Locked' : 'Unlocked';
+    icon = locked ? svgs.lock : svgs.unlock;
+    tag = 'Smart Lock';
+  } else if (k === 'security') {
+    const m = String(d.mode || 'disarmed').toLowerCase();
+    active = m !== 'disarmed';
+    if (m === 'night') { rgb = '168, 85, 247'; badge = 'NIGHT'; }
+    else if (m === 'stay') { rgb = '245, 158, 11'; badge = 'STAY'; }
+    else if (m === 'away' || m === 'triggered') { rgb = '244, 63, 94'; badge = m.toUpperCase(); anim = 'ico-pulse'; }
+    else { rgb = '16, 185, 129'; badge = 'Disarmed'; active = true; }
+    icon = svgs.shield;
+    tag = 'Security';
+  } else if (k === 'media' || k === 'tv') {
+    active = Boolean(d.on ?? d.active);
+    const vol = Number(d.volume ?? 45);
+    pct = active ? vol : 0;
+    rgb = active ? '139, 92, 246' : '100, 116, 139'; // Violet OLED/Sonos
+    badge = active ? `${d.inputName || 'On'}${d.volume !== undefined ? ' ' + vol + '%' : ''}` : 'Standby';
+    icon = svgs.tv;
+    tag = 'Media';
+  } else if (k === 'scene') {
+    const sc = String(d.scene || 'day').toLowerCase();
+    active = Boolean(d.on) || sc !== 'day';
+    if (sc === 'party') { rgb = '236, 72, 153'; badge = 'Beat FX'; anim = 'ico-spin'; }
+    else if (sc === 'sunset') { rgb = '249, 115, 22'; badge = 'Sunset'; anim = 'ico-float'; }
+    else if (sc === 'night') { rgb = '99, 102, 241'; badge = 'Night'; }
+    else { rgb = '100, 116, 139'; badge = 'Day'; active = false; }
+    icon = svgs.spark;
+    tag = 'Ambience';
+  } else if (k === 'doorbell' || k === 'camera') {
+    active = Boolean(d.detected || d.ringing || true);
+    const alert = Boolean(d.detected || d.ringing);
+    rgb = alert ? '244, 63, 94' : '56, 189, 248';
+    badge = alert ? 'Motion!' : 'Ready';
+    icon = k === 'doorbell' ? svgs.bell : svgs.radar;
+    anim = alert ? 'ico-pulse' : '';
+    tag = d.hapService || (k === 'doorbell' ? 'Doorbell' : 'Camera');
+  } else if (['occupancy', 'motion', 'contact', 'leak', 'smoke', 'co'].includes(k)) {
+    const det = Boolean(d.detected);
+    active = det;
+    rgb = det ? (['leak', 'smoke', 'co'].includes(k) ? '244, 63, 94' : '14, 165, 233') : '100, 116, 139';
+    badge = det ? (k === 'occupancy' ? 'Occupied' : (k === 'contact' ? 'Open' : 'Alert!')) : (k === 'motion' ? 'Idle' : 'Clear');
+    icon = (k === 'occupancy' || k === 'motion') ? svgs.radar : svgs.shield;
+    anim = det ? 'ico-pulse' : '';
+    tag = d.modelSku || d.hapService || 'Sensor';
+  } else if (k === 'temp' || k === 'humidity' || k === 'lux') {
+    active = true;
+    if (k === 'temp') { rgb = '20, 184, 166'; badge = `${d.value ?? 22.4}°C`; }
+    else if (k === 'humidity') { rgb = '56, 189, 248'; badge = `${d.value ?? 48}%`; }
+    else { rgb = '245, 158, 11'; badge = `${d.value ?? 420} lx`; }
+    icon = svgs.sensor;
+    tag = d.hapService || 'Telemetry';
+  }
+
+  return { rgb, icon, anim, active, pct, badge, tag };
+}
+
 function renderSidebar() {
   const box = document.getElementById('sideList');
   const allDevs = Array.from(stateMap.values());
@@ -2011,14 +2372,25 @@ function renderSidebar() {
       : (d.active !== undefined ? `{active:${!isOn}}` : `{on:${!isOn}}`))));
     const cleanName = d.name.replace('[Virtual] ', '').replace(/^Z[0-9]\s+/, '');
     const isFoc = window.__focusedDevId === d.id;
-    return `<div class="dcard ${isOn ? 'is-on' : ''} ${isFoc ? 'focused' : ''}" data-did="${d.id}"
+    const vis = resolveCrystalTileVisual(d);
+    const barHtml = (vis.pct !== null && vis.pct > 0)
+      ? `<div class="crys-bar"><div class="crys-bar-fill" style="width:${Math.min(100, Math.max(0, vis.pct))}%"></div></div>`
+      : '';
+    return `<div class="dcard crys-tile ${vis.active ? 'is-active' : ''} ${isFoc ? 'focused' : ''}" data-did="${d.id}" style="--c-rgb:${vis.rgb}"
       onmouseenter="window.setHovered3dDevice('${d.id}')"
       onclick="openGadgetPopCard('${d.id}');eng.pulseBadge('${d.id}');sendCmd('${d.id}',${toggleObj})">
-      <div class="dcard-title" title="${cleanName}">${cleanName}</div>
-      <div class="dcard-sub">
-        <span>${d.room || ''}</span>
-        <strong style="color:${isOn ? 'var(--rf)' : 'var(--mut)'}">${shortCardStatus(d)}</strong>
+      <div class="crys-top">
+        <span class="crys-ico ${vis.anim}">${vis.icon}</span>
+        <div class="crys-head">
+          <div class="crys-title" title="${cleanName}">${cleanName}</div>
+          <div class="crys-room">${d.room || 'Whole Home'}</div>
+        </div>
       </div>
+      <div class="crys-foot">
+        <span class="crys-type-tag">${vis.tag}</span>
+        <span class="crys-badge">${vis.badge}</span>
+      </div>
+      ${barHtml}
     </div>`;
   }).join('');
   if (window.__focusedDevId && document.getElementById('gadgetPopCard')?.classList.contains('show')) {
