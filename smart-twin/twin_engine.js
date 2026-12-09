@@ -6,6 +6,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
+const { UniversalHapBinder } = require('./universal_hap_binder');
 
 class MiniMqttClient extends EventEmitter {
   constructor(host, port, clientId, log) {
@@ -167,6 +168,15 @@ class SmartHomeTwinEngine extends EventEmitter {
     this.uiTxMarks = new Map();
     this.tapTrackers = new Map();
     this.lastEvent = null;
+    this.hapBinder = new UniversalHapBinder({
+      getPin: () => this._readHbBridgeCreds().pin,
+      getMainPort: () => this._readHbBridgeCreds().port,
+      getHbConfig: () => {
+        try { return JSON.parse(fs.readFileSync(this.hbConfigPath, 'utf8')); } catch (_) { return {}; }
+      },
+      coalesceMs: 85,
+      log: this.log
+    });
 
     this.routing = {
       sandboxEnabled: true,
@@ -1317,75 +1327,10 @@ class SmartHomeTwinEngine extends EventEmitter {
     } catch (_) { return { port: 51826, pin: '031-45-155' }; }
   }
 
-  async listRealHomebridgeDevices() {
-    const { port, pin } = this._readHbBridgeCreds();
-    return new Promise((resolve) => {
-      const req = http.request({ hostname: '127.0.0.1', port, path: '/accessories', method: 'GET', timeout: 2500, headers: { authorization: pin } }, (res) => {
-        let b = ''; res.on('data', (c) => (b += c));
-        res.on('end', () => {
-          try {
-            const j = JSON.parse(b), out = [];
-            for (const acc of (j.accessories || [])) {
-              let accName = '', serial = '';
-              for (const s of (acc.services || [])) {
-                for (const c of (s.characteristics || [])) {
-                  if (c.description === 'Name' && !accName && typeof c.value === 'string') accName = c.value;
-                  if (c.description === 'Serial Number' && typeof c.value === 'string') serial = c.value;
-                }
-              }
-              if (serial.startsWith('TWIN-') || (accName && accName.startsWith('[Virtual]'))) continue;
-              for (const s of (acc.services || [])) {
-                const chars = s.characteristics || [];
-                const findC = (desc) => chars.find((c) => c.description === desc);
-                const onChar    = findC('On');
-                const actChar   = findC('Active');
-                const posChar   = findC('Target Position');
-                const briChar   = findC('Brightness');
-                const hueChar   = findC('Hue');
-                const satChar   = findC('Saturation');
-                const cctChar   = findC('Color Temperature');
-                const rotChar   = findC('Rotation Speed');
-                const swingChar = findC('Swing Mode');
-                const thModeChar = findC('Target Heating Cooling State');
-                const thTempChar = findC('Target Temperature');
-
-                if (!onChar && !posChar && !actChar && !thTempChar) continue;
-                const sName = findC('Configured Name') || findC('Name');
-                const label = (sName && sName.value) ? String(sName.value) : (accName || `Accessory ${acc.aid}`);
-                if (label === 'Learn' || label === 'Scan Frequency' || label === 'Alexa') continue;
-
-                let kind = 'switch';
-                if (thTempChar && thModeChar) kind = 'thermostat';
-                else if (actChar && rotChar) kind = 'fan';
-                else if (posChar) kind = 'cover';
-                else if (briChar || hueChar || cctChar) kind = 'light';
-
-                out.push({
-                  key: `${acc.aid}:${s.iid}`,
-                  aid: acc.aid,
-                  name: label,
-                  kind,
-                  isAlexaInbound: serial.startsWith('ALX-IN-'),
-                  onIid: onChar?.iid || null,
-                  actIid: actChar?.iid || null,
-                  posIid: posChar?.iid || null,
-                  briIid: briChar?.iid || null,
-                  hueIid: hueChar?.iid || null,
-                  satIid: satChar?.iid || null,
-                  cctIid: cctChar?.iid || null,
-                  rotIid: rotChar?.iid || null,
-                  swingIid: swingChar?.iid || null,
-                  thModeIid: thModeChar?.iid || null,
-                  thTempIid: thTempChar?.iid || null
-                });
-              }
-            }
-            resolve(out);
-          } catch (_) { resolve([]); }
-        });
-      });
-      req.on('error', () => resolve([])); req.on('timeout', () => { req.destroy(); resolve([]); }); req.end();
-    });
+  async listRealHomebridgeDevices(includeSandboxes = false) {
+    const res = await this.hapBinder.discoverAllControllableTargets(includeSandboxes);
+    this.externalHomeKitLan = res.externalHomeKitLan || [];
+    return res.devices || [];
   }
 
   _executeMatchingRealRules(remoteHex, z, act, val, normPct, gesture = 'single') {
@@ -1419,81 +1364,15 @@ class SmartHomeTwinEngine extends EventEmitter {
         req.on('error', () => {}); req.write(body); req.end();
       } catch (_) {}
     } else if (rule.targetType === 'homebridge_hap' && rule.hapTarget) {
-      const { port, pin } = this._readHbBridgeCreds();
-      const ht = rule.hapTarget, mode = rule.hapOperation || 'follow', chList = [];
-      const aid = Number(ht.aid);
-      const act = String(incomingAct || 'on').toLowerCase();
-      this._hapRuntimeState = this._hapRuntimeState || {};
-      const st = (this._hapRuntimeState[aid] = this._hapRuntimeState[aid] || { speed: 50, swing: 0, thMode: 2, tempC: 22 });
-
-      if (ht.thTempIid && ht.thModeIid) {
-        // Thermostat / Gree AC ("Andy"): On/Off, Brightness/CCT -> 16..30C, Mode -> cycle Cool(2)/Heat(1)/Auto(3)
-        if (mode === 'close' || act === 'off') {
-          chList.push({ aid, iid: Number(ht.thModeIid), value: 0 });
-        } else if (act === 'mode' || act === 'speed_up' || act === 'speed_down') {
-          st.thMode = st.thMode === 2 ? 1 : (st.thMode === 1 ? 3 : 2);
-          chList.push({ aid, iid: Number(ht.thModeIid), value: st.thMode });
-        } else if (act === 'brightness' || act === 'kelvin' || act === 'temperature' || act === 'hue') {
-          const tempC = Math.max(16, Math.min(30, Math.round(16 + (pct / 100) * 14)));
-          st.tempC = tempC;
-          chList.push({ aid, iid: Number(ht.thModeIid), value: st.thMode || 2 });
-          chList.push({ aid, iid: Number(ht.thTempIid), value: tempC });
-        } else {
-          chList.push({ aid, iid: Number(ht.thModeIid), value: st.thMode || 2 });
-        }
-      } else if (ht.actIid && ht.rotIid) {
-        // Fanv2 ("Fan" 6-speed Tuya & "Bedroom Dyson"): Active(0/1), RotationSpeed(0..100), Mode -> Oscillation SwingMode
-        if (mode === 'close' || act === 'off') {
-          chList.push({ aid, iid: Number(ht.actIid), value: 0 });
-        } else if (act === 'mode' && ht.swingIid) {
-          st.swing = st.swing ? 0 : 1;
-          chList.push({ aid, iid: Number(ht.actIid), value: 1 });
-          chList.push({ aid, iid: Number(ht.swingIid), value: st.swing });
-        } else if (act === 'speed_up' || act === 'speed_down') {
-          st.speed = Math.max(17, Math.min(100, st.speed + (act === 'speed_up' ? 17 : -17)));
-          chList.push({ aid, iid: Number(ht.actIid), value: 1 });
-          chList.push({ aid, iid: Number(ht.rotIid), value: st.speed });
-        } else if (act === 'brightness' || act === 'kelvin' || act === 'saturation') {
-          st.speed = Math.max(10, Math.min(100, pct));
-          chList.push({ aid, iid: Number(ht.actIid), value: 1 });
-          chList.push({ aid, iid: Number(ht.rotIid), value: st.speed });
-        } else if (act === 'night_mode') {
-          st.speed = 17;
-          chList.push({ aid, iid: Number(ht.actIid), value: 1 });
-          chList.push({ aid, iid: Number(ht.rotIid), value: 17 });
-        } else {
-          chList.push({ aid, iid: Number(ht.actIid), value: 1 });
-        }
-      } else if (ht.posIid) {
-        const tp = mode === 'open' ? 100 : (mode === 'close' ? 0 : (act === 'off' ? 0 : (act === 'on' ? 100 : pct)));
-        chList.push({ aid, iid: Number(ht.posIid), value: tp });
-      } else if (ht.onIid) {
-        // Lightbulb ("Sonos Lamp" RGB-CCT, "Fan Light" CCT) & Switch/Outlet ("Fountain Pump")
-        const v = mode === 'open' ? true : (mode === 'close' ? false : act !== 'off');
-        chList.push({ aid, iid: Number(ht.onIid), value: v });
-        if (v) {
-          if (ht.briIid && act === 'brightness') {
-            chList.push({ aid, iid: Number(ht.briIid), value: Math.max(1, pct) });
-          } else if (act === 'night_mode') {
-            if (ht.briIid) chList.push({ aid, iid: Number(ht.briIid), value: 5 });
-            if (ht.cctIid) chList.push({ aid, iid: Number(ht.cctIid), value: 400 });
-          } else if (act === 'hue' && ht.hueIid) {
-            chList.push({ aid, iid: Number(ht.hueIid), value: deg });
-            if (ht.satIid) chList.push({ aid, iid: Number(ht.satIid), value: 100 });
-          } else if (act === 'saturation' && ht.satIid) {
-            chList.push({ aid, iid: Number(ht.satIid), value: pct });
-          } else if ((act === 'kelvin' || act === 'temperature' || act === 'set_white') && ht.cctIid) {
-            const mired = act === 'set_white' ? 250 : Math.max(153, Math.min(454, Math.round(454 - (pct / 100) * (454 - 153))));
-            if (ht.satIid) chList.push({ aid, iid: Number(ht.satIid), value: 0 });
-            chList.push({ aid, iid: Number(ht.cctIid), value: mired });
-          }
-        }
-      }
-      if (chList.length) {
-        const body = JSON.stringify({ characteristics: chList });
-        const req = http.request({ hostname: '127.0.0.1', port, path: '/characteristics', method: 'PUT', timeout: 2500, headers: { authorization: pin, 'Content-Type': 'application/json', "Connection": "close", 'Content-Length': Buffer.byteLength(body) } }, (r) => r.resume());
-        req.on('error', () => {}); req.write(body); req.end();
-      }
+      this.hapBinder.executeHapTarget(rule.hapTarget, rule.hapOperation || 'follow', incomingAct, pct, deg);
+    } else if (rule.targetType === 'apple_tv_proxy') {
+      this.emit('appleHomeProxyEvent', {
+        proxyId: rule.proxyId || `proxy_${rule.remoteHex}_z${rule.zone}`,
+        proxyName: rule.proxyName || rule.name || 'Apple Home Proxy',
+        action: incomingAct,
+        pct,
+        deg
+      });
     }
   }
 
@@ -1599,7 +1478,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       } else if (req.method === 'POST' && u.pathname === '/api/routing/reset_defaults') {
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true, routing: this.resetSandboxDefaults() }));
       } else if (req.method === 'GET' && u.pathname === '/api/real_devices') {
-        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ devices: await this.listRealHomebridgeDevices() }));
+        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ devices: await this.listRealHomebridgeDevices(u.searchParams.get('sandboxes') === '1'), externalHomeKitLan: this.externalHomeKitLan || [] }));
       } else if (req.method === 'POST' && u.pathname === '/api/test_rule') {
         const b = await readJson(); if (b && b.rule) this.executeSingleRealRule(b.rule, b.rule.control === '*' ? 'on' : (b.rule.control || 'on'), 180);
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true }));

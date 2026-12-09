@@ -221,6 +221,10 @@ class MiLightStudioHubPlatform {
       this.twin.on('deviceUpdated', (dev, src) => {
         if (src !== 'homekit') this._syncTwinToHomeKit(dev);
       });
+      this.twin.on('appleHomeProxyEvent', (ev) => {
+        this._handleAppleHomeProxyEvent(ev);
+      });
+      this._syncAppleHomeProxyRules();
     }
 
     // Prune stale cached Twin accessories
@@ -354,6 +358,67 @@ class MiLightStudioHubPlatform {
     if (this._lastSyncedTopoSig !== topoSig) {
       this._lastSyncedTopoSig = topoSig;
       this.log.info(`[Mi-Light Studio Hub] Synced ${zones.length} zone(s) and ${exportedGroups.length} voice sub-group(s) from ${this.hubUrl}`);
+    }
+  }
+
+
+  _syncAppleHomeProxyRules() {
+    if (!this.twin || !this.twin.routing || !Array.isArray(this.twin.routing.realRules)) return;
+    for (const r of this.twin.routing.realRules) {
+      if (r && r.targetType === 'apple_tv_proxy' && r.enabled !== false) {
+        this._ensureAppleHomeProxyAccessory(r.proxyId || `proxy_${r.remoteHex}_z${r.zone}`, r.proxyName || r.name || 'Mi-Light HomeKit Proxy');
+      }
+    }
+  }
+
+  _ensureAppleHomeProxyAccessory(proxyId, displayName) {
+    const S = this.api.hap.Service;
+    const C = this.api.hap.Characteristic;
+    const uuid = this.api.hap.uuid.generate(`milight-apple-home-proxy-${proxyId}`);
+    this._proxyMap = this._proxyMap || new Map();
+    let acc = this.accessories.get(uuid);
+    const isNew = !acc;
+    if (isNew) {
+      acc = new this.api.platformAccessory(displayName, uuid);
+    }
+    acc.getService(S.AccessoryInformation)
+      .setCharacteristic(C.Manufacturer, 'You-Automate / Apple Home Bridge')
+      .setCharacteristic(C.Model, 'Mi-Light RF -> Apple TV Automation Dimmer Proxy')
+      .setCharacteristic(C.SerialNumber, `MLPROXY-${String(proxyId).toUpperCase().slice(0, 24)}`);
+    const svc = acc.getService(S.Lightbulb) || acc.addService(S.Lightbulb, displayName);
+    const st = this._proxyMap.get(proxyId) || { on: false, bri: 100 };
+    this._proxyMap.set(proxyId, st);
+    if (!svc._proxyBound) {
+      svc._proxyBound = true;
+      svc.getCharacteristic(C.On).onGet(() => Boolean(st.on)).onSet((v) => { st.on = Boolean(v); });
+      svc.getCharacteristic(C.Brightness).onGet(() => st.bri).onSet((v) => { st.bri = clampNum(v, 0, 100); });
+    }
+    if (isNew) {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [acc]);
+      this.accessories.set(uuid, acc);
+      this.log.info(`[Apple Home Proxy] Published Apple TV Automation Proxy Dimmer: "${displayName}"`);
+    }
+    return { acc, svc, st };
+  }
+
+  _handleAppleHomeProxyEvent(ev) {
+    if (!ev || !ev.proxyId) return;
+    const C = this.api.hap.Characteristic;
+    const { svc, st } = this._ensureAppleHomeProxyAccessory(ev.proxyId, ev.proxyName || 'Apple Home Proxy');
+    const act = String(ev.action || 'on').toLowerCase();
+    if (act === 'off' || act === 'zone_off') {
+      st.on = false;
+      svc.updateCharacteristic(C.On, false);
+    } else {
+      st.on = true;
+      svc.updateCharacteristic(C.On, true);
+      if (['brightness', 'slider', 'kelvin', 'color_temp'].includes(act) && Number.isFinite(ev.pct)) {
+        st.bri = clampNum(Math.round(ev.pct), 1, 100);
+        svc.updateCharacteristic(C.Brightness, st.bri);
+      } else if (act === 'night_mode') {
+        st.bri = 10;
+        svc.updateCharacteristic(C.Brightness, 10);
+      }
     }
   }
 

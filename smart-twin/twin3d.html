@@ -245,6 +245,55 @@
     box-shadow: 0 0 0 2px rgba(16,185,129,0.20), 0 1px 3px rgba(0,0,0,0.25) !important;
   }
 
+
+  /* Unified 6px Jewel Anchor Dots + SVG Leader Lines + Non-Overlapping 9.5px Architectural Callouts */
+  .m3d-leader-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .m3d-adot {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: rgba(100, 116, 139, 0.74);
+    border: 1px solid rgba(255, 255, 255, 0.94);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+    cursor: pointer; z-index: 7;
+    transition: transform 0.14s ease, background-color 0.14s ease;
+  }
+  .m3d-adot.on {
+    background: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.20), 0 1px 3px rgba(15, 23, 42, 0.28);
+  }
+  .m3d-adot:hover, .m3d-adot.focused {
+    transform: translate(-50%, -50%) scale(1.48);
+    background: var(--hb-orange, #ea580c);
+  }
+  .m3d-clbl {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+    display: none; align-items: center; gap: 4px;
+    padding: 2px 6.5px; border-radius: 5px;
+    background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.52);
+    color: #0f172a; font-size: 9.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.25;
+    white-space: nowrap; cursor: pointer; z-index: 8;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  body.dark .m3d-clbl {
+    background: rgba(15, 23, 42, 0.86);
+    border-color: rgba(100, 116, 139, 0.52);
+    color: #f8fafc;
+  }
+  .m3d-clbl.vis { display: inline-flex; }
+  .m3d-clbl .sdot { width: 4.5px; height: 4.5px; border-radius: 50%; background: #94a3b8; flex: 0 0 auto; }
+  .m3d-clbl.on .sdot { background: #10b981; }
+  .m3d-clbl .stxt { color: #64748b; font-weight: 600; font-size: 9px; margin-left: 1px; }
+  body.dark .m3d-clbl .stxt { color: #94a3b8; }
+  .m3d-clbl.on .stxt { color: #16a34a; }
+  body.dark .m3d-clbl.on .stxt { color: #22c55e; }
+  .m3d-clbl:hover, .m3d-clbl.focused, .m3d-clbl.pulse-act {
+    border-color: var(--hb-orange, #ea580c) !important;
+    z-index: 24;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.20);
+  }
+
 </style>
 </head>
 <body>
@@ -1242,35 +1291,147 @@ function createCutawaySmartHome3D(opts) {
 
     const vw = vp.clientWidth, vh = vp.clientHeight;
     if (lblLayer && vw && vh) {
+      if (!lblLayer._leaderSvg) {
+        const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svgEl.setAttribute('class', 'm3d-leader-svg');
+        vp.insertBefore(svgEl, lblLayer);
+        lblLayer._leaderSvg = svgEl;
+      }
+      const leaderSvg = lblLayer._leaderSvg;
+      const lMode = window.__labelMode || 'smart';
+      const visibleCallouts = [];
+      const dockEl = vp.querySelector('#remDock, #m3dRemDock');
+      const dockOpen = dockEl && !dockEl.classList.contains('min') && !dockEl.classList.contains('collapsed') && dockEl.offsetWidth > 90;
+      const dockRight = dockOpen ? (dockEl.offsetLeft + dockEl.offsetWidth + 8) : 0;
+      const dockBottom = dockOpen ? (dockEl.offsetTop + dockEl.offsetHeight + 8) : 0;
+
       stateMap.forEach(function(d) {
         const anc = anchors[d.id]; if (!anc) return;
-        let el = lblEls[d.id];
-        if (!el) {
-          el = document.createElement('div');
-          el.className = 'm3d-lbl';
-          el.onclick = function(ev){ ev.stopPropagation(); onToggleDevice(d.id, devExpectedClickHint(d).replace('➔ Click: ', '')); };
-          lblLayer.appendChild(el);
-          lblEls[d.id] = el;
+        let entry = lblEls[d.id];
+        if (!entry || !entry.lbl) {
+          const dot = document.createElement('div');
+          dot.className = 'm3d-adot';
+          const lbl = document.createElement('div');
+          lbl.className = 'm3d-clbl';
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('stroke-width', '1');
+          line.setAttribute('stroke-dasharray', '2,1.5');
+          const onClick = function(ev) {
+            ev.stopPropagation();
+            onToggleDevice(d.id, devExpectedClickHint(d).replace('➔ Click: ', ''));
+          };
+          const onEnter = function() { hoveredTid = d.id; };
+          const onLeave = function() { if (hoveredTid === d.id) hoveredTid = null; };
+          dot.onclick = lbl.onclick = onClick;
+          dot.onmouseenter = lbl.onmouseenter = onEnter;
+          dot.onmouseleave = lbl.onmouseleave = onLeave;
+          lblLayer.appendChild(dot);
+          lblLayer.appendChild(lbl);
+          leaderSvg.appendChild(line);
+          entry = { dot: dot, lbl: lbl, line: line, _lastHtml: '' };
+          lblEls[d.id] = entry;
         }
+
         const v = anc.clone().project(camera);
-        if (v.z > 1) { el.style.display = 'none'; return; }
-        el.style.display = 'block';
-        el.style.left = ((v.x * 0.5 + 0.5) * vw) + 'px';
-        el.style.top  = ((-v.y * 0.5 + 0.5) * vh) + 'px';
-        const shortTitle = d.name.replace(/^\[Virtual\]\s*/, '');
-        const isOn = (d.position !== undefined) ? (d.position > 3) : Boolean(d.active ?? d.on);
-        el.classList.toggle('on', isOn);
+        if (v.z > 1 || lMode === 'clean') {
+          entry.dot.style.display = 'none';
+          entry.lbl.classList.remove('vis');
+          entry.line.style.display = 'none';
+          return;
+        }
+
+        const ax = (v.x * 0.5 + 0.5) * vw;
+        const ay = (-v.y * 0.5 + 0.5) * vh;
+        // Hide dots/labels that sit directly behind the left remote dock panel
+        if (dockOpen && ax < dockRight && ay > 46 && ay < dockBottom) {
+          entry.dot.style.display = 'none';
+          entry.lbl.classList.remove('vis');
+          entry.line.style.display = 'none';
+          return;
+        }
+
+        const shortTitle = d.name.replace(/^\[Virtual\]\s*/, '').replace(/^Z\d+\s+/, '');
+        const isOn = (d.position !== undefined) ? (d.position > 3) : (d.kind === 'lock' ? Boolean(d.locked) : Boolean(d.active ?? d.on));
         const noteObj = activeActionNote[d.id];
-        const liveNote = (noteObj && Date.now() < noteObj.until) ? (' <span style="color:#ea580c;font-weight:800">⚡ ' + noteObj.text + '</span>') : '';
-        const lMode = window.__labelMode || 'smart';
-        el.classList.toggle('pin-mode', lMode === 'smart');
-        el.classList.toggle('hidden-mode', lMode === 'clean');
-        const isFoc = (window.__focusedDevId === d.id) || (hoveredTid === d.id);
-        el.classList.toggle('focused', isFoc);
-        const dotGlyph = isOn ? '🟢' : '⚪';
-        const nextHtml = '<span class="lbl-dot">' + dotGlyph + '</span><span class="lbl-full">' + shortTitle + ': <b>' + devStatusShort(d) + '</b>' + liveNote + '<span class="exp-hint">' + devExpectedClickHint(d) + '</span></span>';
-        if (el._lastHtml !== nextHtml) { el.innerHTML = nextHtml; el._lastHtml = nextHtml; }
+        const hasPulse = Boolean(noteObj && Date.now() < noteObj.until);
+        const liveNote = hasPulse ? (' <b style="color:#ea580c">⚡ ' + noteObj.text + '</b>') : '';
+        const isFoc = (window.__focusedDevId === d.id) || (hoveredTid === d.id) || hasPulse;
+
+        entry.dot.style.display = 'block';
+        entry.dot.style.left = ax.toFixed(1) + 'px';
+        entry.dot.style.top  = ay.toFixed(1) + 'px';
+        entry.dot.className  = 'm3d-adot' + (isOn ? ' on' : '') + (isFoc ? ' focused' : '');
+
+        const stShort = devStatusShort(d);
+        const nextHtml = '<span class="sdot"></span><span>' + shortTitle + '</span><span class="stxt">' + stShort + '</span>' + liveNote;
+        if (entry._lastHtml !== nextHtml) { entry.lbl.innerHTML = nextHtml; entry._lastHtml = nextHtml; }
+
+        const showLbl = (lMode === 'all') || isFoc;
+        entry.lbl.className = 'm3d-clbl' + (showLbl ? ' vis' : '') + (isOn ? ' on' : '') + (isFoc ? ' focused' : '') + (hasPulse ? ' pulse-act' : '');
+
+        if (showLbl) {
+          const estW = Math.max(78, (shortTitle.length + stShort.length) * 5.35 + (hasPulse ? 44 : 22));
+          visibleCallouts.push({ id: d.id, entry: entry, ax: ax, ay: ay, x: ax, y: ay - 16, w: estW, h: 19, isFoc: isFoc });
+        } else {
+          entry.line.style.display = 'none';
+        }
       });
+
+      if (visibleCallouts.length > 1) {
+        const cx = (dockOpen ? (dockRight + vw) * 0.5 : vw * 0.5), cy = vh * 0.5;
+        const minX = 10, maxX = vw - 10, minY = 54, maxY = vh - 42;
+        for (let i = 0; i < visibleCallouts.length; i++) {
+          const it = visibleCallouts[i];
+          const dx = it.ax - cx, dy = it.ay - cy, dist = Math.hypot(dx, dy) || 1;
+          it.x = it.ax + (dx / dist) * 18;
+          it.y = it.ay - 15 + (dy / dist) * 11;
+        }
+        for (let iter = 0; iter < 28; iter++) {
+          for (let i = 0; i < visibleCallouts.length; i++) {
+            const a = visibleCallouts[i];
+            for (let j = i + 1; j < visibleCallouts.length; j++) {
+              const b = visibleCallouts[j];
+              const ox = (a.w + b.w) * 0.5 + 5 - Math.abs(a.x - b.x);
+              const oy = (a.h + b.h) * 0.5 + 3.5 - Math.abs(a.y - b.y);
+              if (ox > 0 && oy > 0) {
+                if (oy <= ox * 1.15) {
+                  const dirY = (a.y === b.y) ? (i % 2 === 0 ? -1 : 1) : (a.y < b.y ? -1 : 1);
+                  a.y += dirY * oy * 0.54; b.y -= dirY * oy * 0.54;
+                } else {
+                  const dirX = (a.x === b.x) ? (i % 2 === 0 ? -1 : 1) : (a.x < b.x ? -1 : 1);
+                  a.x += dirX * ox * 0.54; b.x -= dirX * ox * 0.54;
+                }
+              }
+            }
+            a.x += (a.ax - a.x) * 0.045;
+            a.y += ((a.ay - 15) - a.y) * 0.045;
+            const hw = a.w * 0.5, hh = a.h * 0.5;
+            const effMinX = (dockOpen && a.y < dockBottom) ? (dockRight + hw) : (minX + hw);
+            if (a.x < effMinX) a.x = effMinX;
+            if (a.x > maxX - hw) a.x = maxX - hw;
+            if (a.y < minY + hh) a.y = minY + hh;
+            if (a.y > maxY - hh) a.y = maxY - hh;
+          }
+        }
+      }
+
+      const dark = document.body.classList.contains('dark');
+      const baseStroke = dark ? 'rgba(148,163,184,0.50)' : 'rgba(71,85,105,0.52)';
+      for (let i = 0; i < visibleCallouts.length; i++) {
+        const c = visibleCallouts[i];
+        c.entry.lbl.style.left = c.x.toFixed(1) + 'px';
+        c.entry.lbl.style.top  = c.y.toFixed(1) + 'px';
+        if (Math.hypot(c.x - c.ax, c.y - c.ay) > 12) {
+          c.entry.line.style.display = 'block';
+          c.entry.line.setAttribute('x1', c.ax.toFixed(1));
+          c.entry.line.setAttribute('y1', c.ay.toFixed(1));
+          c.entry.line.setAttribute('x2', c.x.toFixed(1));
+          c.entry.line.setAttribute('y2', c.y.toFixed(1));
+          c.entry.line.setAttribute('stroke', c.isFoc ? '#ea580c' : baseStroke);
+        } else {
+          c.entry.line.style.display = 'none';
+        }
+      }
     }
     renderer.render(scene, camera);
   }
@@ -1664,7 +1825,7 @@ window.eng = eng;
 
 function getDevId(r) { return Number(r.device_id || r.id || parseInt(String(r.hex_id || r.hex || '0').replace(/^0x/i,''), 16) || 0); }
 
-window.__labelMode = 'smart';
+/* urlParamsLabelInit */ window.__labelMode = (new URLSearchParams(location.search).get('labels') === 'all') ? 'all' : 'smart';
 window.__roomFilter = 'all';
 window.__focusedDevId = null;
 

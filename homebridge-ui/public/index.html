@@ -131,7 +131,56 @@
       max-height: none !important;
     }
 
-  </style>
+  
+  /* Unified 6px Jewel Anchor Dots + SVG Leader Lines + Non-Overlapping 9.5px Architectural Callouts */
+  .m3d-leader-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  .m3d-adot {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: rgba(100, 116, 139, 0.74);
+    border: 1px solid rgba(255, 255, 255, 0.94);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+    cursor: pointer; z-index: 7;
+    transition: transform 0.14s ease, background-color 0.14s ease;
+  }
+  .m3d-adot.on {
+    background: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.20), 0 1px 3px rgba(15, 23, 42, 0.28);
+  }
+  .m3d-adot:hover, .m3d-adot.focused {
+    transform: translate(-50%, -50%) scale(1.48);
+    background: var(--hb-orange, #ea580c);
+  }
+  .m3d-clbl {
+    position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+    display: none; align-items: center; gap: 4px;
+    padding: 2px 6.5px; border-radius: 5px;
+    background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.52);
+    color: #0f172a; font-size: 9.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.25;
+    white-space: nowrap; cursor: pointer; z-index: 8;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  body.dark .m3d-clbl {
+    background: rgba(15, 23, 42, 0.86);
+    border-color: rgba(100, 116, 139, 0.52);
+    color: #f8fafc;
+  }
+  .m3d-clbl.vis { display: inline-flex; }
+  .m3d-clbl .sdot { width: 4.5px; height: 4.5px; border-radius: 50%; background: #94a3b8; flex: 0 0 auto; }
+  .m3d-clbl.on .sdot { background: #10b981; }
+  .m3d-clbl .stxt { color: #64748b; font-weight: 600; font-size: 9px; margin-left: 1px; }
+  body.dark .m3d-clbl .stxt { color: #94a3b8; }
+  .m3d-clbl.on .stxt { color: #16a34a; }
+  body.dark .m3d-clbl.on .stxt { color: #22c55e; }
+  .m3d-clbl:hover, .m3d-clbl.focused, .m3d-clbl.pulse-act {
+    border-color: var(--hb-orange, #ea580c) !important;
+    z-index: 24;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.20);
+  }
+
+</style>
 </head>
 <body>
 <div class="hb-app-frame">
@@ -267,10 +316,10 @@
       <div class="grid-3">
         <div><label>1. When Remote</label><select id="rwRemote"></select></div>
         <div><label>2. On Zone</label><select id="rwZone"><option value="*">Any Zone (*)</option><option value="0">Zone 0 (Master)</option><option value="1" selected>Zone 1</option><option value="2">Zone 2</option><option value="3">Zone 3</option><option value="4">Zone 4</option><option value="5">Zone 5</option><option value="6">Zone 6</option><option value="7">Zone 7</option><option value="8">Zone 8</option></select></div>
-        <div><label>3. Sends Button / Slider</label><select id="rwControl"><option value="on">ON (Short Press)</option><option value="on_double">ON (2x Double Tap)</option><option value="on_triple">ON (3x Triple Tap)</option><option value="off">OFF (Short Press)</option><option value="off_double">OFF (2x Double Tap)</option><option value="night_mode">Hold OFF (Long Press / Night)</option><option value="brightness">Brightness Slider</option><option value="hue">Color Wheel (Hue)</option><option value="color_temp">CCT Slider</option><option value="saturation">Saturation Slider</option><option value="set_white">W (White)</option><option value="mode">M (Mode)</option><option value="mode_speed_up">S+ (Short Press)</option><option value="mode_speed_up_double">S+ (2x Double Tap)</option><option value="mode_speed_up_triple">S+ (3x Triple Tap)</option><option value="mode_speed_down">S- (Multi-Function / Speed-)</option><option value="night_mode">Hold OFF (Night Mode)</option><option value="hue_seg_1">Color Wheel Slice #1</option><option value="hue_seg_2">Color Wheel Slice #2</option><option value="hue_seg_3">Color Wheel Slice #3</option><option value="hue_seg_4">Color Wheel Slice #4</option><option value="hue_seg_5">Color Wheel Slice #5</option><option value="hue_seg_6">Color Wheel Slice #6</option><option value="hue_seg_7">Color Wheel Slice #7</option><option value="hue_seg_8">Color Wheel Slice #8</option><option value="cct_seg_1">CCT Bar Slot #1</option><option value="cct_seg_2">CCT Bar Slot #2</option><option value="cct_seg_3">CCT Bar Slot #3</option><option value="cct_seg_4">CCT Bar Slot #4</option><option value="sat_seg_1">Sat Bar Slot #1</option><option value="sat_seg_2">Sat Bar Slot #2</option><option value="sat_seg_3">Sat Bar Slot #3</option><option value="sat_seg_4">Sat Bar Slot #4</option><option value="bri_seg_1">Bri Bar Slot #1</option><option value="bri_seg_2">Bri Bar Slot #2</option><option value="bri_seg_3">Bri Bar Slot #3</option><option value="bri_seg_4">Bri Bar Slot #4</option><option value="*">Any Button/Slider</option></select></div>
+        <div><label>3. Sends Button / Slider</label><select id="rwControl"><option value="*" selected>⚡ Whole Zone Auto-Follow (ON/OFF + Brightness/Speed/Temp Slider + Wheel + Night)</option><option value="on">ON (Short Press)</option><option value="on_double">ON (2x Double Tap)</option><option value="on_triple">ON (3x Triple Tap)</option><option value="off">OFF (Short Press)</option><option value="off_double">OFF (2x Double Tap)</option><option value="night_mode">Hold OFF (Long Press / Night)</option><option value="brightness">Brightness Slider</option><option value="hue">Color Wheel (Hue)</option><option value="color_temp">CCT Slider</option><option value="saturation">Saturation Slider</option><option value="set_white">W (White)</option><option value="mode">M (Mode)</option><option value="mode_speed_up">S+ (Short Press)</option><option value="mode_speed_up_double">S+ (2x Double Tap)</option><option value="mode_speed_up_triple">S+ (3x Triple Tap)</option><option value="mode_speed_down">S- (Multi-Function / Speed-)</option><option value="night_mode">Hold OFF (Night Mode)</option><option value="hue_seg_1">Color Wheel Slice #1</option><option value="hue_seg_2">Color Wheel Slice #2</option><option value="hue_seg_3">Color Wheel Slice #3</option><option value="hue_seg_4">Color Wheel Slice #4</option><option value="hue_seg_5">Color Wheel Slice #5</option><option value="hue_seg_6">Color Wheel Slice #6</option><option value="hue_seg_7">Color Wheel Slice #7</option><option value="hue_seg_8">Color Wheel Slice #8</option><option value="cct_seg_1">CCT Bar Slot #1</option><option value="cct_seg_2">CCT Bar Slot #2</option><option value="cct_seg_3">CCT Bar Slot #3</option><option value="cct_seg_4">CCT Bar Slot #4</option><option value="sat_seg_1">Sat Bar Slot #1</option><option value="sat_seg_2">Sat Bar Slot #2</option><option value="sat_seg_3">Sat Bar Slot #3</option><option value="sat_seg_4">Sat Bar Slot #4</option><option value="bri_seg_1">Bri Bar Slot #1</option><option value="bri_seg_2">Bri Bar Slot #2</option><option value="bri_seg_3">Bri Bar Slot #3</option><option value="bri_seg_4">Bri Bar Slot #4</option><option value="*">Any Button/Slider</option></select></div>
       </div>
       <div class="grid-2" style="margin-top:10px">
-        <div><label>4. Target Integration Type</label><select id="rwTargetType" onchange="renderRwTargetFields()"><option value="homebridge_hap">🏠 Real Homebridge Device</option><option value="mqtt">📡 Custom MQTT Topic</option><option value="webhook">🌐 HTTP Webhook</option><option value="ha_event">🔷 Home Assistant Trigger Event</option></select></div>
+        <div><label>4. Target Integration Type</label><select id="rwTargetType" onchange="renderRwTargetFields()"><option value="homebridge_hap">🏠 Universal HAP Device (Homebridge • Alexa ASH • Google GSH • HomeKit LAN)</option><option value="apple_tv_proxy">🍎 Apple TV HomeKit Proxy Dimmer (For Native HomeKit Devices Paired to Apple TV)</option><option value="mqtt">📡 Custom MQTT Topic</option><option value="webhook">🌐 HTTP Webhook</option><option value="ha_event">🔷 Home Assistant Trigger Event</option></select></div>
         <div><label>Rule Label</label><input id="rwName" placeholder="e.g. B8 Zone 2 -> Open Patio Blind"></div>
       </div>
       <div id="rwDynamicFields" style="margin-top:10px"></div>
@@ -1105,11 +1154,42 @@ function toggleLearnMode() {
   b.classList.toggle('listening', learnModeActive);
   b.textContent = learnModeActive ? '🟢 Press Physical Remote Button Now...' : '🎯 Learn Physical Remote Button';
 }
+window.rwEcoFilter = 'all';
+window.setRwEcoFilter = function(f) { window.rwEcoFilter = f; renderRwTargetFields(); };
 function renderRwTargetFields() {
   const t = document.getElementById('rwTargetType').value, box = document.getElementById('rwDynamicFields');
+  const extHk = window.externalHomeKitLan || [];
+  const hkBanner = extHk.length
+    ? `<div style="margin-top:8px;padding:8px 10px;border-radius:7px;background:#f0fdf4;border:1px solid #bbf7d0;font-size:11.5px;color:#14532d">
+         <b>🍎 Detected ${extHk.length} Native Apple HomeKit LAN Device(s) not directly paired to Homebridge:</b>
+         ${extHk.slice(0,4).map(m => `<code>${m.name} (${m.model})</code>`).join(', ')}${extHk.length > 4 ? ` +${extHk.length - 4} more` : ''}.
+         Use <b>Apple TV HomeKit Proxy Dimmer</b> above (zero unpairing — automate via upstairs Apple TV) or pair directly via <code>homebridge-homekit-control</code> for direct LAN + ASH/GSH control.
+       </div>`
+    : '';
   if (t === 'homebridge_hap') {
-    const opts = realHbDevices.map((d,i)=>`<option value="${i}">${d.name} (${d.kind.toUpperCase()})</option>`).join('') || '<option value="">No real devices found</option>';
-    box.innerHTML = `<div class="grid-2"><div><label>Real Homebridge Device</label><select id="rwHapIdx">${opts}</select></div><div><label>Behavior</label><select id="rwHapOp"><option value="follow">Auto-Follow Remote</option><option value="open">Always Open / ON</option><option value="close">Always Close / OFF</option></select></div></div>`;
+    const curF = window.rwEcoFilter || 'all';
+    const counts = {
+      all: realHbDevices.length,
+      homebridge_native: realHbDevices.filter(d => d.source === 'homebridge_native' || d.source === 'milight_hub').length,
+      alexa_duplex: realHbDevices.filter(d => d.source === 'alexa_duplex' || d.isAlexaInbound).length,
+      gsh_duplex: realHbDevices.filter(d => d.source === 'gsh_duplex' || d.isGshInbound).length,
+      homekit_lan: realHbDevices.filter(d => d.source === 'homekit_lan').length,
+    };
+    const pills = [
+      ['all', `All (${counts.all})`],
+      ['homebridge_native', `🏠 Native HB (${counts.homebridge_native})`],
+      ['alexa_duplex', `🔵 Alexa ASH (${counts.alexa_duplex})`],
+      ['gsh_duplex', `🟢 Google GSH (${counts.gsh_duplex})`],
+      ['homekit_lan', `🍎 HomeKit LAN (${counts.homekit_lan})`],
+    ].map(([k, lbl]) => `<button type="button" class="zpill ${curF===k?'active':''}" onclick="window.setRwEcoFilter('${k}')">${lbl}</button>`).join(' ');
+    const filtered = realHbDevices
+      .map((d, idx) => ({ d, idx }))
+      .filter(({ d }) => curF === 'all' || d.source === curF || (curF === 'homebridge_native' && (!d.source || d.source === 'milight_hub')));
+    const opts = filtered.map(({ d, idx }) => `<option value="${idx}">[${d.sourceBadge || 'HB'}] ${d.name} — ${d.kind.toUpperCase()}</option>`).join('') || '<option value="">No matching devices in this ecosystem filter</option>';
+    box.innerHTML = `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px"><span style="font-size:11px;font-weight:700;color:var(--muted)">Ecosystem Filter:</span>${pills}</div>
+      <div class="grid-2"><div><label>Target Device (Native HB • Alexa ASH • Google GSH • HomeKit LAN)</label><select id="rwHapIdx">${opts}</select></div><div><label>Behavior</label><select id="rwHapOp"><option value="follow">Auto-Follow Remote (ON/OFF + Slider % + Temp/Speed/Color)</option><option value="open">Always Open / Unlock / ON</option><option value="close">Always Close / Lock / OFF</option></select></div></div>${hkBanner}`;
+  } else if (t === 'apple_tv_proxy') {
+    box.innerHTML = `<div class="grid-2"><div><label>Virtual HomeKit Dimmer/Switch Name (Appears on Upstairs Apple TV)</label><input id="rwProxyName" value="Mi-Light Zone Proxy"></div><div><label>Apple Home Automation Bridge Mode</label><input disabled value="ON/OFF + 0–100% Slider Synced to Apple Home"></div></div>${hkBanner}`;
   } else if (t === 'mqtt') {
     box.innerHTML = `<div class="grid-2"><div><label>MQTT Topic</label><input id="rwMqttTopic" value="zigbee2mqtt/lamp/set"></div><div><label>Payload</label><input id="rwMqttPayload" value='{"state":"ON","brightness":{{pct}}}'></div></div>`;
   } else if (t === 'webhook') {
@@ -1121,7 +1201,7 @@ function renderRwTargetFields() {
 async function addRealWorldRule() {
   const t = document.getElementById('rwTargetType').value, remVal = document.getElementById('rwRemote').value, zVal = document.getElementById('rwZone').value, ctrlVal = document.getElementById('rwControl').value;
   const rule = { id:'rw_'+Date.now(), enabled:true, remoteHex:remVal, zone:zVal==='*'?'*':Number(zVal), control:ctrlVal, targetType:t };
-  if (t === 'homebridge_hap') { const d = realHbDevices[Number(document.getElementById('rwHapIdx')?.value??-1)]; if (!d) return; rule.hapTarget = d; rule.hapOperation = document.getElementById('rwHapOp').value; rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → ${d.name}`; }
+  if (t === 'homebridge_hap') { const d = realHbDevices[Number(document.getElementById('rwHapIdx')?.value??-1)]; if (!d) return; rule.hapTarget = d; rule.hapOperation = document.getElementById('rwHapOp').value; rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → [${d.sourceBadge||'HB'}] ${d.name}`; } else if (t === 'apple_tv_proxy') { const pn = (document.getElementById('rwProxyName')?.value || 'Mi-Light Zone Proxy').trim(); rule.proxyName = pn; rule.proxyId = pn.toLowerCase().replace(/[^a-z0-9]+/g,'_'); rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → [Apple TV Proxy] ${pn}`; }
   else if (t === 'mqtt') { rule.mqttTopic = document.getElementById('rwMqttTopic').value; rule.mqttPayload = document.getElementById('rwMqttPayload').value; rule.name = `${remVal} Z${zVal} → ${rule.mqttTopic}`; }
   else if (t === 'webhook') { rule.webhookUrl = document.getElementById('rwWebUrl').value; rule.webhookBody = document.getElementById('rwWebBody').value; rule.name = `${remVal} Z${zVal} → Webhook`; }
   else { rule.haEventSlug = document.getElementById('rwHaSlug').value; rule.name = `${remVal} Z${zVal} → HA (${rule.haEventSlug})`; }
@@ -2182,35 +2262,147 @@ function createCutawaySmartHome3D(opts) {
 
     const vw = vp.clientWidth, vh = vp.clientHeight;
     if (lblLayer && vw && vh) {
+      if (!lblLayer._leaderSvg) {
+        const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svgEl.setAttribute('class', 'm3d-leader-svg');
+        vp.insertBefore(svgEl, lblLayer);
+        lblLayer._leaderSvg = svgEl;
+      }
+      const leaderSvg = lblLayer._leaderSvg;
+      const lMode = window.__labelMode || 'smart';
+      const visibleCallouts = [];
+      const dockEl = vp.querySelector('#remDock, #m3dRemDock');
+      const dockOpen = dockEl && !dockEl.classList.contains('min') && !dockEl.classList.contains('collapsed') && dockEl.offsetWidth > 90;
+      const dockRight = dockOpen ? (dockEl.offsetLeft + dockEl.offsetWidth + 8) : 0;
+      const dockBottom = dockOpen ? (dockEl.offsetTop + dockEl.offsetHeight + 8) : 0;
+
       stateMap.forEach(function(d) {
         const anc = anchors[d.id]; if (!anc) return;
-        let el = lblEls[d.id];
-        if (!el) {
-          el = document.createElement('div');
-          el.className = 'm3d-lbl';
-          el.onclick = function(ev){ ev.stopPropagation(); onToggleDevice(d.id, devExpectedClickHint(d).replace('➔ Click: ', '')); };
-          lblLayer.appendChild(el);
-          lblEls[d.id] = el;
+        let entry = lblEls[d.id];
+        if (!entry || !entry.lbl) {
+          const dot = document.createElement('div');
+          dot.className = 'm3d-adot';
+          const lbl = document.createElement('div');
+          lbl.className = 'm3d-clbl';
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('stroke-width', '1');
+          line.setAttribute('stroke-dasharray', '2,1.5');
+          const onClick = function(ev) {
+            ev.stopPropagation();
+            onToggleDevice(d.id, devExpectedClickHint(d).replace('➔ Click: ', ''));
+          };
+          const onEnter = function() { hoveredTid = d.id; };
+          const onLeave = function() { if (hoveredTid === d.id) hoveredTid = null; };
+          dot.onclick = lbl.onclick = onClick;
+          dot.onmouseenter = lbl.onmouseenter = onEnter;
+          dot.onmouseleave = lbl.onmouseleave = onLeave;
+          lblLayer.appendChild(dot);
+          lblLayer.appendChild(lbl);
+          leaderSvg.appendChild(line);
+          entry = { dot: dot, lbl: lbl, line: line, _lastHtml: '' };
+          lblEls[d.id] = entry;
         }
+
         const v = anc.clone().project(camera);
-        if (v.z > 1) { el.style.display = 'none'; return; }
-        el.style.display = 'block';
-        el.style.left = ((v.x * 0.5 + 0.5) * vw) + 'px';
-        el.style.top  = ((-v.y * 0.5 + 0.5) * vh) + 'px';
-        const shortTitle = d.name.replace(/^\[Virtual\]\s*/, '');
-        const isOn = (d.position !== undefined) ? (d.position > 3) : Boolean(d.active ?? d.on);
-        el.classList.toggle('on', isOn);
+        if (v.z > 1 || lMode === 'clean') {
+          entry.dot.style.display = 'none';
+          entry.lbl.classList.remove('vis');
+          entry.line.style.display = 'none';
+          return;
+        }
+
+        const ax = (v.x * 0.5 + 0.5) * vw;
+        const ay = (-v.y * 0.5 + 0.5) * vh;
+        // Hide dots/labels that sit directly behind the left remote dock panel
+        if (dockOpen && ax < dockRight && ay > 46 && ay < dockBottom) {
+          entry.dot.style.display = 'none';
+          entry.lbl.classList.remove('vis');
+          entry.line.style.display = 'none';
+          return;
+        }
+
+        const shortTitle = d.name.replace(/^\[Virtual\]\s*/, '').replace(/^Z\d+\s+/, '');
+        const isOn = (d.position !== undefined) ? (d.position > 3) : (d.kind === 'lock' ? Boolean(d.locked) : Boolean(d.active ?? d.on));
         const noteObj = activeActionNote[d.id];
-        const liveNote = (noteObj && Date.now() < noteObj.until) ? (' <span style="color:#ea580c;font-weight:800">⚡ ' + noteObj.text + '</span>') : '';
-        const lMode = window.__labelMode || 'smart';
-        el.classList.toggle('pin-mode', lMode === 'smart');
-        el.classList.toggle('hidden-mode', lMode === 'clean');
-        const isFoc = (window.__focusedDevId === d.id) || (hoveredTid === d.id);
-        el.classList.toggle('focused', isFoc);
-        const dotGlyph = isOn ? '🟢' : '⚪';
-        const nextHtml = '<span class="lbl-dot">' + dotGlyph + '</span><span class="lbl-full">' + shortTitle + ': <b>' + devStatusShort(d) + '</b>' + liveNote + '<span class="exp-hint">' + devExpectedClickHint(d) + '</span></span>';
-        if (el._lastHtml !== nextHtml) { el.innerHTML = nextHtml; el._lastHtml = nextHtml; }
+        const hasPulse = Boolean(noteObj && Date.now() < noteObj.until);
+        const liveNote = hasPulse ? (' <b style="color:#ea580c">⚡ ' + noteObj.text + '</b>') : '';
+        const isFoc = (window.__focusedDevId === d.id) || (hoveredTid === d.id) || hasPulse;
+
+        entry.dot.style.display = 'block';
+        entry.dot.style.left = ax.toFixed(1) + 'px';
+        entry.dot.style.top  = ay.toFixed(1) + 'px';
+        entry.dot.className  = 'm3d-adot' + (isOn ? ' on' : '') + (isFoc ? ' focused' : '');
+
+        const stShort = devStatusShort(d);
+        const nextHtml = '<span class="sdot"></span><span>' + shortTitle + '</span><span class="stxt">' + stShort + '</span>' + liveNote;
+        if (entry._lastHtml !== nextHtml) { entry.lbl.innerHTML = nextHtml; entry._lastHtml = nextHtml; }
+
+        const showLbl = (lMode === 'all') || isFoc;
+        entry.lbl.className = 'm3d-clbl' + (showLbl ? ' vis' : '') + (isOn ? ' on' : '') + (isFoc ? ' focused' : '') + (hasPulse ? ' pulse-act' : '');
+
+        if (showLbl) {
+          const estW = Math.max(78, (shortTitle.length + stShort.length) * 5.35 + (hasPulse ? 44 : 22));
+          visibleCallouts.push({ id: d.id, entry: entry, ax: ax, ay: ay, x: ax, y: ay - 16, w: estW, h: 19, isFoc: isFoc });
+        } else {
+          entry.line.style.display = 'none';
+        }
       });
+
+      if (visibleCallouts.length > 1) {
+        const cx = (dockOpen ? (dockRight + vw) * 0.5 : vw * 0.5), cy = vh * 0.5;
+        const minX = 10, maxX = vw - 10, minY = 54, maxY = vh - 42;
+        for (let i = 0; i < visibleCallouts.length; i++) {
+          const it = visibleCallouts[i];
+          const dx = it.ax - cx, dy = it.ay - cy, dist = Math.hypot(dx, dy) || 1;
+          it.x = it.ax + (dx / dist) * 18;
+          it.y = it.ay - 15 + (dy / dist) * 11;
+        }
+        for (let iter = 0; iter < 28; iter++) {
+          for (let i = 0; i < visibleCallouts.length; i++) {
+            const a = visibleCallouts[i];
+            for (let j = i + 1; j < visibleCallouts.length; j++) {
+              const b = visibleCallouts[j];
+              const ox = (a.w + b.w) * 0.5 + 5 - Math.abs(a.x - b.x);
+              const oy = (a.h + b.h) * 0.5 + 3.5 - Math.abs(a.y - b.y);
+              if (ox > 0 && oy > 0) {
+                if (oy <= ox * 1.15) {
+                  const dirY = (a.y === b.y) ? (i % 2 === 0 ? -1 : 1) : (a.y < b.y ? -1 : 1);
+                  a.y += dirY * oy * 0.54; b.y -= dirY * oy * 0.54;
+                } else {
+                  const dirX = (a.x === b.x) ? (i % 2 === 0 ? -1 : 1) : (a.x < b.x ? -1 : 1);
+                  a.x += dirX * ox * 0.54; b.x -= dirX * ox * 0.54;
+                }
+              }
+            }
+            a.x += (a.ax - a.x) * 0.045;
+            a.y += ((a.ay - 15) - a.y) * 0.045;
+            const hw = a.w * 0.5, hh = a.h * 0.5;
+            const effMinX = (dockOpen && a.y < dockBottom) ? (dockRight + hw) : (minX + hw);
+            if (a.x < effMinX) a.x = effMinX;
+            if (a.x > maxX - hw) a.x = maxX - hw;
+            if (a.y < minY + hh) a.y = minY + hh;
+            if (a.y > maxY - hh) a.y = maxY - hh;
+          }
+        }
+      }
+
+      const dark = document.body.classList.contains('dark');
+      const baseStroke = dark ? 'rgba(148,163,184,0.50)' : 'rgba(71,85,105,0.52)';
+      for (let i = 0; i < visibleCallouts.length; i++) {
+        const c = visibleCallouts[i];
+        c.entry.lbl.style.left = c.x.toFixed(1) + 'px';
+        c.entry.lbl.style.top  = c.y.toFixed(1) + 'px';
+        if (Math.hypot(c.x - c.ax, c.y - c.ay) > 12) {
+          c.entry.line.style.display = 'block';
+          c.entry.line.setAttribute('x1', c.ax.toFixed(1));
+          c.entry.line.setAttribute('y1', c.ay.toFixed(1));
+          c.entry.line.setAttribute('x2', c.x.toFixed(1));
+          c.entry.line.setAttribute('y2', c.y.toFixed(1));
+          c.entry.line.setAttribute('stroke', c.isFoc ? '#ea580c' : baseStroke);
+        } else {
+          c.entry.line.style.display = 'none';
+        }
+      }
     }
     renderer.render(scene, camera);
   }
@@ -2233,6 +2425,14 @@ function createCutawaySmartHome3D(opts) {
   window.m3dScene = function(sc) { apiReq('/twin-cmd', { id: 'scene_mode', scene: sc }); };
   window.m3dCam = function(px,py,pz,tx,ty,tz) { if (engine3d) engine3d.setCam(px,py,pz,tx,ty,tz); };
   window.m3dZoom = function(d) { if (engine3d) engine3d.zoomBy(d); };
+  window.__labelMode = window.__labelMode || 'smart';
+  window.m3dCycleLabels = function() {
+    const order = ['smart', 'all', 'clean'];
+    const names = { smart: '🏷️ Labels: Smart', all: '🏷️ Labels: All', clean: '🏷️ Labels: Off' };
+    window.__labelMode = order[(order.indexOf(window.__labelMode || 'smart') + 1) % order.length];
+    const b = document.getElementById('m3dLblBtn');
+    if (b) b.textContent = names[window.__labelMode];
+  };
 
   window.pulseModal3DBadgeForZone = function(hex, zone, actLabel) {
     if (!engine3d) return;

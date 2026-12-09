@@ -11,6 +11,7 @@
     "homebridge": ">=1.6.0 || ^2.0.0"
   },
   "dependencies": {
+    "@homebridge/hap-client": "^5.5.0",
     "@homebridge/plugin-ui-utils": "^2.1.0"
   },
   "scripts": {
