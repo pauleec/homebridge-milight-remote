@@ -615,6 +615,12 @@ class MiLightStudioHubPlatform {
       entry.state.sat = 0;
       entry.state.colorMode = 'ct';
       cmd.color_temp = p.ct;
+      if (entry.svc) {
+        entry.svc.updateCharacteristic(C.ColorTemperature, p.ct);
+        if (entry.caps.color) {
+          entry.svc.updateCharacteristic(C.Saturation, 0);
+        }
+      }
     } else if (hasColorWrite && entry.caps.color) {
       const nextHue = p.hue !== undefined ? p.hue : entry.state.hue;
       const nextSat = p.sat !== undefined ? p.sat : entry.state.sat;
