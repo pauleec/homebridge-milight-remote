@@ -2808,7 +2808,7 @@
     return overlay;
   }
 
-  /* [MLRS_STENCIL_WORKBENCH_V1] */
+  /* [MLRS_STENCIL_WORKBENCH_V2] */
   function countConfiguredStencilSlots(bMod, facia, tz, Cat) {
     let total = 0;
     const keys = [];
@@ -2859,27 +2859,26 @@
         <div class="mlrs-modal" style="max-width:1380px;height:90vh" onclick="event.stopPropagation()">
           <div class="mlrs-topbar">
             <div>
-              <div style="font-size:16px;font-weight:800">🎨 Stencil Studio Workbench — New Stencils, WIP Drafts &amp; Test Bench</div>
+              <div style="font-size:16px;font-weight:800">\u{1F3A8} Stencil Studio Workbench \u2014 New Stencils, WIP Drafts &amp; Test Bench</div>
               <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Start a new capacitive stencil on any panel, auto-save work in progress safely, and live-test every button &amp; slider before publishing.</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
               <input type="file" id="mlrsImportWipFile" accept=".json,application/json" style="display:none"/>
-              <button type="button" class="mlrs-btn" id="mlrsImportWipBtn" style="font-weight:700" title="Import a saved .stencil.json draft file">⬆️ Import Stencil JSON</button>
-              <button type="button" class="mlrs-btn" id="mlrsWipOpenSamplesBtn" style="font-weight:700">🧩 Browse Sample Catalog</button>
-              <button type="button" class="mlrs-btn" id="mlrsWipMgrClose">✕ Close</button>
+              <button type="button" class="mlrs-btn" id="mlrsImportWipBtn" style="font-weight:700" title="Import a saved .stencil.json draft file">\u2B06\uFE0F Import Stencil JSON</button>
+              <button type="button" class="mlrs-btn" id="mlrsWipOpenSamplesBtn" style="font-weight:700">\u{1F9E9} Browse Sample Catalog</button>
+              <button type="button" class="mlrs-btn" id="mlrsWipMgrClose">\u2715 Close</button>
             </div>
           </div>
 
           <div style="padding:16px 20px;overflow-y:auto;background:var(--mlrs-muted);flex:1;display:flex;flex-direction:column;gap:18px">
-            <!-- QUICK NEW STENCIL BUILDER BAR -->
             <div style="background:var(--mlrs-bg);border:1.5px solid #0284c7;border-radius:14px;padding:14px 16px;box-shadow:0 4px 14px rgba(2,132,199,0.08)">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
                 <div>
-                  <div style="font-size:14px;font-weight:800;color:var(--mlrs-fg)">✨ Build a New Stencil</div>
+                  <div style="font-size:14px;font-weight:800;color:var(--mlrs-fg)">\u2728 Build a New Stencil</div>
                   <div style="font-size:11.5px;color:var(--mlrs-muted-fg)">1. Pick your physical capacitive glass panel &rarr; 2. Name your stencil &rarr; 3. Start from a template or bare glass (auto-saved as WIP!).</div>
                 </div>
                 <span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(2,132,199,0.1);color:#0284c7">
-                  Selected: ${selBaseObj.id} • ${selDims.width_mm} &times; ${selDims.height_mm} mm (${selPresets.length} starter template${selPresets.length === 1 ? '' : 's'})
+                  Selected: ${selBaseObj.id} \u2022 ${selDims.width_mm} &times; ${selDims.height_mm} mm (${selPresets.length} starter template${selPresets.length === 1 ? '' : 's'})
                 </span>
               </div>
 
@@ -2896,21 +2895,20 @@
 
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <input type="text" class="mlrs-input" id="mlrsNewStencilNameInp" style="width:260px;padding:6px 10px;font-weight:600" placeholder="Stencil Name (e.g. ${selBaseObj.id} Lounge &amp; Blinds)" value="${newStencilTitle.replace(/"/g, '&quot;')}"/>
-                <button type="button" class="mlrs-btn primary" id="mlrsLaunchTplBtn" style="padding:7px 14px;font-weight:800">✨ Start from Starter Template</button>
-                <button type="button" class="mlrs-btn" id="mlrsLaunchBareBtn" style="padding:7px 13px;font-weight:700">🧼 Start from Bare Glass</button>
-                <button type="button" class="mlrs-btn" id="mlrsLaunchTestBtn" style="padding:7px 13px;font-weight:700;border-color:#7c3aed;color:#7c3aed">�� Open Template in Test Bench</button>
+                <button type="button" class="mlrs-btn primary" id="mlrsLaunchTplBtn" style="padding:7px 14px;font-weight:800">\u2728 Start from Starter Template</button>
+                <button type="button" class="mlrs-btn" id="mlrsLaunchBareBtn" style="padding:7px 13px;font-weight:700">\u{1F9FC} Start from Bare Glass</button>
+                <button type="button" class="mlrs-btn" id="mlrsLaunchTestBtn" style="padding:7px 13px;font-weight:700;border-color:#7c3aed;color:#7c3aed">\u{1F9EA} Open Template in Test Bench</button>
               </div>
             </div>
 
-            <!-- SAVED WORK-IN-PROGRESS DRAFTS -->
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-                <div class="mlrs-sec-title" style="font-size:13.5px;margin:0">📝 Work-In-Progress Stencil Drafts (${drafts.length})</div>
-                <span style="font-size:11px;color:var(--mlrs-muted-fg)">🟢 Auto-saved locally while you design • Safe to test &amp; clone without affecting paired Hub remotes</span>
+                <div class="mlrs-sec-title" style="font-size:13.5px;margin:0">\u{1F4DD} Work-In-Progress Stencil Drafts (${drafts.length})</div>
+                <span style="font-size:11px;color:var(--mlrs-muted-fg)">\u{1F7E2} Auto-saved locally while you design \u2022 Safe to test &amp; clone without affecting paired Hub remotes</span>
               </div>
               ${drafts.length === 0 ? `
                 <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:22px;text-align:center">
-                  No WIP drafts yet — pick any panel in <b>✨ Build a New Stencil</b> above (or import a <code>.stencil.json</code> file) to start designing!
+                  No WIP drafts yet \u2014 pick any panel in <b>\u2728 Build a New Stencil</b> above (or import a <code>.stencil.json</code> file) to start designing!
                 </div>
               ` : `
                 <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(290px, 1fr));gap:12px">
@@ -2934,10 +2932,10 @@
                         <div>
                           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
                             <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(d.name || '').replace(/"/g, '&quot;')}">${d.name}</span>
-                            <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;flex-shrink:0">WIP • ${bMod.id}</span>
+                            <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#fef3c7;color:#92400e;flex-shrink:0">WIP \u2022 ${bMod.id}</span>
                           </div>
                           <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:3px 0 7px;display:flex;justify-content:space-between;gap:6px">
-                            <span>${slotStats.total} active slots${hasGlow ? ' • 🌙 Glow' : ''}</span>
+                            <span>${slotStats.total} active slots${hasGlow ? ' \u2022 \u{1F319} Glow' : ''}</span>
                             <span>Saved ${d.savedAtShort || 'recently'}</span>
                           </div>
                           <div data-wip-cont="${d.id}" title="Click to open in Stencil Designer" style="cursor:pointer;height:210px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
@@ -2945,12 +2943,12 @@
                           </div>
                         </div>
                         <div style="display:flex;gap:5px;flex-wrap:wrap">
-                          <button type="button" class="mlrs-btn primary" data-wip-cont="${d.id}" style="flex:1.2;justify-content:center;font-size:11.5px;padding:5px 8px">✏️ Edit</button>
-                          <button type="button" class="mlrs-btn" data-wip-test="${d.id}" style="flex:1;justify-content:center;font-size:11.5px;padding:5px 8px;border-color:#7c3aed;color:#7c3aed;font-weight:700" title="Open directly in Single-Stencil Interactive Test Bench">🧪 Test</button>
-                          <button type="button" class="mlrs-btn" data-wip-dup="${d.id}" style="padding:5px 7px;font-size:11px" title="Duplicate / Fork WIP Draft">📋</button>
-                          <button type="button" class="mlrs-btn" data-wip-exp="${d.id}" style="padding:5px 7px;font-size:11px" title="Download portable .stencil.json">⬇️</button>
-                          <button type="button" class="mlrs-btn" data-wip-pub="${d.id}" style="padding:5px 7px;font-size:11px;border-color:#059669;color:#059669;font-weight:700" title="Publish Web Remote &amp; QR Code">🚀</button>
-                          <button type="button" class="mlrs-btn danger-outline" data-wip-del="${d.id}" style="padding:5px 7px;font-size:11px" title="Delete draft">🗑️</button>
+                          <button type="button" class="mlrs-btn primary" data-wip-cont="${d.id}" style="flex:1.2;justify-content:center;font-size:11.5px;padding:5px 8px">\u270F\uFE0F Edit</button>
+                          <button type="button" class="mlrs-btn" data-wip-test="${d.id}" style="flex:1;justify-content:center;font-size:11.5px;padding:5px 8px;border-color:#7c3aed;color:#7c3aed;font-weight:700" title="Open directly in Single-Stencil Interactive Test Bench">\u{1F9EA} Test</button>
+                          <button type="button" class="mlrs-btn" data-wip-dup="${d.id}" style="padding:5px 7px;font-size:11px" title="Duplicate / Fork WIP Draft">\u{1F4CB}</button>
+                          <button type="button" class="mlrs-btn" data-wip-exp="${d.id}" style="padding:5px 7px;font-size:11px" title="Download portable .stencil.json">\u2B07\uFE0F</button>
+                          <button type="button" class="mlrs-btn" data-wip-pub="${d.id}" style="padding:5px 7px;font-size:11px;border-color:#059669;color:#059669;font-weight:700" title="Publish Web Remote &amp; QR Code">\u{1F680}</button>
+                          <button type="button" class="mlrs-btn danger-outline" data-wip-del="${d.id}" style="padding:5px 7px;font-size:11px" title="Delete draft">\u{1F5D1}\uFE0F</button>
                         </div>
                       </div>`;
                   }).join('')}
@@ -2958,12 +2956,11 @@
               `}
             </div>
 
-            <!-- PUBLISHED LIVE WEB REMOTES -->
             <div>
-              <div class="mlrs-sec-title" style="font-size:13.5px">🚀 Published Live Web Remotes (${published.length})</div>
+              <div class="mlrs-sec-title" style="font-size:13.5px">\u{1F680} Published Live Web Remotes (${published.length})</div>
               ${published.length === 0 ? `
                 <div class="mlrs-box-sub" style="background:var(--mlrs-bg);padding:16px;text-align:center;font-size:12px;color:var(--mlrs-muted-fg)">
-                  No published web remotes yet. Finish &amp; test a stencil, then click <b>🚀 Publish &amp; QR Code</b> to share it to phones &amp; tablets!
+                  No published web remotes yet. Finish &amp; test a stencil, then click <b>\u{1F680} Publish &amp; QR Code</b> to share it to phones &amp; tablets!
                 </div>
               ` : `
                 <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(275px, 1fr));gap:12px">
@@ -2987,15 +2984,15 @@
                             <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
                             <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#dcfce7;color:#166534">LIVE</span>
                           </div>
-                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> • Published ${p.publishedAtShort || 'live'}</div>
+                          <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">Base: <b>${bMod.id}</b> \u2022 Published ${p.publishedAtShort || 'live'}</div>
                           <div style="height:200px;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border-radius:8px;padding:8px;overflow:hidden">
                             ${thumbSvg.replace(/<svg /, '<svg style="max-height:185px;width:auto;max-width:100%" ')}
                           </div>
                         </div>
                         <div style="display:flex;gap:6px">
-                          <button type="button" class="mlrs-btn primary" data-pub-open="${p.id}" style="flex:1;justify-content:center;font-size:11.5px">📱 Open Remote</button>
-                          <button type="button" class="mlrs-btn" data-pub-edit="${p.id}" style="justify-content:center;font-size:11.5px" title="Fork into Stencil Designer">✏️ Fork</button>
-                          <button type="button" class="mlrs-btn" data-pub-qr="${p.id}" style="justify-content:center;font-size:11.5px">🔗 QR</button>
+                          <button type="button" class="mlrs-btn primary" data-pub-open="${p.id}" style="flex:1;justify-content:center;font-size:11.5px">\u{1F4F1} Open Remote</button>
+                          <button type="button" class="mlrs-btn" data-pub-edit="${p.id}" style="justify-content:center;font-size:11.5px" title="Fork into Stencil Designer">\u270F\uFE0F Fork</button>
+                          <button type="button" class="mlrs-btn" data-pub-qr="${p.id}" style="justify-content:center;font-size:11.5px">\u{1F517} QR</button>
                         </div>
                       </div>`;
                   }).join('')}
@@ -3036,7 +3033,6 @@
       backdrop.querySelector('#mlrsLaunchBareBtn').onclick = () => launchNew('bare_walkthrough', 'edit');
       backdrop.querySelector('#mlrsLaunchTestBtn').onclick = () => launchNew('template_edit', 'test');
 
-      // Import .stencil.json
       const impBtn = backdrop.querySelector('#mlrsImportWipBtn');
       const impInp = backdrop.querySelector('#mlrsImportWipFile');
       if (impBtn && impInp) {
@@ -3224,7 +3220,7 @@
     let mode = opts.initialMode === 'test' ? 'test' : 'edit';
     const testedSlotsMap = new Map();
     const testLogEntries = [];
-    let testLiveTxEnabled = false; // Safe Sandbox Dry-Run by default for newly built / WIP stencils!
+    let testLiveTxEnabled = false;
     let wipAutoSaveTimer = null;
     let lastAutoSaveShort = '';
     let wipHasEdits = false;
@@ -3331,7 +3327,7 @@
         wipHasEdits = false;
         const badge = backdrop.querySelector('#mlrsAutoSaveBadge');
         if (badge) {
-          badge.textContent = `🟢 WIP Auto-saved ${savedAtShort}`;
+          badge.textContent = `\u{1F7E2} WIP Auto-saved ${savedAtShort}`;
           badge.style.background = '#dcfce7';
           badge.style.color = '#166534';
         }
@@ -3342,7 +3338,7 @@
       wipHasEdits = true;
       const badge = backdrop.querySelector('#mlrsAutoSaveBadge');
       if (badge) {
-        badge.textContent = '🟡 Saving WIP…';
+        badge.textContent = '\u{1F7E1} Saving WIP\u2026';
         badge.style.background = '#fef3c7';
         badge.style.color = '#92400e';
       }
@@ -3375,7 +3371,7 @@
             <div style="display:flex;gap:10px;align-items:center">
               <div class="mlrs-pill-group" id="mlrsTourStepModeBar">
                 <button type="button" class="mlrs-btn ${mode === 'edit' ? 'active-tab' : ''}" id="mlrsModeEdit">1. Design Stencil</button>
-                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="${mode === 'test' ? 'background:#7c3aed;border-color:#7c3aed;color:#fff;' : 'border-color:#7c3aed;color:#7c3aed;font-weight:700;'}">2. 🧪 Test Stencil Bench</button>
+                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="${mode === 'test' ? 'background:#7c3aed;border-color:#7c3aed;color:#fff;' : 'border-color:#7c3aed;color:#7c3aed;font-weight:700;'}">2. \u{1F9EA} Test Stencil Bench</button>
               </div>
               <button type="button" class="mlrs-btn ${luminousPreview ? 'active-tab' : ''}" id="mlrsLumPreviewBtn" title="Simulate a dark room at night to preview Strontium Aluminate glow-in-the-dark ink!">
                 <span class="mlrs-lum-swatch"></span> ${luminousPreview ? '☀️ Exit Dark Room' : '🌙 Dark-Room Glow'}
@@ -3393,15 +3389,15 @@
               <select class="mlrs-select" id="mlrsSwitchBaseHwSel" style="width:auto;padding:3px 8px;font-weight:800;font-size:12px" title="Switch capacitive glass base hardware panel">
                 ${(Cat.MODELS || []).filter(m => !m.isCustom && (!Cat.isCapacitiveFlatPanel || Cat.isCapacitiveFlatPanel(m))).map(m => {
                   const dm = Cat.getPhysicalDims ? Cat.getPhysicalDims(m) : { width_mm: 86, height_mm: 86 };
-                  return `<option value="${m.id}" ${m.id === baseModel.id ? 'selected' : ''}>${m.id} (${dm.width_mm}×${dm.height_mm}mm)</option>`;
+                  return `<option value="${m.id}" ${m.id === baseModel.id ? 'selected' : ''}>${m.id} (${dm.width_mm}\u00D7${dm.height_mm}mm)</option>`;
                 }).join('')}
               </select>
               <label style="font-weight:600;margin:0">Stencil Name:</label>
               <input type="text" class="mlrs-input" id="mlrsCustomModelName" style="width:225px;padding:4px 8px;font-weight:700" value="${customModelName.replace(/"/g, '&quot;')}" placeholder="e.g. Master Suite B8"/>
               <span id="mlrsAutoSaveBadge" style="padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0284c7'}">
-                ${lastAutoSaveShort ? `🟢 WIP Auto-saved ${lastAutoSaveShort}` : '📝 WIP Auto-Save Active'}
+                ${lastAutoSaveShort ? `\u{1F7E2} WIP Auto-saved ${lastAutoSaveShort}` : '\u{1F4DD} WIP Auto-Save Active'}
               </span>
-              <button type="button" class="mlrs-btn" id="mlrsOpenWipGalleryTopBtn" style="padding:3px 9px;font-size:11.5px;font-weight:700;border-color:#0284c7;color:#0284c7" title="Open Stencil Workbench &amp; all saved WIP Drafts">📂 WIP Hub (${loadWipDrafts().length})</button>
+              <button type="button" class="mlrs-btn" id="mlrsOpenWipGalleryTopBtn" style="padding:3px 9px;font-size:11.5px;font-weight:700;border-color:#0284c7;color:#0284c7" title="Open Stencil Workbench &amp; all saved WIP Drafts">\u{1F4C2} WIP Hub (${loadWipDrafts().length})</button>
               ${opts.hexId && opts.hexId !== '0x0000' ? `<label style="display:flex;align-items:center;gap:5px;margin-left:4px;cursor:pointer;font-weight:500"><input type="checkbox" id="mlrsBindNowChk" ${bindCurrentRemote ? 'checked' : ''}/> Assign to ${hexId}</label>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -3412,7 +3408,7 @@
                 return `<span style="display:inline-flex;align-items:center;gap:4px;background:rgba(2,132,199,0.09);border:1px solid rgba(2,132,199,0.35);padding:2px 6px;border-radius:6px">
                   <select class="mlrs-select" id="mlrsResumeWipSel" style="width:auto;max-width:205px;padding:2px 6px;font-size:11.5px;font-weight:600">
                     <option value="">📂 WIP Drafts (${matchingWips.length})…</option>
-                    ${matchingWips.map(d => `<option value="${d.id}" ${currentDraftId === d.id ? 'selected' : ''}>📝 [${d.baseModelId || 'B0'}] ${d.name} (${d.savedAtShort || 'saved'})</option>`).join('')}
+                    ${matchingWips.map(d => `<option value="${d.id}" ${currentDraftId === d.id ? 'selected' : ''}>📝 ${d.name} (${d.savedAtShort || 'saved'})</option>`).join('')}
                   </select>
                   ${currentDraftId ? `<button type="button" class="mlrs-btn danger-outline" id="mlrsDelWipBtn" style="padding:2px 6px;font-size:11px" title="Delete this WIP draft">✕</button>` : ''}
                 </span>`;
@@ -4006,8 +4002,8 @@
             const valFmt = (val !== undefined && val !== null && val !== '') ? String(val) : 'TRIG';
             testedSlotsMap.set(padIdEv, `${act}=${valFmt}`);
             const stamp = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            const txModeTag = testLiveTxEnabled ? '📡 LIVE TX' : '🔒 SANDBOX';
-            lastTestReadout = `${txModeTag} [${friendlySlot}] • ${gestTag} → ${customMsg || (act + '(' + valFmt + ')')} (Zone ${z})`;
+            const txModeTag = testLiveTxEnabled ? '\u{1F4E1} LIVE TX' : '\u{1F512} SANDBOX';
+            lastTestReadout = `${txModeTag} [${friendlySlot}] \u2022 ${gestTag} \u2192 ${customMsg || (act + '(' + valFmt + ')')} (Zone ${z})`;
             testLogEntries.unshift({ stamp, slot: friendlySlot, gest: gestTag, summary: customMsg || `${act}=${valFmt} (Z${z})`, live: testLiveTxEnabled });
             while (testLogEntries.length > 6) testLogEntries.pop();
 
@@ -4099,13 +4095,13 @@
 
         benchEl.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-            <div style="font-weight:800;color:#5b21b6">🧪 Single-Stencil Test Bench — Verified <b>${hitCount} / ${activeKeys.length}</b> Slots (${pct}%)</div>
+            <div style="font-weight:800;color:#5b21b6">\u{1F9EA} Single-Stencil Test Bench \u2014 Verified <b>${hitCount} / ${activeKeys.length}</b> Slots (${pct}%)</div>
             <div style="display:flex;gap:5px;align-items:center">
               <button type="button" class="mlrs-btn" id="mlrsToggleLiveTxBtn" style="padding:2px 8px;font-size:10.5px;font-weight:800;${testLiveTxEnabled ? 'background:#059669;border-color:#059669;color:#fff;' : 'background:#f5f3ff;border-color:#7c3aed;color:#5b21b6;'}" title="Toggle between isolated dry-run testing and live RF / 3D stage command firing">
-                ${testLiveTxEnabled ? '📡 Live Hardware / 3D TX: ON' : '🔒 Sandbox Dry-Run (Safe)'}
+                ${testLiveTxEnabled ? '\u{1F4E1} Live Hardware / 3D TX: ON' : '\u{1F512} Sandbox Dry-Run (Safe)'}
               </button>
-              <button type="button" class="mlrs-btn" id="mlrsResetTestCovBtn" style="padding:2px 7px;font-size:10.5px">↺ Reset</button>
-              <button type="button" class="mlrs-btn" id="mlrsBackToDesignBtn" style="padding:2px 8px;font-size:10.5px;font-weight:700">✏️ Back to Edit</button>
+              <button type="button" class="mlrs-btn" id="mlrsResetTestCovBtn" style="padding:2px 7px;font-size:10.5px">\u21BA Reset</button>
+              <button type="button" class="mlrs-btn" id="mlrsBackToDesignBtn" style="padding:2px 8px;font-size:10.5px;font-weight:700">\u270F\uFE0F Back to Edit</button>
             </div>
           </div>
           <div style="height:5px;background:var(--mlrs-muted);border-radius:999px;overflow:hidden;margin-bottom:7px">
@@ -4117,13 +4113,13 @@
               const lbl = p.label || k;
               const hit = testedSlotsMap.get(k);
               return `<span data-jump-edit-slot="${k}" title="Click to edit ${k} (${hit || 'not tested yet'})" style="cursor:pointer;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid ${hit ? '#10b981' : 'var(--mlrs-border)'};background:${hit ? '#ecfdf5' : 'var(--mlrs-muted)'};color:${hit ? '#065f46' : 'var(--mlrs-muted-fg)'}">
-                ${hit ? '✅' : '⚪'} ${lbl}
+                ${hit ? '\u2705' : '\u26AA'} ${lbl}
               </span>`;
             }).join('')}
           </div>
           <div style="background:#0f172a;color:#e2e8f0;border-radius:7px;padding:6px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;max-height:74px;overflow-y:auto">
             ${testLogEntries.length === 0
-              ? '<div style="color:#94a3b8">👆 Tap buttons, hold 0.6s, or scrub any segmented ring/bar slider above to verify your new stencil!</div>'
+              ? '<div style="color:#94a3b8">\u{1F446} Tap buttons, hold 0.6s, or scrub any segmented ring/bar slider above to verify your new stencil!</div>'
               : testLogEntries.map(e => `<div><span style="color:#64748b">${e.stamp}</span> <span style="color:${e.live ? '#34d399' : '#c084fc'};font-weight:700">[${e.gest}]</span> <b style="color:#f8fafc">${e.slot}</b> &rarr; <span style="color:#38bdf8">${e.summary}</span></div>`).join('')}
           </div>
         `;
@@ -8197,8 +8193,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           try { const r = localStorage.getItem('mlrs_facia_wip_drafts_v1'); return r ? JSON.parse(r).length : 0; } catch (_) { return 0; }
         })() : 0;
         wbBtn.textContent = getLang() === 'zh-CN'
-          ? `🎨 贴膜工作台${wipN ? ' (' + wipN + ')' : ''}`
-          : `🎨 Stencil Workbench${wipN ? ' (' + wipN + ')' : ''}`;
+          ? `\u{1F3A8} \u8D34\u819C\u5DE5\u4F5C\u53F0${wipN ? ' (' + wipN + ')' : ''}`
+          : `\u{1F3A8} Stencil Workbench${wipN ? ' (' + wipN + ')' : ''}`;
         wbBtn.style.cssText = 'background:#6d28d9;color:#ffffff;border:1px solid #7c3aed;font-weight:800;border-radius:9px;padding:6px 12px;cursor:pointer;margin-right:6px;';
         wbBtn.onclick = (ev) => {
           ev.preventDefault(); ev.stopPropagation();
