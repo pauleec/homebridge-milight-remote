@@ -180,6 +180,26 @@
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.20);
   }
 
+
+  #modal3dWrap.labels-off-clean .m3d-leader-svg,
+  #modal3dWrap.labels-off-clean .m3d-lbl,
+  #modal3dWrap.labels-off-clean .m3d-adot { opacity: 0 !important; pointer-events: none !important; }
+  .hb3d-parity-bar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    background: #0f172a; color: #f8fafc; padding: 8px 12px; border-radius: 10px 10px 0 0;
+    border: 1px solid rgba(148,163,184,0.22); border-bottom: none;
+  }
+  .hb3d-pill {
+    appearance: none; border: 1px solid rgba(148,163,184,0.32); background: rgba(30,41,59,0.85);
+    color: #e2e8f0; border-radius: 7px; padding: 4.5px 10px; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; transition: all 0.14s ease; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .hb3d-pill:hover { border-color: #38bdf8; color: #ffffff; }
+  .hb3d-pill.active-mbx { background: #ea580c; border-color: #fb923c; color: #ffffff; }
+  .hb3d-pill.active-alx { background: #0284c7; border-color: #38bdf8; color: #ffffff; }
+  .hb3d-pill.active-gsh { background: #059669; border-color: #34d399; color: #ffffff; }
+  .hb3d-pill.lbl-on { background: rgba(2,132,199,0.28); border-color: #38bdf8; color: #7dd3fc; }
+
 </style>
 </head>
 <body>
@@ -330,6 +350,20 @@
 </div>
 
 <div id="tab_3d" style="display:none">
+  <div class="hb3d-parity-bar" id="hb3dTopParityBar">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <strong style="font-size:13px;color:#fff">🏠 3D Smart Home Virtual Rooms</strong>
+      <span style="font-size:11px;color:#94a3b8">6px Jewel Anchor Dots • Non-Overlapping SVG Leader-Line Callouts</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <button type="button" class="hb3d-pill active-mbx" id="hbStageBtn8588" onclick="hbSelect3dStage('8588')">🟠 MiBoxer Estate (:8588)</button>
+      <button type="button" class="hb3d-pill" id="hbStageBtn8589" onclick="hbSelect3dStage('8589')">🔵 Alexa 21-Type (:8589)</button>
+      <button type="button" class="hb3d-pill" id="hbStageBtn8590" onclick="hbSelect3dStage('8590')">🟢 Google 25-Type (:8590)</button>
+      <button type="button" class="hb3d-pill lbl-on" id="hbTopLblToggleBtn" onclick="hbToggleTop3dLabels()">🏷️ Labels: All Leader Lines</button>
+      <button type="button" class="hb3d-pill" onclick="hbPopoutActive3dStage()">↗ Fullscreen</button>
+    </div>
+  </div>
+  <iframe id="hbExtStageFrame" style="display:none;width:100%;height:680px;border:1px solid rgba(148,163,184,0.25);border-radius:0 0 10px 10px;background:#0f172a" allowfullscreen></iframe>
   <div id="modal3dWrap">
     <div class="m3d-hud">
       <div class="m3d-bar">
@@ -2517,5 +2551,87 @@ window.addEventListener('DOMContentLoaded', initUi);
 
   </script>
   <script src="mlrs-i18n.js?v=20261202_zh1"></script>
+
+<script>
+(function(){
+  window.__hbActive3dPort = '8588';
+  window.__labelMode = 'all';
+
+  function syncHbTopLblUi() {
+    const m = window.__labelMode || 'all';
+    const topBtn = document.getElementById('hbTopLblToggleBtn');
+    const hudBtn = document.getElementById('m3dLblBtn');
+    const topNames = { all: '🏷️ Labels: All Leader Lines', clean: '🏷️ Labels: Off', smart: '🏷️ Labels: Smart (Hover)' };
+    const hudNames = { all: '🏷️ Labels: All', clean: '🏷️ Labels: Off', smart: '🏷️ Labels: Smart' };
+    if (topBtn) {
+      topBtn.textContent = topNames[m] || topNames.all;
+      topBtn.classList.toggle('lbl-on', m === 'all');
+    }
+    if (hudBtn) hudBtn.textContent = hudNames[m] || hudNames.all;
+    const wrap = document.getElementById('modal3dWrap');
+    if (wrap) wrap.classList.toggle('labels-off-clean', m === 'clean');
+  }
+
+  window.hbToggleTop3dLabels = function() {
+    const order = ['all', 'clean', 'smart'];
+    const cur = window.__labelMode || 'all';
+    window.__labelMode = order[(order.indexOf(cur) + 1) % order.length];
+    syncHbTopLblUi();
+    // If viewing :8589 or :8590 iframe, reload/postMessage label mode cleanly
+    const fr = document.getElementById('hbExtStageFrame');
+    if (fr && window.__hbActive3dPort !== '8588') {
+      const qMode = window.__labelMode === 'clean' ? 'off' : window.__labelMode;
+      try { fr.contentWindow.postMessage({ type: 'SET_3D_LABELS', mode: qMode }, '*'); } catch (e) {}
+      const host = (window.location && window.location.hostname) ? window.location.hostname : '127.0.0.1';
+      fr.src = 'http://' + host + ':' + window.__hbActive3dPort + '/?labels=' + qMode;
+    }
+  };
+
+  window.hbSelect3dStage = function(port) {
+    window.__hbActive3dPort = String(port);
+    const b88 = document.getElementById('hbStageBtn8588');
+    const b89 = document.getElementById('hbStageBtn8589');
+    const b90 = document.getElementById('hbStageBtn8590');
+    if (b88) b88.className = 'hb3d-pill' + (port === '8588' ? ' active-mbx' : '');
+    if (b89) b89.className = 'hb3d-pill' + (port === '8589' ? ' active-alx' : '');
+    if (b90) b90.className = 'hb3d-pill' + (port === '8590' ? ' active-gsh' : '');
+    const wrap = document.getElementById('modal3dWrap');
+    const fr = document.getElementById('hbExtStageFrame');
+    if (port === '8588') {
+      if (fr) fr.style.display = 'none';
+      if (wrap) wrap.style.display = '';
+    } else {
+      if (wrap) wrap.style.display = 'none';
+      if (fr) {
+        const host = (window.location && window.location.hostname) ? window.location.hostname : '127.0.0.1';
+        const qMode = (window.__labelMode === 'clean') ? 'off' : (window.__labelMode || 'all');
+        fr.src = 'http://' + host + ':' + port + '/?labels=' + qMode;
+        fr.style.display = 'block';
+      }
+    }
+  };
+
+  window.hbPopoutActive3dStage = function() {
+    const port = window.__hbActive3dPort || '8588';
+    if (port === '8588' && typeof openSingletonTwin === 'function') { openSingletonTwin(); return; }
+    const host = (window.location && window.location.hostname) ? window.location.hostname : '127.0.0.1';
+    const qMode = (window.__labelMode === 'clean') ? 'off' : (window.__labelMode || 'all');
+    window.open('http://' + host + ':' + port + '/?labels=' + qMode, '_blank', 'noopener');
+  };
+
+  // Keep existing HUD m3dCycleLabels synced with the new top bar
+  const origCycle = window.m3dCycleLabels;
+  window.addEventListener('DOMContentLoaded', function() {
+    setTimeout(function() {
+      syncHbTopLblUi();
+      if (typeof window.m3dCycleLabels === 'function') {
+        const prev = window.m3dCycleLabels;
+        window.m3dCycleLabels = function() { prev(); syncHbTopLblUi(); };
+      }
+    }, 120);
+  });
+})();
+</script>
+
 </body>
 </html>

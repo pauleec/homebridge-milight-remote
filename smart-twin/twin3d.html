@@ -578,6 +578,8 @@
     filter: brightness(0.95) saturate(1.25);
   }
 
+
+  #vp.labels-off-clean #labelsLayer, #vp.labels-off-clean .m3d-leader-svg { opacity: 0 !important; pointer-events: none !important; }
 </style>
 </head>
 <body>
@@ -618,6 +620,7 @@
     <button type="button" class="btn-chip" id="btnSampleLab3d" onclick="window.MiLightRemoteStudio&&MiLightRemoteStudio.openSampleRemotesBrowser({hubUrl:window.__TWIN_HUB_URL||'http://milight-hub.local',onSaveCustomModel:(r)=>dockCustomRemoteLive(r)})" style="font-weight:700">🧩 Sample Catalog</button>
     <button type="button" class="btn-chip" id="btnToggleCoach" onclick="toggleCoachCard()">💡 Interactive Tour (12)</button>
     <button type="button" class="btn-chip" id="btnVoiceGuide" onclick="toggleVoiceNarrator()" title="Speak interactive tips aloud using browser voice synthesis">🔇 Voice Guide: OFF</button>
+    <button type="button" class="btn-chip" id="btnTopLabels3d" onclick="toggleTwinLabelsMode()" style="font-weight:800" title="Switch 3D Callout Labels: All -> Off -> Smart (Hover)">🏷️ Labels: All</button>
     <button type="button" class="btn-chip" id="btnThemeSwitch" onclick="togglePageTheme()">🌙 Dark</button>
   </div>
 </header>
@@ -3225,5 +3228,52 @@ if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
   boot();
 }
 </script>
+
+<script>
+(function(){
+  const q = new URLSearchParams(window.location.search).get('labels');
+  if (q === 'all') window.__labelMode = 'all';
+  else if (q === 'off' || q === 'clean' || q === 'none') window.__labelMode = 'clean';
+  else if (q === 'smart') window.__labelMode = 'smart';
+  else if (!window.__labelMode) window.__labelMode = 'all';
+
+  window.syncTwinTopLabelBtn = function() {
+    const m = window.__labelMode || 'smart';
+    const txt = m === 'all' ? '🏷️ Labels: All' : (m === 'clean' ? '🏷️ Labels: Off' : '🏷️ Labels: Smart');
+    ['btnTopLabels3d', 'm3dLblBtn', 'lblBtn'].forEach(function(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = txt;
+        el.classList.toggle('active', m === 'all');
+        if (id === 'btnTopLabels3d') {
+          el.style.background = m === 'all' ? '#0284c7' : '';
+          el.style.color = m === 'all' ? '#ffffff' : '';
+          el.style.borderColor = m === 'all' ? '#0284c7' : '';
+        }
+      }
+    });
+    const vp = document.getElementById('vp');
+    if (vp) vp.classList.toggle('labels-off-clean', m === 'clean');
+  };
+
+  window.toggleTwinLabelsMode = function(forceMode) {
+    const order = ['all', 'clean', 'smart'];
+    const cur = window.__labelMode || 'all';
+    window.__labelMode = (forceMode && order.includes(forceMode))
+      ? forceMode
+      : order[(order.indexOf(cur) + 1) % order.length];
+    window.syncTwinTopLabelBtn();
+  };
+
+  window.addEventListener('message', function(ev) {
+    if (ev && ev.data && ev.data.type === 'SET_3D_LABELS' && ev.data.mode) {
+      const mapped = ev.data.mode === 'off' ? 'clean' : ev.data.mode;
+      window.toggleTwinLabelsMode(mapped);
+    }
+  });
+  window.addEventListener('DOMContentLoaded', function() { setTimeout(window.syncTwinTopLabelBtn, 60); });
+})();
+</script>
+
 </body>
 </html>
