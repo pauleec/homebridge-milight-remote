@@ -581,6 +581,120 @@
 
   #vp.labels-off-clean #labelsLayer, #vp.labels-off-clean .m3d-leader-svg { opacity: 0 !important; pointer-events: none !important; }
 </style>
+
+<style id="unifiedLightingHubPolishCss">
+  header.top-bar.unified-hub-hdr {
+    height: 48px !important; min-height: 48px !important; max-height: 48px !important;
+    padding: 0 14px !important; flex-wrap: nowrap !important; gap: 10px !important;
+    background: var(--panel) !important; border-bottom: 1px solid var(--bdr) !important;
+  }
+  .unified-hub-hdr .top-left, .unified-hub-hdr .top-actions-clean {
+    display: flex !important; align-items: center !important; gap: 6px !important; flex-wrap: nowrap !important; white-space: nowrap !important;
+  }
+  .unified-hub-hdr .brand-title { font-size: 13.5px !important; font-weight: 800 !important; letter-spacing: -0.01em !important; }
+  .unified-hub-hdr .brand-tag {
+    font-size: 10.5px !important; font-weight: 600 !important; padding: 2px 8px !important; border-radius: 999px !important;
+    background: rgba(22, 163, 74, 0.10) !important; color: var(--rf) !important; border: 1px solid rgba(22, 163, 74, 0.30) !important;
+  }
+  .unified-hub-hdr .btn-chip {
+    padding: 4px 10px !important; font-size: 11px !important; font-weight: 600 !important; border-radius: 7px !important;
+    background: var(--card) !important; color: var(--txt) !important; border: 1px solid var(--bdr-strong) !important;
+  }
+  .unified-hub-hdr .btn-chip.primary-accent {
+    background: #0284c7 !important; color: #ffffff !important; border-color: #0284c7 !important; font-weight: 700 !important;
+  }
+  .tools-menu-wrap { position: relative; display: inline-flex; }
+  .tools-dropdown {
+    display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 224px; z-index: 999;
+    background: var(--panel); border: 1px solid var(--bdr-strong); border-radius: 10px; padding: 5px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18); flex-direction: column; gap: 2px;
+  }
+  .tools-dropdown.open { display: flex; }
+  .tools-dropdown button {
+    text-align: left; background: transparent; border: 0; color: var(--txt); padding: 7px 10px;
+    border-radius: 7px; font-size: 11.5px; font-weight: 600; cursor: pointer; width: 100%;
+  }
+  .tools-dropdown button:hover { background: var(--stage); }
+  .app { height: calc(100vh - 48px) !important; }
+
+  /* Slim, Non-Occluding Remote Dock (284px instead of 475px, single-line dropdown instead of 9-chip wall!) */
+  #remDock {
+    width: 284px !important; max-width: 300px !important; top: 52px !important; left: 10px !important;
+    padding: 9px 10px !important; border-radius: 12px !important;
+    background: rgba(255, 255, 255, 0.92) !important; backdrop-filter: blur(10px) !important;
+    max-height: calc(100% - 96px) !important;
+  }
+  body.dark #remDock { background: rgba(15, 23, 42, 0.90) !important; }
+  #remDock.compact { width: 236px !important; }
+  #remDock.min { width: auto !important; padding: 6px 10px !important; }
+  #rdSvg svg { max-height: 300px !important; width: auto !important; }
+  #rdTabs { display: flex !important; gap: 4px !important; align-items: center !important; flex-wrap: nowrap !important; margin: 6px 0 4px !important; }
+  .rd-select-clean {
+    flex: 1 1 auto; min-width: 0; padding: 4.5px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
+    background: var(--stage); color: var(--txt); border: 1px solid var(--bdr-strong); outline: none; cursor: pointer;
+  }
+  #toastBar { left: auto !important; right: 12px !important; max-width: 560px !important; font-size: 11px !important; padding: 6px 12px !important; }
+</style>
+<script>
+  document.addEventListener('click', function () {
+    var dd = document.getElementById('studioToolsDropdown');
+    if (dd) dd.classList.remove('open');
+  });
+  window.addEventListener('DOMContentLoaded', function () {
+    // Mount compact EN/ZH language switcher cleanly into data-mlrs-lang-host without extra purple badges
+    var host = document.querySelector('[data-mlrs-lang-host="1"]');
+    if (host && window.MLRS_I18N && typeof window.MLRS_I18N.createSwitcher === 'function') {
+      host.appendChild(window.MLRS_I18N.createSwitcher());
+    }
+    // Observe #rdTabs and collapse multi-row remote pills into a clean single-line <select> remote picker!
+    var rdTabs = document.getElementById('rdTabs');
+    var inSync = false;
+    if (rdTabs) {
+      var collapseTabsToSelect = function () {
+        if (inSync) return;
+        var btns = Array.from(rdTabs.querySelectorAll('button'));
+        if (btns.length <= 1) return;
+        inSync = true;
+        try {
+          var sel = document.createElement('select');
+          sel.className = 'rd-select-clean';
+          sel.title = 'Switch Active Virtual / Physical Remote';
+          var actIdx = 0;
+          btns.forEach(function (b, idx) {
+            var opt = document.createElement('option');
+            // Strip trailing '×' delete glyph from label text
+            opt.textContent = (b.textContent || '').replace(/[×✕]s*$/, '').trim();
+            opt.value = String(idx);
+            if (b.classList.contains('active') || b.getAttribute('aria-pressed') === 'true' || /active/.test(b.className)) {
+              actIdx = idx;
+              opt.selected = true;
+            }
+            sel.appendChild(opt);
+          });
+          sel.selectedIndex = actIdx;
+          sel.onchange = function () {
+            var targetBtn = btns[Number(sel.value)];
+            if (targetBtn) targetBtn.click();
+          };
+          btns.forEach(function (b) { b.style.display = 'none'; });
+          var oldSel = rdTabs.querySelector('.rd-select-clean');
+          if (oldSel) oldSel.remove();
+          rdTabs.insertBefore(sel, rdTabs.firstChild);
+        } finally {
+          inSync = false;
+        }
+      };
+      new MutationObserver(collapseTabsToSelect).observe(rdTabs, { childList: true });
+      setTimeout(collapseTabsToSelect, 150);
+    }
+  });
+  window.openActiveDockStencilStudio = function () {
+    var hintBtn = document.querySelector('#rdTargetHint button');
+    if (hintBtn) { hintBtn.click(); return; }
+    if (typeof open3dGuidedRemoteBuilder === 'function') open3dGuidedRemoteBuilder();
+  };
+</script>
+
 </head>
 <body>
 <script>
@@ -629,7 +743,7 @@
   <div id="vp">
     <div class="hud-top">
       <div class="hud-grp" id="camPresetBar">
-        <button class="btn-chip active" data-cam="0" onclick="selectCamPreset(this, 0,15,19, 0,0.5,2)">🏡 Overview</button>
+        <button class="btn-chip active" data-cam="0" onclick="selectCamPreset(this, -4.8,13.4,15.8, -0.35,0.45,0.65)">🏡 Overview</button>
         <button class="btn-chip" data-cam="1" onclick="selectCamPreset(this, -2,11,8, -2,0,-1.5)">🛋️ Rooms</button>
         <button class="btn-chip" data-cam="2" onclick="selectCamPreset(this, 6,8,11, 4.2,0,-1)">🚗 Garage &amp; Mini</button>
         <button class="btn-chip" data-cam="3" onclick="selectCamPreset(this, 0,7,18, 0,0,6.5)">🌿 Garden &amp; Gate</button>
@@ -959,7 +1073,7 @@ function createCutawaySmartHome3D(opts) {
     p.castShadow = true; scene.add(p); regP(p, 'z6_garage'); return p;
   });
 
-  const fence = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.12, 0.14), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+  const fence = new THREE.Mesh(new THREE.BoxGeometry(8.32, 1.12, 0.14), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
   fence.position.set(-2.2, 0.56, 9.5); fence.castShadow = true; scene.add(fence);
   const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.38, 0.38), new THREE.MeshStandardMaterial({ color: 0x334155 }));
   pillar.position.set(2.15, 0.69, 9.5); pillar.castShadow = true; scene.add(pillar);
