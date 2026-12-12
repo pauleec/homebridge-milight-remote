@@ -15,8 +15,8 @@
     --bdr-strong: #cbd5e1;
     --txt: #0f172a;
     --mut: #64748b;
-    --hb-orange: #ea580c;
-    --hb-orange-soft: #fff7ed;
+    --hb-orange: #7c3aed;
+    --hb-orange-soft: #f5f3ff;
     --acc: #0284c7;
     --acc-soft: #e0f2fe;
     --rf: #16a34a;
@@ -36,8 +36,8 @@
     --bdr-strong: #334155;
     --txt: #f8fafc;
     --mut: #94a3b8;
-    --hb-orange: #f97316;
-    --hb-orange-soft: #431407;
+    --hb-orange: #8b5cf6;
+    --hb-orange-soft: #2e1065;
     --acc: #38bdf8;
     --acc-soft: #0c4a6e;
     --rf: #22c55e;
@@ -53,7 +53,7 @@
   /* Top Navigation Bar with 1-Click Return to Homebridge Settings */
   .top-bar { height: 54px; background: var(--nav); border-bottom: 1px solid var(--bdr); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: 10px; z-index: 30; }
   .top-left, .top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .back-hb-btn { background: var(--hb-orange); color: #fff; border: 1px solid var(--hb-orange); border-radius: 7px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(234,88,12,.25); transition: opacity .15s; }
+  .back-hb-btn { background: var(--hb-orange); color: #fff; border: 1px solid var(--hb-orange); border-radius: 7px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(124,58,237,.28); transition: opacity .15s; }
   .back-hb-btn:hover { opacity: 0.92; }
   .brand-title { font-size: 14.5px; font-weight: 800; letter-spacing: -0.01em; margin-left: 4px; }
   .brand-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--acc-soft); color: var(--acc); border: 1px solid var(--bdr); }
@@ -717,6 +717,8 @@
 <script src="/miboxer_catalog.js?v=1796088314"></script>
 <script src="/remote_studio.js"></script>
 <script src="/three.min.js"></script>
+<script src="/models/GLTFLoader.js"></script>
+<script src="/models/SkeletonUtils.js"></script>
 <script>
 function createCutawaySmartHome3D(opts) {
   const vp = opts.viewport;
@@ -1141,6 +1143,146 @@ function createCutawaySmartHome3D(opts) {
     fntG.add(dr); return dr;
   });
   scene.add(fntG); regP(fntG, 'patio_fountain');
+
+  // [MESHY_TWIN3D_PBR_UPGRADE_V1] — Curated TwinCraft WebP PBR GLB Props (100% live MiBoxer RGB+CCT lights, droplets & raycast preserved!)
+  (function initTwin3dMeshyProps() {
+    if (!window.THREE || !THREE.GLTFLoader) return;
+    window.__twinMeshyLoaded = [];
+    var gltfLoader = new THREE.GLTFLoader();
+    var gltfCache = new Map();
+
+    function loadCached(url) {
+      if (!gltfCache.has(url)) {
+        gltfCache.set(url, new Promise(function (resolve) {
+          gltfLoader.load(
+            url,
+            function (g) { window.__twinMeshyLoaded.push(url); resolve(g); },
+            undefined,
+            function (err) { console.warn('[Twin3D-Meshy]', url, err); resolve(null); }
+          );
+        }));
+      }
+      return gltfCache.get(url);
+    }
+
+    async function mountGlb(url, targetGroup, opts) {
+      var gltf = await loadCached(url);
+      if (!gltf || !gltf.scene) return null;
+      var clone = (THREE.SkeletonUtils && THREE.SkeletonUtils.clone) ? THREE.SkeletonUtils.clone(gltf.scene) : gltf.scene.clone(true);
+      clone.updateMatrixWorld(true);
+
+      var box = new THREE.Box3().setFromObject(clone);
+      var size = new THREE.Vector3();
+      var center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      var extraRotY = 0;
+      if (opts.autoAlignLongAxis) {
+        var mLongX = size.x > size.z * 1.15, tLongZ = opts.targetSize[2] > opts.targetSize[0] * 1.15;
+        var mLongZ = size.z > size.x * 1.15, tLongX = opts.targetSize[0] > opts.targetSize[2] * 1.15;
+        if ((mLongX && tLongZ) || (mLongZ && tLongX)) {
+          extraRotY = Math.PI / 2;
+          var tmp = size.x; size.x = size.z; size.z = tmp;
+        }
+      }
+
+      var rotY = opts.rotationY || 0;
+      var absCos = Math.abs(Math.cos(rotY)), absSin = Math.abs(Math.sin(rotY));
+      var fitX = size.x * absCos + size.z * absSin;
+      var fitZ = size.x * absSin + size.z * absCos;
+      var sx = fitX > 1e-4 ? opts.targetSize[0] / fitX : 1;
+      var sy = size.y > 1e-4 ? opts.targetSize[1] / size.y : 1;
+      var sz = fitZ > 1e-4 ? opts.targetSize[2] / fitZ : 1;
+      var sc = Math.min(sx, sy, sz);
+
+      var wrap = new THREE.Group();
+      wrap.userData.isMeshyHero = true;
+      clone.scale.setScalar(sc);
+      clone.position.set(-center.x * sc, -box.min.y * sc + (opts.yOffset || 0), -center.z * sc);
+
+      if (extraRotY) {
+        var piv = new THREE.Group();
+        piv.rotation.y = extraRotY;
+        piv.add(clone);
+        wrap.add(piv);
+      } else {
+        wrap.add(clone);
+      }
+      if (rotY) wrap.rotation.y = rotY;
+      if (opts.position) wrap.position.set(opts.position[0], opts.position[1], opts.position[2]);
+
+      clone.traverse(function (c) {
+        if (c.isMesh) {
+          c.castShadow = true;
+          c.receiveShadow = true;
+          if (opts.tid) c.userData.tid = opts.tid;
+          if (c.material) {
+            var mats = Array.isArray(c.material) ? c.material : [c.material];
+            mats.forEach(function (m) {
+              if (m.roughness !== undefined) m.roughness = Math.min(0.92, Math.max(0.25, m.roughness));
+              if (m.metalness !== undefined) m.metalness = Math.min(0.65, m.metalness);
+            });
+          }
+        }
+      });
+
+      targetGroup.add(wrap);
+      if (opts.tid && typeof regP === 'function') regP(wrap, opts.tid);
+      return wrap;
+    }
+
+    function hideStandardPlaceholders(grp, keepNode) {
+      grp.children.forEach(function (ch) {
+        if (ch === keepNode || ch.userData.isMeshyHero) return;
+        ch.traverse(function (n) {
+          if (n.isMesh && n.material && n.material.isMeshStandardMaterial) n.visible = false;
+        });
+      });
+    }
+
+    fetch('/models/manifest.json').then(function (r) { return r.ok ? r.json() : { models: {} }; }).catch(function () { return { models: {} }; }).then(async function (mf) {
+      var M = (mf && mf.models) || {};
+      if (M.sofa) {
+        var sW = await mountGlb(M.sofa, scene, { targetSize: [2.28, 0.88, 0.98], position: [-3.8, 0.18, -0.85], autoAlignLongAxis: true, tid: 'lounge_cove' });
+        if (sW && typeof sofa !== 'undefined') sofa.visible = false;
+      }
+      if (M.bed) {
+        var bW = await mountGlb(M.bed, scene, { targetSize: [2.02, 1.04, 2.12], position: [-4.8, 0.18, -3.6], autoAlignLongAxis: true, tid: 'bed_pendant' });
+        if (bW) {
+          if (typeof bed !== 'undefined') bed.visible = false;
+          if (typeof pillow !== 'undefined') pillow.visible = false;
+        }
+      }
+      if (M.office_desk) {
+        var dW = await mountGlb(M.office_desk, scene, { targetSize: [1.36, 0.76, 0.72], position: [1.5, 0.18, -0.6], autoAlignLongAxis: true, tid: 'study_humid' });
+        if (dW && typeof desk !== 'undefined') desk.visible = false;
+      }
+      if (M.ev_car && typeof miniGroup !== 'undefined') {
+        var cW = await mountGlb(M.ev_car, miniGroup, { targetSize: [1.86, 1.35, 3.55], autoAlignLongAxis: true, tid: 'z6_garage' });
+        if (cW) hideStandardPlaceholders(miniGroup, cW);
+      }
+      if (M.ev_charger) {
+        await mountGlb(M.ev_charger, scene, { targetSize: [0.56, 1.36, 0.44], position: [5.95, 0.18, -1.55], rotationY: -Math.PI / 2, tid: 'z6_garage' });
+      }
+      if (M.stone_fountain && typeof fntG !== 'undefined') {
+        var fW = await mountGlb(M.stone_fountain, fntG, { targetSize: [1.62, 1.02, 1.62], tid: 'patio_fountain' });
+        if (fW) hideStandardPlaceholders(fntG, fW);
+      }
+      if (M.air_purifier && typeof purG !== 'undefined') {
+        var pW = await mountGlb(M.air_purifier, purG, { targetSize: [0.54, 1.02, 0.54], tid: 'bed_purifier' });
+        if (pW) hideStandardPlaceholders(purG, pW);
+      }
+      if (M.indoor_plant) {
+        await mountGlb(M.indoor_plant, scene, { targetSize: [0.68, 1.14, 0.68], position: [-5.75, 0.18, 1.25] });
+      }
+      if (M.pine_tree) {
+        await mountGlb(M.pine_tree, scene, { targetSize: [1.85, 3.15, 1.85], position: [-5.85, 0.02, 6.85] });
+        await mountGlb(M.pine_tree, scene, { targetSize: [1.65, 2.75, 1.65], position: [-5.65, 0.02, 3.45], rotationY: 1.1 });
+      }
+    });
+  })();
+
 
   // 6) Wall-Mounted Backlit Security Keypad + Perimeter Roofline Laser Shield when Armed!
   const alarmG = new THREE.Group(); alarmG.position.set(0.55, 1.42, 1.72);
@@ -3275,5 +3417,70 @@ if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
 })();
 </script>
 
+<script>
+;(function(){
+  try {
+    document.documentElement.setAttribute('data-mlrs-tier', 'hb');
+    window.addEventListener('DOMContentLoaded', function() {
+      var tl = document.querySelector('.top-left');
+      if (tl && !document.getElementById('mlrsTwinHbBadge')) {
+        var pill = document.createElement('span');
+        pill.id = 'mlrsTwinHbBadge';
+        pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(124,58,237,0.16);border:1px solid rgba(139,92,246,0.5);color:#7c3aed;font-size:11px;font-weight:800;';
+        pill.textContent = '🟣 SH · HOMEBRIDGE STUDIO';
+        tl.insertBefore(pill, tl.firstChild);
+      }
+      var sp = new URLSearchParams(window.location.search);
+      var wantRem = String(sp.get('remote') || sp.get('hex') || '').trim().toUpperCase();
+      var wantStudio = sp.get('studio') === '1';
+      var hubParam = sp.get('hub');
+      if (hubParam) window.__TWIN_HUB_URL = hubParam;
+      if (wantRem || wantStudio) {
+        var tries = 0;
+        var iv = setInterval(function() {
+          tries++;
+          if (tries > 35) { clearInterval(iv); return; }
+          if (!window.MiLightRemoteStudio || !window.MiBoxerCatalog) return;
+          if (wantRem) {
+            var tabs = document.querySelectorAll('[data-rem-hex], .m3d-rtab');
+            tabs.forEach(function(t) {
+              if ((t.getAttribute('data-rem-hex') || t.textContent || '').toUpperCase().indexOf(wantRem) !== -1) {
+                try { t.click(); } catch (_) {}
+              }
+            });
+          }
+          if (wantStudio) {
+            clearInterval(iv);
+            var hubBase = (window.__TWIN_HUB_URL || '').replace(/\/+$/, '');
+            fetch((hubBase ? hubBase : '') + '/api/remotes', { cache: 'no-store' })
+              .then(function(r) { return r.ok ? r.json() : []; })
+              .catch(function() { return []; })
+              .then(function(list) {
+                var hit = Array.isArray(list) ? list.find(function(x) { return String(x.hex_id || x.hex || '').toUpperCase() === wantRem; }) : null;
+                var modelId = (hit && (hit.visual_model || hit.model)) || sp.get('model') || 'B8';
+                var cleanBase = String(modelId).replace(/^CUST_/, '').split('_')[0] || 'B8';
+                var modObj = (window.MiBoxerCatalog.MODELS || []).find(function(m) { return m.id.toUpperCase() === cleanBase.toUpperCase() && !m.isCustom; }) || window.MiBoxerCatalog.MODELS[0];
+                if (hit || wantRem) {
+                  window.MiLightRemoteStudio.openFaciaDesigner({
+                    model: modObj,
+                    hexId: (hit && hit.hex_id) || wantRem || '0x3DB8',
+                    remoteName: (hit && hit.name) || (cleanBase + ' Smart Home Remote'),
+                    facia: hit && hit.facia,
+                    touchZones: hit && hit.touch_zones,
+                    hubUrl: hubBase || undefined
+                  });
+                } else if (window.MiLightRemoteStudio.openSampleRemotesBrowser) {
+                  window.MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: hubBase || undefined });
+                }
+              });
+          } else {
+            clearInterval(iv);
+          }
+        }, 220);
+      }
+    });
+  } catch (_) {}
+})();
+</script>
 </body>
 </html>

@@ -1411,6 +1411,18 @@ class SmartHomeTwinEngine extends EventEmitter {
       const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
       const readJson = () => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch (_) { r({}); } }); });
 
+      if (req.method === 'GET' && u.pathname.startsWith('/models/')) {
+        const safeName = path.basename(u.pathname);
+        const fp = path.join(__dirname, 'models', safeName);
+        if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+          const ext = path.extname(safeName).toLowerCase();
+          const mime = ext === '.glb' ? 'model/gltf-binary' : (ext === '.json' ? 'application/json' : 'application/javascript; charset=utf-8');
+          res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': ext === '.json' ? 'no-cache' : 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' });
+          fs.createReadStream(fp).pipe(res);
+          return;
+        }
+        res.writeHead(404); res.end('Not found'); return;
+      }
       if (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js' || u.pathname === '/three.min.js') {
         const fp = path.join(__dirname, '..', 'homebridge-ui', 'public', u.pathname.slice(1));
         fs.readFile(fp, (err, buf) => { if (err) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end(buf); });

@@ -269,11 +269,12 @@ class MiLightStudioHubPlatform {
     let zoneProfiles = {};
     try {
       const meta = await httpJsonRequest(`${this.hubUrl}/api/remotes/studio_meta`, 'GET', null, 3500);
-      const hOrg = (meta && (meta._house_org || meta.house_org)) || null;
+      const hOrg = (meta && (meta._house_org || meta.house_org)) || {};
       if (hOrg && typeof hOrg === 'object') {
         this.lastHouseOrg = hOrg;
         if (hOrg.zone_profiles) zoneProfiles = hOrg.zone_profiles;
       }
+      await this._announceHbShStudioToHub(hOrg);
     } catch (_) {}
 
     const discovered = [];
@@ -324,6 +325,21 @@ class MiLightStudioHubPlatform {
       }
     }
 
+    try {
+      const cacheFile = require('path').join(this.api.user.storagePath(), 'persist', 'milight-hub-topology.json');
+      if (discovered.length > 0) {
+        require('fs').writeFileSync(cacheFile, JSON.stringify({ updatedAt: Date.now(), zones: discovered, houseOrg: this.lastHouseOrg || {} }, null, 2), 'utf8');
+      } else if (require('fs').existsSync(cacheFile)) {
+        const cached = JSON.parse(require('fs').readFileSync(cacheFile, 'utf8'));
+        if (Array.isArray(cached.zones) && cached.zones.length > 0) {
+          if (!this.lastHouseOrg && cached.houseOrg) this.lastHouseOrg = cached.houseOrg;
+          this.log.warn(`[Mi-Light Studio Hub] Hub ${this.hubUrl} unreachable at boot — hydrated ${cached.zones.length} zone(s) from persist/milight-hub-topology.json & scheduled fast retry`);
+          setTimeout(() => { this._syncHubLights().catch(() => {}); }, 6000);
+          setTimeout(() => { this._syncHubLights().catch(() => {}); }, 16000);
+          return cached.zones;
+        }
+      }
+    } catch (_) {}
     return discovered;
   }
 
@@ -361,6 +377,53 @@ class MiLightStudioHubPlatform {
     }
   }
 
+
+  async _announceHbShStudioToHub(curHouseOrg) {
+    const now = Date.now();
+    if (this._lastShAnnounceAt && now - this._lastShAnnounceAt < 240000) return;
+    const detectFacingIp = () => new Promise((resolve) => {
+      try {
+        const dgram = require('dgram');
+        const u = new URL(this.hubUrl);
+        const s = dgram.createSocket('udp4');
+        s.on('error', () => { try { s.close(); } catch (_) {} resolve(''); });
+        s.connect(Number(u.port) || 80, u.hostname, () => {
+          const addr = (s.address() && s.address().address) || '';
+          try { s.close(); } catch (_) {}
+          resolve(addr);
+        });
+      } catch (_) { resolve(''); }
+    });
+    let lanIp = await detectFacingIp();
+    if (!lanIp || lanIp === '127.0.0.1') {
+      const os = require('os');
+      for (const list of Object.values(os.networkInterfaces())) {
+        for (const iface of (list || [])) {
+          if (iface && iface.family === 'IPv4' && !iface.internal) { lanIp = iface.address; break; }
+        }
+        if (lanIp && lanIp !== '127.0.0.1') break;
+      }
+    }
+    if (!lanIp || lanIp === '127.0.0.1') return;
+    const hbEntry = {
+      active: true,
+      platform: 'homebridge',
+      url: `http://${lanIp}:${this.twinPort}/?studio=1`,
+      uiUrl: `http://${lanIp}:8581`,
+      twinPort: this.twinPort,
+      updatedAt: now
+    };
+    const prevHb = (curHouseOrg && curHouseOrg._sh_studios && curHouseOrg._sh_studios.hb) || {};
+    if (prevHb.url === hbEntry.url && prevHb.active === true && prevHb.updatedAt && now - prevHb.updatedAt < 240000) {
+      this._lastShAnnounceAt = now;
+      return;
+    }
+    const nextOrg = Object.assign({}, curHouseOrg || {}, {
+      _sh_studios: Object.assign({}, (curHouseOrg && curHouseOrg._sh_studios) || {}, { hb: hbEntry })
+    });
+    await httpJsonRequest(`${this.hubUrl}/api/remotes/studio_meta`, 'POST', { _house_org: nextOrg }, 3500);
+    this._lastShAnnounceAt = now;
+  }
 
   _syncAppleHomeProxyRules() {
     if (!this.twin || !this.twin.routing || !Array.isArray(this.twin.routing.realRules)) return;
@@ -557,12 +620,15 @@ class MiLightStudioHubPlatform {
 
     if (caps.ct) {
       const ctChar = svc.getCharacteristic(C.ColorTemperature);
-      ctChar.setProps({ minValue: 153, maxValue: 370 });
+      ctChar.setProps({ minValue: 140, maxValue: 500 });
       if (ctChar.value === undefined || ctChar.value === null || ctChar.value < 153) {
         ctChar.updateValue(clampNum(entry.state.ct || 250, 153, 370));
       }
       ctChar.onGet(() => clampNum(entry.state.ct || 250, 153, 370));
       ctChar.onSet((v) => {
+        if (entry.adaptiveLighting && entry.adaptiveLighting.isAdaptiveLightingActive()) {
+          entry.adaptiveLighting.disableAdaptiveLighting();
+        }
         this._queueLightPatch(entry, { ct: Math.round(clampNum(v, 153, 370)) });
       });
 
@@ -652,11 +718,45 @@ class MiLightStudioHubPlatform {
       return this._sendHubGroupBatchCommand(entry, cmdObj);
     }
     const url = `${this.hubUrl}/gateways/${entry.hex}/${entry.remoteType}/${entry.groupId}`;
-    try {
-      await httpJsonRequest(url, 'PUT', cmdObj, 3500);
-    } catch (e) {
-      this.log.warn(`[Mi-Light Studio Hub] Command failed on "${entry.alias}" (${url}): ${e.message}`);
-    }
+    const prevChain = entry._cmdChain || Promise.resolve();
+    entry._cmdChain = prevChain.then(async () => {
+      try {
+        let curMode = null;
+        if (cmdObj.color_temp !== undefined || cmdObj.hue !== undefined || cmdObj.saturation !== undefined) {
+          try {
+            const cur = await httpJsonRequest(url, 'GET', null, 1200);
+            if (cur && cur.color_mode) curMode = cur.color_mode;
+          } catch (_) {}
+        }
+
+        if (cmdObj.color_temp !== undefined) {
+          if (curMode !== 'color_temp') {
+            const whiteStep = { state: 'ON', command: 'set_white' };
+            if (cmdObj.level !== undefined) whiteStep.level = cmdObj.level;
+            await httpJsonRequest(url, 'PUT', whiteStep, 3500);
+            await new Promise((r) => setTimeout(r, 560));
+          }
+          await httpJsonRequest(url, 'PUT', cmdObj, 3500);
+          await new Promise((r) => setTimeout(r, 550));
+        } else if (cmdObj.hue !== undefined || cmdObj.saturation !== undefined) {
+          if (curMode === 'color_temp' && cmdObj.hue !== undefined && cmdObj.saturation !== undefined) {
+            const hueStep = { state: 'ON', hue: cmdObj.hue };
+            if (cmdObj.level !== undefined) hueStep.level = cmdObj.level;
+            await httpJsonRequest(url, 'PUT', hueStep, 3500);
+            await new Promise((r) => setTimeout(r, 560));
+            await httpJsonRequest(url, 'PUT', { state: 'ON', saturation: cmdObj.saturation }, 3500);
+          } else {
+            await httpJsonRequest(url, 'PUT', cmdObj, 3500);
+          }
+          await new Promise((r) => setTimeout(r, 550));
+        } else {
+          await httpJsonRequest(url, 'PUT', cmdObj, 3500);
+        }
+      } catch (e) {
+        this.log.warn(`[Mi-Light Studio Hub] Command failed on "${entry.alias}" (${url}): ${e.message}`);
+      }
+    });
+    return entry._cmdChain;
   }
 
   _buildHubGroupDefinitions(zones, houseOrg) {
