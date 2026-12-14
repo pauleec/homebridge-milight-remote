@@ -109,7 +109,191 @@
     "MQTT Broker URL": "MQTT 服务器地址",
     "MQTT Username": "MQTT 用户名",
     "MQTT Password": "MQTT 密码",
-    "Test Connection": "测试连接"
+    "Test Connection": "测试连接",
+    "💡 L · LIGHTING STUDIO": "💡 L · 纯灯光工坊",
+    "🟣 SH · HOMEBRIDGE STUDIO": "🟣 SH · Homebridge 智能家居工坊",
+    "🩵 SH · HOME ASSISTANT STUDIO": "🩵 SH · Home Assistant 智能家居工坊",
+    "🟣 HB Studio ↗": "🟣 HB 工坊 ↗",
+    "🩵 HA Studio ↗": "🩵 HA 工坊 ↗",
+    "↗ 🟣 HB Studio": "↗ 🟣 HB 工坊",
+    "↗ 🩵 HA Studio": "↗ 🩵 HA 工坊",
+    "↗ Promote to SH Remote": "↗ 移交至智能家居工坊",
+    "↗ Promote to 🟣 HB": "↗ 移交至 🟣 HB 工坊",
+    "↗ Promote to 🩵 HA": "↗ 移交至 🩵 HA 工坊",
+    "🟣 Promoted to HB Smart Home": "🟣 已移交 HB 智能家居工坊",
+    "🩵 Promoted to HA Smart Home": "🩵 已移交 HA 智能家居工坊",
+    "🏠 Promoted to Smart Home": "🏠 已移交智能家居工坊",
+    "↩ Reclaim to L Studio": "↩ 收回至灯光工坊",
+    "🧭 L-Studio Guided Path": "🧭 灯光工坊向导路径",
+    "🧭 Guided Path ▾": "🧭 向导路径 ▾",
+    "1. Pair / Virtual Remote": "1. 配对 / 虚拟遥控",
+    "2. Pick L-Stencil or Blank": "2. 选用灯光样板或空白贴膜",
+    "3. Map Zones & Light Groups": "3. 映射分区与多灯编组",
+    "4. Test on Virtual House & Activate": "4. 虚拟全屋测试并启用",
+    "Circadian & Mood Lighting Suite (6-Kelvin Ring + Scenes)": "昼夜节律与氛围灯光套房面板（6段色温环+场景）",
+    "Turns 1-zone B0 into a pure lighting suite controller: 2700K–6500K Kelvin ring, 3 dimmer scenes & bedside reading/night pads": "将单区 B0 打造为纯灯光套房面板：2700K–6500K 六段色温环、三档调光场景及床头阅读/夜灯按键",
+    "Minimalist B&W Room Lighting (4-Zone Ring)": "极简高对比黑白房间纯灯光贴膜（四段灯环）",
+    "High-contrast monochrome lighting stencil for Main, Bedside, Cove Strip & 1% Nightlight": "高对比单色纯灯光贴膜，涵盖主灯、床头灯、灯带与 1% 起夜微光",
+    "8-Room Residence + 6-Kelvin & Dimmer Scenes": "八分区全屋灯光 + 六段色温与调光场景总控",
+    "Zones 1-8 mapped to room lights with 6 circadian Kelvin slices and dual Brightness + Warmth bars": "1–8 区对应全屋房间灯组，搭配 6 段色温预设环及亮度/色温双滑条",
+    "Circadian Kelvin & Dimmer Lighting Dial": "昼夜节律色温与调光纯灯光旋钮贴膜",
+    "Pure lighting outer arcs (Dimmer 5–100%, Warm–Cool CCT, Cove Strip, Night 1%) + 7 instant lighting scene buttons": "纯灯光四段外弧（5–100% 调光、冷暖色温、灯带氛围、1% 夜灯）及 7 键灯光场景直达",
+    "Dual Straight Sliders: Dimmer (5–100%) + Kelvin CCT": "顶部双滑条：无级调光 (5–100%) + 冷暖色温",
+    "Splits the top touch bar into Brightness (5–100%) and Warm-to-Daylight CCT sliders above 4 room light switches": "将顶部触控条拆分为 5–100% 亮度与 2700K–6500K 冷暖色温双滑条，下方配 4 路房间灯开关",
+    "4-Scene Lighting Bar + Room Switches": "四场景灯光触控条 + 房间灯组开关",
+    "Top touch bar triggers Bright, Relax, Reading & Nightlight presets across 4 standardised room switches": "顶部触控条一键切换明亮、休闲、阅读与夜灯预设，下方控制 4 路标准房间灯组",
+    "💎 Smart Home Device & Control Link": "💎 智能家居设备与控制绑定",
+    "🟣 VIRTUAL REMOTE ONLY": "🟣 仅限虚拟遥控器",
+    "🟢 2.4 GHz Physical Ready": "🟢 支持 2.4 GHz 实体面板",
+    "💎 Pick Smart Device & Control…": "💎 选择智能设备与控制项…",
+    "💎 Change Smart Device / Control…": "💎 更改智能设备 / 控制项…",
+    "Remove Smart Device binding from this slot": "移除此按键槽位的智能设备绑定",
+    "💎 Link Smart Device & Control": "💎 绑定智能设备与控制接口",
+    "🟣 Virtual-Only Remote Mode (Multi-Tap / Hold)": "🟣 仅限网页虚拟遥控模式（多击 / 长按）",
+    "🟢 Physical 2.4 GHz + Virtual Compatible": "🟢 兼容 2.4 GHz 实体硬件与虚拟遥控",
+    "Choose any reachable device tile on the left, then pick its exact control interface and single-tap / slider behaviour on the right.": "在左侧选择任意可控智能设备磁贴，然后在右侧配置其控制接口及单击 / 滑条行为。",
+    "➕ Fold ASH / GSH Devices": "➕ 导入 Alexa / Google 设备",
+    "🌐 Fold External ASH / GSH Device into HA:": "🌐 将外部 Alexa / Google 智能设备导入 HA：",
+    "Alexa Smart Home (ASH)": "Alexa 智能家居 (ASH)",
+    "Google Smart Home (GSH)": "Google 智能家居 (GSH)",
+    "6-Speed Fan": "六档变速风扇",
+    "Split AC / Thermostat": "分体空调 / 温控器",
+    "Blinds / Garage Cover": "电动窗帘 / 车库门",
+    "Dimmable / RGB Light": "调光 / 彩光灯具",
+    "Humidifier": "加湿器",
+    "Smart Plug / Switch": "智能插座 / 开关",
+    "Smart Lock": "智能门锁",
+    "Device Name (e.g. Patio Fan)": "设备名称（如：露台风扇）",
+    "Room (e.g. Patio)": "房间（如：露台）",
+    "+ Create in HA": "+ 在 HA 中创建",
+    "🔄 Sync ASH/GSH Bridges": "🔄 同步 ASH/GSH 桥接设备",
+    "Sync controllable ASH (:8589) & GSH (:8590) devices into HA": "将可控的 ASH (:8589) 与 GSH (:8590) 设备同步至 HA",
+    "🔍 Search devices, rooms, ASH, GSH, fan, AC, blinds…": "🔍 搜索设备、房间、ASH、GSH、风扇、空调、窗帘…",
+    "All Categories": "全部分类",
+    "💡🪟 Lights & Shades": "💡🪟 灯光与窗帘",
+    "❄️🌀 Climate & Air": "❄️🌀 空调与新风",
+    "🔒🚗 Locks & Doors": "🔒🚗 门锁与车库",
+    "All Sources": "全部来源",
+    "🏠 Native HA / Matter": "🏠 原生 HA / Matter",
+    "🏠 Native HB / HAP": "🏠 原生 HB / HomeKit",
+    "🔵 Alexa SH": "🔵 Alexa 智能家居",
+    "🟢 Google SH": "🟢 Google 智能家居",
+    "Discovering reachable Smart Home devices…": "正在发现可用的智能家居设备…",
+    "1. Click Any Smart Device Crystal Tile": "1. 点击左侧任意智能设备水晶磁贴",
+    "Select a light, 6-speed fan, split AC, motorized blind, lock, speaker, or folded ASH/GSH appliance on the left to configure its exact control interface.": "在左侧选择灯光、六档风扇、空调、电动窗帘、门锁、音箱或导入的 ASH/GSH 设备，以配置精准的控制方式。",
+    "1. Trigger Gesture (Hardware Compatibility Gate)": "1. 触发手势（实体硬件兼容性门控）",
+    "👆 Single Tap": "👆 单击触发",
+    "Physical RF + Web": "实体射频 + 网页通用",
+    "✌️ Double (2×)": "✌️ 双击 (2×)",
+    "🤟 Triple (3×)": "🤟 三击 (3×)",
+    "⏱️ Long Hold": "⏱️ 长按保持",
+    "Web Virtual Only": "仅限网页虚拟遥控",
+    "Scrubbing sweeps smoothly across your configured X → Y range (invertible).": "滑动可在您设定的 X → Y 区间内平滑调节（支持反向）。",
+    "(Requires Touch Bar / Ring)": "（需触控滑条或色环槽位）",
+    "Each single press steps upward by one increment and loops cleanly back around.": "每次单击按步进档位递增，到达上限后自动循环。",
+    "Jumps immediately to one exact target level/temperature (with optional 2nd-tap OFF toggle).": "单击直接跳转至预设档位/温度（可选再次单击关闭）。",
+    "Steps (2–10)": "步进档数 (2–10)",
+    "3. Button Action": "3. 按键动作",
+    "🔄 Smart Toggle (On ⇄ Off)": "🔄 智能切换 (开 ⇄ 关)",
+    "Select a Smart Home Crystal Tile on the left to continue.": "请先在左侧选择一个智能家居水晶磁贴以继续。",
+    "Hardware Guardrail: Discrete push-buttons cannot sweep an analog slider. Choose Step-Cycle or Preset Jump.": "硬件防呆保护：独立按键不支持连续模拟滑动，请选择“步进循环”或“预设直达”。",
+    "Fitness Tip: \"Include OFF step in loop\" is unchecked — make sure another button on this remote can turn this device OFF!": "可用性提示：未勾选“循环中包含关闭档”，请确保遥控器上有其他按键可关闭该设备！",
+    "✅ Fit-for-Purpose Hardware Ready: Works reliably with a single press on physical 2.4 GHz MiBoxer hardware AND Web Virtual remotes.": "✅ 硬件适配验证通过：完美支持 2.4 GHz 实体面板单击控制与网页虚拟遥控器。",
+    "▶ Test Action Live": "▶ 实时测试动作",
+    "Sending…": "发送中…",
+    "Triggered!": "已触发！",
+    "🟣 Apply Virtual-Only Mapping": "🟣 应用仅限虚拟遥控绑定",
+    "✅ Apply Smart Device Mapping": "✅ 应用智能设备绑定",
+    "💎 Open Crystal-Tile Device & Control Picker": "💎 打开水晶磁贴设备与控制选择器",
+    "💎 Crystal-Tile Device & Control Picker": "💎 水晶磁贴设备与控制选择器",
+    "Step B — Target Smart Home Device & Guided Control": "步骤 B — 目标智能家居设备与引导式控制",
+    "Power On / Off": "电源 开 / 关",
+    "Target Temperature": "目标温度",
+    "HVAC Mode Cycle": "空调模式循环",
+    "HVAC Mode Cycle (Cool/Heat/Auto)": "空调模式循环（制冷/制热/自动）",
+    "Open Position": "开合位置",
+    "Open / Close Toggle": "打开 / 关闭切换",
+    "Open / Close Door": "开门 / 关门切换",
+    "Lock / Unlock": "上锁 / 解锁",
+    "Lock / Unlock Toggle": "上锁 / 解锁切换",
+    "Target Humidity": "目标湿度",
+    "Speaker / TV Volume": "音箱 / 电视音量",
+    "Play / Pause": "播放 / 暂停",
+    "Input Source Cycle": "输入源循环切换",
+    "Brightness Level": "亮度等级",
+    "White Warmth (Kelvin)": "色温冷暖 (Kelvin)",
+    "White Warmth (CCT)": "色温冷暖 (CCT)",
+    "RGB Color Hue": "RGB 彩色色相",
+    "Oscillation Toggle": "摆风 / 摇头切换",
+    "Oscillation / Swing": "摆风 / 摇头切换",
+    "Airflow Speed": "风速档位",
+    "Activate / Toggle": "触发 / 切换",
+    "No matching devices in this filter.": "当前筛选条件下没有匹配的设备。",
+    "Syncing…": "同步中…",
+    "🏠 Smart Home Studio": "🏠 智能家居工坊",
+    "💡 1. Hub & Overview": "💡 1. 网关与总览",
+    "🎛️ 2. Remote Workbench": "🎛️ 2. 遥控工作台",
+    "🎛️ 1. Remote Workbench": "🎛️ 1. 遥控工作台",
+    "🧭 4-Step Flow:": "🧭 四步引导流程：",
+    "2. Pick Stencil or Virtual Layer": "2. 添加贴膜或虚拟层",
+    "3. Map Smart Device Controls": "3. 绑定智能设备控制",
+    "4. Pre-Flight Validate & Activate ✓": "4. 上线校验与激活 ✓",
+    "+ Smart Sample Stencils (B8 · B4 · B0 · K6)": "+ 智能样板贴膜库 (B8 · B4 · B0 · K6)",
+    "🧩 Sample Catalog": "🧩 样板目录",
+    "+ New Virtual Smart Remote": "+ 新建虚拟智能遥控",
+    "🎨 + Add Smart Stencil": "🎨 + 添加智能贴膜层",
+    "🎨 Edit Stencil": "🎨 编辑贴膜",
+    "1. Hardware & Shell": "1. 硬件与底座",
+    "Base Panel & Pairing": "实体面板与配对",
+    "2. Smart Controls": "2. 智能设备控制",
+    "Crystal-Tile Mapper": "水晶磁贴绑定",
+    "Requires Stencil Layer": "需先添加贴膜层",
+    "3. Stencil Design": "3. 贴膜外观设计",
+    "Labels, Icons & Splits": "标签、图标与分区",
+    "Map ≥1 Control First": "需先绑定至少 1 个控制",
+    "4. Validate, QR & Print": "4. 校验、扫码与打印",
+    "Pre-Flight & 1:1 POD": "可用性检查与 1:1 打印",
+    "🔒 Active In-Use Remote (Read-Only Protection)": "🔒 当前使用中遥控器（只读防误触保护）",
+    "Test controls live or scan QR safely in Step 4. Unlock to change device mappings or stencil design.": "可安全实时测试按键或在第 4 步扫码。点击解锁可修改设备绑定或贴膜设计。",
+    "🔓 Unlock to Edit": "🔓 解锁编辑",
+    "🔒 Lock & Activate Remote": "🔒 锁定并激活遥控器",
+    "★ Core 2.4 GHz Base Hardware (Protected Lighting Master)": "★ 核心 2.4 GHz 实体遥控（受保护的灯光主控）",
+    "This physical 2.4 GHz remote is locked to authentic factory bulb control so you never disrupt paired house lights. Click '+ Add Smart Stencil Layer' below to create a linked Smart Home overlay!": "此 2.4 GHz 实体遥控已锁定为原厂灯具直控模式，防止破坏已配对的家庭灯光。点击下方“+ 创建智能家居贴膜层”即可生成关联的智能控制面板！",
+    "🎨 + Create Smart Stencil Layer on This Hardware": "🎨 + 在此硬件上创建智能家居贴膜层",
+    "📱 + Create Web-Only Virtual Smart Remote (Supports 2×/3×/Hold)": "📱 + 创建纯网页虚拟智能遥控（支持双击/三击/长按）",
+    "Click any button, wheel slice, or slider on the left remote — or click 'Map Control' on any slot below:": "点击左侧遥控面板上的任意按键/滑条，或点击下方槽位的“绑定控制”：",
+    "💎 Map Control": "💎 绑定控制",
+    "✏️ Edit": "✏️ 修改",
+    "Unmapped (Default Lighting / Idle)": "未绑定（默认灯光 / 空闲）",
+    "Go to 2. Smart Controls →": "前往第 2 步：智能控制 →",
+    "Next Step: 3. Stencil Design →": "下一步：3. 贴膜外观设计 →",
+    "Next Step: 4. Pre-Flight Validate & Print →": "下一步：4. 上线校验与打印 →",
+    "🎨 Open Fullscreen Vector Stencil Canvas": "🎨 打开全屏矢量贴膜画布",
+    "1:1 Physical Decal Print Locked (Virtual-Only Remote)": "1:1 实体贴膜打印已锁定（仅限虚拟遥控）",
+    "This remote uses Multi-Tap or Long-Hold gestures, which physical 2.4 GHz glass hardware does not transmit. Share it instantly via Phone/Tablet QR below, or switch its rules to Single-Tap to unlock 1:1 physical decal printing!": "此遥控器使用了双击/三击或长按手势，2.4 GHz 实体玻璃面板不发送此类信号。请使用下方手机/平板二维码即刻使用，或将手势改为“单击”以解锁 1:1 实体贴膜打印！",
+    "📱 Open Phone / Tablet QR Remote": "📱 打开手机 / 平板扫码遥控",
+    "🖨️ Print 1:1 Cut Sheet (10mm Ruler)": "🖨️ 打印 1:1 裁切图纸（含 10mm 标尺）",
+    "⬇️ Download 1:1 Vector SVG": "⬇️ 下载 1:1 矢量 SVG",
+    "📦 Download POD Order JSON": "📦 下载 POD 印刷订单 JSON",
+    "Base RF": "原厂射频",
+    "Smart RF (1×)": "智能实体 (1×)",
+    "Virtual Only (2×/Hold)": "仅限虚拟 (多击/长按)",
+    "Click any button, wheel slice, or bar slot — or press your physical remote": "点击面板任意按键、色环或滑条 — 或按下实体遥控器",
+    "COLOR KEY:": "颜色图例：",
+    "Show Key": "显示图例",
+    "Hide Key": "隐藏图例",
+    "★ Zone Master → Real Lights": "★ 主控遥控 → 实体灯具",
+    "RF Relay → Master": "射频转发 → 主控",
+    "Hybrid (Lights + Smart Home)": "混合双控 (灯具 + 智能家居)",
+    "Real Physical → Smart Home": "实体遥控 → 智能家居",
+    "Stencil Overlay · Physical RF": "定制贴膜 · 实体射频 (1×)",
+    "Stencil Overlay · Virtual (2×/Hold)": "定制贴膜 · 仅限虚拟 (多击/长按)",
+    "Pure Virtual Smart Base": "纯虚拟智能遥控",
+    "🔒 Master Locked": "🔒 主控已锁定",
+    "🔒 Core 8-Zone Lighting Master (Strictly Read-Only in Smart Home Studio)": "🔒 核心 8 分区灯光主控（在智能家居工坊中严格只读保护）",
+    "Direct editing is disabled on paired bulb masters so your physical house light zones cannot be disrupted. To build a Smart Home stencil for this remote shape, create a separate Stencil Overlay or Virtual Remote copy below:": "为保护已配对的家庭灯具分区，主控实体遥控禁止直接修改。如需基于此型号制作智能家居面板，请在下方新建独立的贴膜副本或虚拟遥控：",
+    "Base Hardware Pairing / Relay Identity:": "底层实体面板配对 / 转发关联：",
+    "Locked Factory Master": "受保护灯具主控"
   },
   "patterns": [
     [
@@ -135,6 +319,152 @@
     [
       "^GUIDED TIP (\\d+) OF (\\d+)$",
       "功能导览 第 $1 / $2 步"
+    ],
+    [
+      "^Slot:\\s*(.+)$",
+      "槽位：$1"
+    ],
+    [
+      "^All Rooms \\((\\d+)\\)$",
+      "全部房间 ($1)"
+    ],
+    [
+      "^2\\. Control Interface on \"(.+)\"$",
+      "2. “$1” 的控制接口"
+    ],
+    [
+      "^3\\. How Should \"(.+)\" Drive (.+)\\?$",
+      "3. “$1” 如何控制 $2？"
+    ],
+    [
+      "^🎚️ Continuous Range Slider \\((.+)\\)$",
+      "🎚️ 连续区间滑条 ($1)"
+    ],
+    [
+      "^🔢 Step-Cycle Increment \\(e\\.g\\. 6-Speed Fan: (.+)\\)$",
+      "🔢 步进循环递增（例如六档风扇：$1）"
+    ],
+    [
+      "^🎯 Go-To Pre-Configured Level / Value \\((.+)\\)$",
+      "🎯 直达预设档位 / 数值 ($1)"
+    ],
+    [
+      "^Start / Min Value \\((.*)\\)$",
+      "起始 / 最小值 ($1)"
+    ],
+    [
+      "^End / Max Value \\((.*)\\)$",
+      "结束 / 最大值 ($1)"
+    ],
+    [
+      "^Low \\((.*)\\)$",
+      "下限 ($1)"
+    ],
+    [
+      "^High \\((.*)\\)$",
+      "上限 ($1)"
+    ],
+    [
+      "^Target Preset Value \\((.+)\\)$",
+      "目标预设值 ($1)"
+    ],
+    [
+      "^Fan Speed \\((\\d+)-Speed / %\\)$",
+      "风扇转速（$1 档 / %）"
+    ],
+    [
+      "^Added (.+)!$",
+      "已添加 $1！"
+    ],
+    [
+      "^Synced (\\d+) ASH/GSH devices!$",
+      "已同步 $1 台 ASH/GSH 设备！"
+    ],
+    [
+      "^🟣 Virtual-Only Gesture Selected \\((.+)\\): Saving this mapping automatically color-codes and restricts this custom remote to Web / Phone QR Virtual Remote use \\(physical 2\\.4 GHz panels only transmit Single-Tap\\)\\.$",
+      "🟣 已选仅限虚拟遥控手势 ($1)：保存此绑定将自动以洋红色标记该自定义遥控器并限制为网页/手机扫码虚拟遥控使用（2.4 GHz 实体面板仅发送单击信号）。"
+    ],
+    [
+      "^Fitness Tip: \"2nd Tap toggles OFF\" is unchecked — this button will only jump to (.+)\\.$",
+      "可用性提示：未勾选“再次单击关闭”——此按键将仅跳转至 $1。"
+    ],
+    [
+      "^SMART HOME REMOTES & PANELS \\((\\d+)\\)$",
+      "智能家居遥控器与面板 ($1)"
+    ],
+    [
+      "^STEP 1 \\u00B7 HARDWARE IDENTITY & SHELL PAIRING$",
+      "第 1 步 · 硬件身份与实体面板配对"
+    ],
+    [
+      "^STEP 2 \\u00B7 SMART DEVICE & CONTROL MAPPINGS \\(ZONE (\\d+)\\)$",
+      "第 2 步 · 智能设备与控制绑定（分区 $1）"
+    ],
+    [
+      "^STEP 3 \\u00B7 STENCIL ARTWORK, LABELS & TOUCH SPLITS$",
+      "第 3 步 · 贴膜标签、图标与触控分区"
+    ],
+    [
+      "^STEP 4 \\u00B7 PRE-FLIGHT FITNESS, QR & 1:1 PRINT / POD$",
+      "第 4 步 · 上线可用性校验、二维码与 1:1 打印"
+    ],
+    [
+      "^(\\d+) Smart Controls Mapped$",
+      "已绑定 $1 项智能控制"
+    ],
+    [
+      "^\\u2605 Zone Master \\((\\d+) Real Zones\\)$",
+      "★ 主控遥控 ($1 个实体分区)"
+    ],
+    [
+      "^Hybrid \\u2192 ([0-9A-Fx]+) \\+ Smart Home$",
+      "混合双控 → $1 + 智能家居"
+    ],
+    [
+      "^RF Relay \\u2192 ([0-9A-Fx]+)$",
+      "射频转发 → $1"
+    ]
+  ],
+  "fragments": [
+    [
+      "Include OFF step in cycle",
+      "循环中包含关闭 (OFF) 档"
+    ],
+    [
+      "Smart Toggle OFF if pressed when already at",
+      "若已处于该预设值则再次单击关闭："
+    ],
+    [
+      "Virtual-Only Remote Gesture Selected:",
+      "已选择仅限虚拟遥控手势："
+    ],
+    [
+      "Physical 2.4 GHz MiBoxer panels only support",
+      "2.4 GHz 实体面板仅支持"
+    ],
+    [
+      "Saving Double/Triple/Long-Hold automatically color-codes and restricts this custom remote to",
+      "保存双击/三击/长按将自动以洋红色标识该遥控器并限制为"
+    ],
+    [
+      "Saved Virtual-Only Rule:",
+      "已保存虚拟专属规则："
+    ],
+    [
+      "Saved Smart Home Rule:",
+      "已保存智能家居规则："
+    ],
+    [
+      "Step Cycle",
+      "步进循环"
+    ],
+    [
+      "2nd Tap = Off",
+      "再按关闭"
+    ],
+    [
+      "Cycle Modes",
+      "循环模式"
     ]
   ]
 }

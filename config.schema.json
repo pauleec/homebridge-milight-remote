@@ -4,7 +4,7 @@
   "singular": true,
   "customUi": true,
   "customUiPath": "./homebridge-ui",
-  "headerDisplay": "Configure your ESP32 Mi-Light Hub, HomeKit/Alexa lighting sync, and 3D Smart Home Studio using the visual controls or standard GUI settings tab.",
+  "headerDisplay": "Configure your ESP32 MiBoxer Hub, HomeKit/Alexa lighting sync, and 3D Smart Home Studio using the visual controls or standard GUI settings tab.",
   "footerDisplay": "Click SAVE below after changing settings, then restart Homebridge to apply accessory changes.",
   "schema": {
     "type": "object",
@@ -12,19 +12,19 @@
       "name": {
         "title": "Platform Name",
         "type": "string",
-        "default": "Mi-Light Studio Hub",
+        "default": "MiBoxer Studio Hub",
         "required": true
       },
       "hubUrl": {
-        "title": "ESP32 Mi-Light Hub URL",
-        "description": "IP address or hostname of your ESP32/ESP8266 Mi-Light Hub (e.g. http://192.168.7.121).",
+        "title": "ESP32 MiBoxer Hub URL",
+        "description": "IP address or hostname of your ESP32/ESP8266 MiBoxer Hub (e.g. http://192.168.7.121).",
         "type": "string",
         "default": "http://192.168.7.121",
         "required": true
       },
       "exposeLights": {
         "title": "Expose Hub Lighting Zones to HomeKit & Alexa",
-        "description": "Automatically imports paired Mi-Light / MiBoxer lighting zones from your Hub as native HomeKit RGB+CCT lights.",
+        "description": "Automatically imports paired MiBoxer lighting zones from your Hub as native HomeKit RGB+CCT lights.",
         "type": "boolean",
         "default": true
       },
@@ -141,7 +141,7 @@
   "layout": [
     {
       "type": "fieldset",
-      "title": "1. ESP32 Mi-Light Hub & Lighting Zones",
+      "title": "1. ESP32 MiBoxer Hub & Lighting Zones",
       "expandable": false,
       "items": [
         "name",

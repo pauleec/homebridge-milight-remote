@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect x="6" y="6" width="244" height="244" rx="52" fill="#ffffff" stroke="#e2e8f0" stroke-width="6"/>
+  <!-- Futlight MiBOXER geometric 'M' signal arch + crimson dot -->
+  <g transform="translate(0, -10)">
+    <path d="M56 138 V84 C56 72 65 64 76 64 C85 64 92 69 96 77 C100 69 107 64 116 64 C127 64 136 72 136 84 V138"
+          fill="none" stroke="#E60012" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="96" y1="82" x2="96" y2="138" stroke="#E60012" stroke-width="17" stroke-linecap="round"/>
+    <line x1="168" y1="92" x2="168" y2="138" stroke="#E60012" stroke-width="17" stroke-linecap="round"/>
+    <circle cx="168" cy="67" r="10.5" fill="#E60012"/>
+    <!-- Subtle 4-color RGBW accent bar under Mi emblem -->
+    <rect x="188" y="64" width="14" height="16" rx="4" fill="#E60012"/>
+    <rect x="188" y="84" width="14" height="16" rx="4" fill="#00A0E9"/>
+    <rect x="188" y="104" width="14" height="16" rx="4" fill="#22AC38"/>
+    <rect x="188" y="124" width="14" height="16" rx="4" fill="#F39800"/>
+  </g>
+  <!-- Official MiBOXER geometric wordmark -->
+  <text x="128" y="196" text-anchor="middle" font-family="'Montserrat','Segoe UI','Helvetica Neue',Arial,sans-serif" font-weight="900" font-size="40" letter-spacing="1">
+    <tspan fill="#E60012">Mi</tspan><tspan fill="#231815">BOXER</tspan>
+  </text>
+  <text x="128" y="222" text-anchor="middle" font-family="'Segoe UI',Arial,sans-serif" font-weight="700" font-size="15" letter-spacing="4.5" fill="#64748b">STUDIO</text>
+</svg>

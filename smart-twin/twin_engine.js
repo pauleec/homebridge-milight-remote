@@ -1364,7 +1364,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         req.on('error', () => {}); req.write(body); req.end();
       } catch (_) {}
     } else if (rule.targetType === 'homebridge_hap' && rule.hapTarget) {
-      this.hapBinder.executeHapTarget(rule.hapTarget, rule.hapOperation || 'follow', incomingAct, pct, deg);
+      this.hapBinder.executeHapTarget(rule.hapTarget, rule.hapOperation || 'follow', incomingAct, pct, deg, rule.ruleSpec || null);
     } else if (rule.targetType === 'apple_tv_proxy') {
       this.emit('appleHomeProxyEvent', {
         proxyId: rule.proxyId || `proxy_${rule.remoteHex}_z${rule.zone}`,
@@ -1492,7 +1492,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       } else if (req.method === 'GET' && u.pathname === '/api/real_devices') {
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ devices: await this.listRealHomebridgeDevices(u.searchParams.get('sandboxes') === '1'), externalHomeKitLan: this.externalHomeKitLan || [] }));
       } else if (req.method === 'POST' && u.pathname === '/api/test_rule') {
-        const b = await readJson(); if (b && b.rule) this.executeSingleRealRule(b.rule, b.rule.control === '*' ? 'on' : (b.rule.control || 'on'), 180);
+        const b = await readJson(); if (b && b.rule) this.executeSingleRealRule(b.rule, b.rule.control === '*' ? 'on' : (b.rule.control || 'on'), (b.rule.ruleSpec && typeof b.rule.ruleSpec.testPct === 'number') ? Math.round((b.rule.ruleSpec.testPct / 100) * 255) : 180);
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true }));
       } else if (req.method === 'GET' && (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js')) {
         const jsFile = path.join(__dirname, u.pathname.slice(1));

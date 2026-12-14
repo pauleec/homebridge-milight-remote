@@ -180,6 +180,53 @@ function classifyEcosystemSource(serial, mfr, bridgeName) {
   return { source: 'homebridge_native', badge: 'Native HB' };
 }
 
+
+function buildNormalizedControlsForHap(d) {
+  const ctrls = [];
+  const k = d.kind;
+  if (k === 'lock') {
+    ctrls.push({ id: 'lock_toggle', label: 'Lock / Unlock Toggle', type: 'binary', actions: ['toggle', 'lock', 'unlock'] });
+  } else if (k === 'garage') {
+    ctrls.push({ id: 'door_toggle', label: 'Open / Close Door', type: 'binary', actions: ['toggle', 'open', 'close'] });
+  } else if (k === 'security') {
+    ctrls.push({ id: 'alarm_mode', label: 'Security Mode', type: 'enum', options: ['Stay', 'Away', 'Night', 'Disarm'] });
+  } else if (k === 'thermostat' || k === 'heater_cooler') {
+    ctrls.push({ id: 'target_temp', label: 'Target Temperature', type: 'range', min: 16, max: 30, step: 1, unit: '°C', defaultSteps: 5, defaultPreset: 21 });
+    ctrls.push({ id: 'hvac_mode', label: 'HVAC Mode Cycle (Cool/Heat/Auto)', type: 'enum', options: ['Off', 'Heat', 'Cool', 'Auto'] });
+    ctrls.push({ id: 'power', label: 'Power On / Off', type: 'binary', actions: ['toggle', 'on', 'off'] });
+  } else if (k === 'fan' || k === 'purifier') {
+    if (d.rotIid) {
+      ctrls.push({ id: 'speed', label: k === 'fan' ? 'Fan Speed (6-Speed / %)' : 'Airflow Speed', type: 'range', min: 0, max: 100, step: 17, unit: '%', defaultSteps: 6, defaultPreset: 50 });
+    }
+    if (d.swingIid) ctrls.push({ id: 'oscillate', label: 'Oscillation / Swing', type: 'binary', actions: ['toggle'] });
+    if (d.purStateIid) ctrls.push({ id: 'auto_mode', label: 'Auto / Manual Purify Mode', type: 'binary', actions: ['toggle'] });
+    ctrls.push({ id: 'power', label: 'Power On / Off', type: 'binary', actions: ['toggle', 'on', 'off'] });
+  } else if (k === 'humidifier') {
+    ctrls.push({ id: 'humidity', label: 'Target Humidity', type: 'range', min: 30, max: 80, step: 10, unit: '%', defaultSteps: 5, defaultPreset: 55 });
+    ctrls.push({ id: 'power', label: 'Power On / Off', type: 'binary', actions: ['toggle', 'on', 'off'] });
+  } else if (k === 'cover') {
+    ctrls.push({ id: 'position', label: 'Open Position', type: 'range', min: 0, max: 100, step: 25, unit: '%', defaultSteps: 4, defaultPreset: 50 });
+    ctrls.push({ id: 'cover_toggle', label: 'Open / Close Toggle', type: 'binary', actions: ['toggle', 'open', 'close'] });
+  } else if (k === 'tv') {
+    ctrls.push({ id: 'power', label: 'TV Power', type: 'binary', actions: ['toggle', 'on', 'off'] });
+    if (d.tvInputIid) ctrls.push({ id: 'input_cycle', label: 'Cycle HDMI / App Source', type: 'enum', options: ['HDMI 1', 'HDMI 2', 'Apple TV', 'Streaming'] });
+  } else if (k === 'light') {
+    if (d.briIid) ctrls.push({ id: 'brightness', label: 'Brightness Level', type: 'range', min: 0, max: 100, step: 20, unit: '%', defaultSteps: 5, defaultPreset: 75 });
+    if (d.cctIid) ctrls.push({ id: 'color_temp', label: 'White Warmth (CCT)', type: 'range', min: 2700, max: 6500, step: 750, unit: 'K', defaultSteps: 5, defaultPreset: 4000 });
+    if (d.hueIid) ctrls.push({ id: 'hue', label: 'RGB Color Hue', type: 'range', min: 0, max: 360, step: 60, unit: '°', defaultSteps: 6, defaultPreset: 200 });
+    ctrls.push({ id: 'power', label: 'Power On / Off', type: 'binary', actions: ['toggle', 'on', 'off'] });
+  } else {
+    ctrls.push({ id: 'power', label: k === 'valve' ? 'Water Flow On / Off' : 'Power On / Off', type: 'binary', actions: ['toggle', 'on', 'off'] });
+  }
+  return ctrls;
+}
+
+function classifyCrystalCategory(kind) {
+  if (['light', 'cover', 'switch', 'tv'].includes(kind)) return { category: 'lights_shades', rgb: kind === 'cover' ? '139, 92, 246' : (kind === 'tv' ? '168, 85, 247' : '14, 165, 233') };
+  if (['thermostat', 'heater_cooler', 'fan', 'purifier', 'humidifier'].includes(kind)) return { category: 'climate_air', rgb: kind === 'fan' ? '20, 184, 166' : '6, 182, 212' };
+  return { category: 'locks_safety', rgb: ['lock', 'garage', 'security'].includes(kind) ? '16, 185, 129' : '56, 189, 248' };
+}
+
 class UniversalHapBinder {
   constructor(opts = {}) {
     this.getPin = opts.getPin || (() => '031-45-154');
@@ -419,7 +466,9 @@ class UniversalHapBinder {
     }, this.coalesceMs);
   }
 
-  executeHapTarget(ht, operation, incomingAct, pct, deg) {
+  executeHapTarget(ht, operation, incomingAct, pct, deg, ruleSpec = null) {
+    if (ruleSpec && typeof pct === 'number' && ruleSpec.behaviorMode === 'slider_range' && ruleSpec.minVal !== undefined && ruleSpec.maxVal !== undefined) { const lo = Number(ruleSpec.minVal), hi = Number(ruleSpec.maxVal); pct = Math.round(lo + (Math.max(0, Math.min(100, pct)) / 100) * (hi - lo)); }
+    if (ruleSpec && ruleSpec.behaviorMode === 'preset_jump' && ruleSpec.presetVal !== undefined) { pct = Number(ruleSpec.presetVal); }
     if (!ht || !ht.aid) return;
     const aid = Number(ht.aid);
     const mode = operation || 'follow';
@@ -537,7 +586,7 @@ class UniversalHapBinder {
       }
     } else if (ht.posIid) {
       // WindowCovering / Motorized Window / Motorized Door
-      let tp = mode === 'open' ? 100 : (mode === 'close' ? 0 : (isOffCmd ? 0 : (isNightCmd ? 15 : (act === 'on' ? 100 : (act === 'set_white' ? 50 : pct)))));
+      let tp = (ruleSpec && ['slider_range','preset_jump'].includes(ruleSpec.behaviorMode)) ? pct : (mode === 'open' ? 100 : (mode === 'close' ? 0 : (isOffCmd ? 0 : (isNightCmd ? 15 : (act === 'on' ? 100 : (act === 'set_white' ? 50 : pct))))));
       ch.push({ iid: ht.posIid, value: Math.max(0, Math.min(100, tp)) });
     } else if (ht.actIid) {
       // Irrigation Valve / Garden Faucet / Smart TV

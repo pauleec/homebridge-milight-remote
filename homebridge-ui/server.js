@@ -185,6 +185,21 @@ const stampHbFacia = (facia, extraHasNonMiLight = false) => {
         return { error: 'Unknown op ' + op };
       } catch (e) { return { error: e.message }; }
     });
+    
+    this.onRequest('/duplex-health', async () => {
+      const persistDir = path.join(this.homebridgeStoragePath, 'persist');
+      const readJsonSafe = (fn) => {
+        try {
+          const fp = path.join(persistDir, fn);
+          return fs.existsSync(fp) ? JSON.parse(fs.readFileSync(fp, 'utf8')) : null;
+        } catch (_) { return null; }
+      };
+      return {
+        alexa_sh: readJsonSafe('alexa-duplex-health.json'),
+        google_sh: readJsonSafe('gsh-duplex-health.json')
+      };
+    });
+
     this.ready();
   }
 

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <title>MiBoxer Remote Studio, Mapper &amp; 3D Smart Home</title>
 <style>
-  :root { --bg:#ffffff; --surface:#f8fafc; --stage:#f1f5f9; --border:#e2e8f0; --border-strong:#cbd5e1; --text:#1e293b; --muted:#64748b; --hb-orange:#ea580c; --hb-amber:#f59e0b; --hb-amber-bg:#fff7ed; --rf:#16a34a; --rf-bg:#dcfce7; --ui:#d97706; --ui-bg:#fef3c7; --blue:#0284c7; }
+  :root { --bg:#ffffff; --surface:#f8fafc; --stage:#f1f5f9; --border:#e2e8f0; --border-strong:#cbd5e1; --text:#1e293b; --muted:#64748b; --hb-orange:#7c3aed; --hb-amber:#8b5cf6; --hb-amber-bg:#f5f3ff; --rf:#16a34a; --rf-bg:#dcfce7; --ui:#d97706; --ui-bg:#fef3c7; --blue:#0284c7; }
   * { box-sizing:border-box; }
   body { margin:0; padding:6px 4px 12px; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; font-size:13px; line-height:1.45; }
   .nav-bar { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; margin-bottom:12px; background:var(--surface); border:1px solid var(--border); border-radius:9px; }
   .tabs { display:flex; gap:5px; flex-wrap:wrap; }
   .tab-btn { background:#fff; color:var(--text); border:1px solid var(--border-strong); border-radius:7px; padding:6px 11px; font-size:12px; font-weight:700; cursor:pointer; }
   .tab-btn.active { background:var(--hb-orange); border-color:var(--hb-orange); color:#fff; }
-  .ext-btn { color:var(--hb-orange); font-size:11.5px; font-weight:700; text-decoration:none; padding:5px 10px; border-radius:7px; border:1px solid #fdba74; background:var(--hb-amber-bg); }
+  .ext-btn { color:var(--hb-orange); font-size:11.5px; font-weight:700; text-decoration:none; padding:5px 10px; border-radius:7px; border:1px solid #c4b5fd; background:var(--hb-amber-bg); }
   .status-strip { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 12px; margin-bottom:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px; font-size:12px; }
   .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; }
   .dot.rf { background:var(--rf); } .dot.ui { background:var(--hb-amber); }
@@ -201,36 +201,126 @@
   .hb3d-pill.lbl-on { background: rgba(2,132,199,0.28); border-color: #38bdf8; color: #7dd3fc; }
 
 </style>
+<script>
+;(function(){
+  try {
+    document.documentElement.setAttribute('data-mlrs-tier', 'hb');
+    document.addEventListener('DOMContentLoaded', function() {
+      var nav = document.querySelector('.nav-bar');
+      if (nav && !document.getElementById('mlrsHbTierBadge')) {
+        var b = document.createElement('span');
+        b.id = 'mlrsHbTierBadge';
+        b.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:rgba(124,58,237,0.14);border:1px solid rgba(124,58,237,0.45);color:#6d28d9;font-size:11px;font-weight:800;letter-spacing:0.02em;';
+        b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;background:#0284c7;color:#fff;font-size:11.5px;font-weight:800;margin-right:6px;'; b.textContent = '\uD83C\uDFE0 Smart Home Studio';
+        nav.insertBefore(b, nav.firstChild);
+      }
+      var qRem = new URLSearchParams(window.location.search).get('remote');
+      if (qRem) window.__MLRS_INITIAL_REMOTE_HEX = qRem.toUpperCase();
+    });
+  } catch (_) {}
+})();
+</script>
 </head>
 <body>
+<style>
+  #mlrsHbTierBadge, #hbCustomShowcaseBanner { display: none !important; }
+  .mbx-unified-topbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    padding: 8px 14px; margin: 0 0 10px 0; border-radius: 14px;
+    background: var(--card, #ffffff); border: 1px solid rgba(148,163,184,0.3);
+    box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+  }
+  .mbx-ut-left, .mbx-ut-center, .mbx-ut-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mbx-ut-right { padding-right: 150px; }
+  .mbx-primary-seg {
+    display: inline-flex; gap: 4px; padding: 3px; border-radius: 10px;
+    background: rgba(148,163,184,0.13); border: 1px solid rgba(148,163,184,0.22);
+  }
+  .mbx-primary-seg .tab-btn {
+    border: 0 !important; border-radius: 8px !important; padding: 6px 13px !important;
+    font-size: 12.5px !important; font-weight: 800 !important; background: transparent; cursor: pointer;
+  }
+  /* CRYSTAL_TOPBAR_POLISH */
+  .mbx-unified-topbar { background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(248,250,252,0.92)) !important; box-shadow: 0 6px 18px -6px rgba(15,23,42,0.09), inset 0 1px 0 #ffffff !important; border-bottom: 2px solid rgba(148,163,184,0.35) !important; }
+  .mbx-primary-seg { background: linear-gradient(180deg, #e2e8f0, #f1f5f9) !important; box-shadow: inset 0 1px 3px rgba(15,23,42,0.08) !important; padding: 3.5px !important; border-radius: 11px !important; }
+  .mbx-primary-seg .tab-btn.active { background: radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.32), transparent 50%), linear-gradient(180deg, #0ea5e9, #0284c7) !important; border-bottom: 2px solid #075985 !important; text-shadow: 0 1px 1px rgba(15,23,42,0.18) !important;
+    background: #0284c7 !important; color: #ffffff !important; box-shadow: 0 2px 6px rgba(2,132,199,0.28);
+  }
+  .mbx-tools-dd { position: relative; display: inline-block; }
+  .mbx-tools-panel {
+    display: none; position: absolute; right: 0; top: calc(100% + 6px); min-width: 245px; z-index: 9999;
+    background: var(--card, #ffffff); border: 1px solid rgba(148,163,184,0.35); border-radius: 12px;
+    padding: 6px; box-shadow: 0 12px 28px rgba(15,23,42,0.18);
+  }
+  .mbx-tools-dd.open .mbx-tools-panel { display: flex; flex-direction: column; gap: 3px; }
+  .mbx-tools-item {
+    appearance: none; border: 0; background: transparent; color: inherit; text-align: left;
+    padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; width: 100%;
+  }
+  .mbx-tools-item:hover { background: rgba(2,132,199,0.1); color: #0284c7; }
+  .mbx-rf-mini {
+    display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.28); font-size: 11px; font-weight: 700;
+  }
+</style>
+<div class="mbx-unified-topbar" id="miboxerLinkedBar">
+  <div class="mbx-ut-left">
+    <svg viewBox="0 0 120 36" width="72" height="22" style="flex-shrink:0;border-radius:6px;background:#fff;padding:1px 4px;border:1px solid rgba(148,163,184,0.35);"><text x="60" y="25" text-anchor="middle" font-family="Segoe UI,Helvetica Neue,Arial,sans-serif" font-weight="900" font-size="21" letter-spacing="0.4"><tspan fill="#E60012">Mi</tspan><tspan fill="#231815">BOXER</tspan></text></svg>
+    <span class="mbx-rf-mini" title="Green = Physical 2.4 GHz RF | Amber = UI Click">
+      <i class="dot rf"></i><i class="dot ui"></i>
+      <span id="mbHdrPill">2.4 GHz Live</span>
+    </span>
+  </div>
+
+  <div class="mbx-ut-center">
+    <div class="mbx-primary-seg">
+      <button type="button" class="tab-btn active" id="tbtn_remotes" onclick="switchTab('remotes')">&#x1F39B;&#xFE0F; <span id="mbTabRemLbl">Remotes &amp; Stencils</span> (<span id="remCount">0</span>)</button>
+      <button type="button" class="tab-btn" id="tbtn_3d" onclick="switchTab('3d')">&#x1F3E0; <span id="mbTab3dLbl">3D Smart Home</span></button>
+    </div>
+
+    <div class="mbx-tools-dd" id="mbxToolsDropdownWrap">
+      <button type="button" class="btn" onclick="document.getElementById('mbxToolsDropdownWrap').classList.toggle('open')">&#x1F9F0; <span id="mbToolsBtnLbl">Tools &amp; Advanced</span> &#x25BE;</button>
+      <div class="mbx-tools-panel" onclick="document.getElementById('mbxToolsDropdownWrap').classList.remove('open')">
+        <button type="button" class="mbx-tools-item" onclick="openHbStencilDesigner()"><span>&#x1F3A8; Fullscreen Stencil Studio</span></button>
+        <button type="button" class="mbx-tools-item" onclick="syncHubRemotesNow()"><span>&#x1F504; Sync Remotes from Hub</span></button>
+        <button type="button" class="mbx-tools-item" id="tbtn_sandbox" onclick="switchTab('sandbox')"><span>&#x1F3AF; 3D Sandbox Zone Matrix</span></button>
+        <button type="button" class="mbx-tools-item" id="tbtn_real" onclick="switchTab('real')"><span>&#x26A1; Advanced Rule Table</span></button>
+        <button type="button" class="mbx-tools-item" id="tbtn_settings" onclick="switchTab('settings')"><span>&#x2699;&#xFE0F; Plugin Settings (Config)</span></button>
+        <div style="height:1px;background:rgba(148,163,184,0.25);margin:3px 0"></div>
+        <button type="button" class="mbx-tools-item" id="hbOpenHubBtn" onclick="window.open((cfgObj.hubUrl||'http://192.168.7.121')+'/#/remotes','_blank')"><span>&#x2197; ESP32 Hub (#/remotes)</span></button>
+        <button type="button" class="mbx-tools-item" id="hbTwinFullLink" onclick="openSingletonTwin()"><span>&#x2197; Pop Out Fullscreen 3D (:8588)</span></button>
+        <button type="button" class="mbx-tools-item" id="btnToggleWidth" onclick="toggleModalWidth()"><span>&#x2194; Toggle Wide / Standard View</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="mbx-ut-right">
+    <span id="globalFeed" style="font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">192.168.7.121 Ready</span>
+  </div>
+</div>
+<script>
+(function(){
+  document.addEventListener("click", function(e) {
+    var dd = document.getElementById("mbxToolsDropdownWrap");
+    if (dd && !dd.contains(e.target)) dd.classList.remove("open");
+  });
+  var z = String(localStorage.getItem("mlrs_ui_lang_v1") || navigator.language || "en").toLowerCase();
+  if (z.startsWith("zh")) {
+    var hant = z.includes("hant") || z.includes("hk") || z.includes("tw");
+    var m = {
+      mbHdrPill: hant ? "2.4 GHz \u5728\u7dda" : "2.4 GHz \u5728\u7ebf",
+      mbTabRemLbl: hant ? "\u9059\u63a7\u8207\u9762\u677f" : "\u9065\u63a7\u4e0e\u9762\u677f",
+      mbTab3dLbl: hant ? "3D \u667a\u6167\u5bb6\u5ead" : "3D \u667a\u80fd\u5bb6\u5c45",
+      mbToolsBtnLbl: hant ? "\u5de5\u5177\u8207\u9032\u968e" : "\u5de5\u5177\u4e0e\u9ad8\u7ea7"
+    };
+    Object.keys(m).forEach(function(id){ var el = document.getElementById(id); if (el) el.textContent = m[id]; });
+  }
+})();
+</script>
 <div class="hb-app-frame">
-<div id="hbCustomShowcaseBanner" style="margin:10px 14px 4px;"></div>
-<div class="nav-bar">
-  <div class="tabs">
-    <button type="button" class="tab-btn active" id="tbtn_remotes" onclick="switchTab('remotes')">🎛️ 1. Remotes (<span id="remCount">0</span>)</button>
-    <button type="button" class="tab-btn" id="tbtn_sandbox" onclick="switchTab('sandbox')">🎯 2. 3D Sandbox Mapper</button>
-    <button type="button" class="tab-btn" id="tbtn_real" onclick="switchTab('real')">⚡ 3. Real-World Mapper</button>
-    <button type="button" class="tab-btn" id="tbtn_3d" onclick="switchTab('3d')">🏠 4. 3D Smart Home</button>
-    <button type="button" class="tab-btn" id="tbtn_settings" onclick="switchTab('settings')">⚙️ 5. Plugin Settings (GUI)</button>
-  </div>
-  <div style="display:flex;gap:6px;align-items:center">
-    <button type="button" class="btn" onclick="syncHubRemotesNow()">🔄 Sync Hub Remotes</button>
-    <button type="button" class="btn" id="hbOpenHubBtn" onclick="window.open((cfgObj.hubUrl||'http://milight-hub.local')+'/#/remotes','_blank')">Hub #/remotes ↗</button>
-    <button type="button" class="btn" onclick="openHbStencilDesigner()">🎨 Stencil Studio</button>
-    <button type="button" class="btn" id="btnToggleWidth" onclick="toggleModalWidth()">↔ Standard Width</button>
-    <button type="button" id="hbTwinFullLink" class="ext-btn" style="cursor:pointer" onclick="openSingletonTwin()">Pop Out Fullscreen 3D (:8588) ↗</button>
-  </div>
-</div>
-
-<div class="status-strip">
-  <div style="display:flex;gap:14px;align-items:center">
-    <span><i class="dot rf"></i><b>Green</b> = Physical Remote RF</span>
-    <span><i class="dot ui"></i><b>Amber</b> = Plugin UI Click</span>
-  </div>
-  <span id="globalFeed" style="font-family:monospace;font-size:11.5px;color:var(--muted)">Listening to Dual-Radio Hub...</span>
-</div>
-
-<div id="tab_remotes">
+<div id="hbCustomShowcaseBanner"></div>
+<div id="tab_remotes"><style>#tab_remotes > .hb-cockpit { display: none !important; }</style><div id="hbSmartWorkbenchHost" style="margin:6px 0 12px"></div>
   <div class="hb-cockpit">
     <!-- Left Frame: Compact Remote Selector List -->
     <div class="hb-pane">
@@ -343,7 +433,7 @@
         <div><label>Rule Label</label><input id="rwName" placeholder="e.g. B8 Zone 2 -> Open Patio Blind"></div>
       </div>
       <div id="rwDynamicFields" style="margin-top:10px"></div>
-      <div style="margin-top:12px;display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary" onclick="addRealWorldRule()">+ Save Real-World Rule</button></div>
+      <div style="margin-top:12px;display:flex;justify-content:flex-end"><button type="button" class="btn btn-primary" onclick="openHbCrystalRuleMapper()" style="background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;border:0;margin-right:8px">💎 Crystal-Tile Device &amp; Control Picker</button><button type="button" class="btn btn-primary" onclick="addRealWorldRule()">+ Save Real-World Rule</button></div>
     </div>
     <div style="margin-top:14px"><div style="font-weight:800;font-size:12.5px;margin-bottom:6px">Active Real-World Rules (<span id="rwCount">0</span>)</div><div id="rwRulesList"></div></div>
   </div>
@@ -406,7 +496,7 @@
   </div>
   <div class="grid-2" style="margin-top:10px">
     <div><label>HomeKit Exposure Mode</label><select id="exposureMode"><option value="none">Hidden / Clean UI (Recommended)</option><option value="stateless">Stateless Programmable Buttons</option></select></div>
-    <div><label>ESP32 Mi-Light Hub URL</label><input id="hubUrl" value="http://milight-hub.local"></div>
+    <div><label>ESP32 MiBoxer Hub URL</label><input id="hubUrl" value="http://milight-hub.local"></div>
   </div>
   <div id="cfgStatus" style="margin-top:8px;font-size:11.5px;color:var(--rf);font-weight:700"></div>
 </div></div>
@@ -417,7 +507,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px">
       <div>
         <div style="font-size:15px;font-weight:800" id="hbmTitle">Gestures &amp; Segmented Ring / Slider Configurator</div>
-        <div style="font-size:11.5px;color:var(--muted)">Two-way synced with ESP32 Mi-Light Hub &amp; MQTT Discovery</div>
+        <div style="font-size:11.5px;color:var(--muted)">Two-way synced with ESP32 MiBoxer Hub &amp; MQTT Discovery</div>
       </div>
       <button type="button" class="btn" onclick="closeHbMacroModal()">Close</button>
     </div>
@@ -548,7 +638,7 @@ const apiReq = async (route, body) => {
   return r.json();
 };
 
-let cfgObj = { platform:'MiLightStudioHub', name:'Mi-Light Studio Hub', mqttHost:'127.0.0.1', mqttPort:1883, hubUrl:'http://milight-hub.local', exposureMode:'none', enableSmartHomeTwin:true, twinPort:8588, haDiscovery:true };
+let cfgObj = { platform:'MiLightStudioHub', name:'MiBoxer Studio Hub', mqttHost:'127.0.0.1', mqttPort:1883, hubUrl:'http://milight-hub.local', exposureMode:'none', enableSmartHomeTwin:true, twinPort:8588, haDiscovery:true };
 let remotes=[], activeZoneByDev={}, lastSeenSeq=-1, localUiSuppress={}, learnModeActive=false, m3dRemIdx=0, isWideModal=true;
 let routingState = { sandboxEnabled:true, sandboxBindings:[], realRules:[] }, realHbDevices=[];
 
@@ -651,7 +741,7 @@ async function initUi() {
     try {
       try { homebridge.hideSchemaForm(); } catch (_) {}
       const l = await homebridge.getPluginConfig();
-      window.__hbFullCfgList = (Array.isArray(l) && l.length) ? l : [Object.assign({ platform: 'MiLightStudioHub', name: 'Mi-Light Studio Hub' }, cfgObj)];
+      window.__hbFullCfgList = (Array.isArray(l) && l.length) ? l : [Object.assign({ platform: 'MiLightStudioHub', name: 'MiBoxer Studio Hub' }, cfgObj)];
       cfgObj = Object.assign(cfgObj, window.__hbFullCfgList[0]);
       if (typeof homebridge.addEventListener === 'function') {
         homebridge.addEventListener('configChanged', (ev) => {
@@ -765,6 +855,21 @@ function openHbStencilDesigner(devIdOverride) {
   const devId = getDevId(r), hex = getHex(devId), vm = r.visual_model || r.model || 'B8';
   const mod = (window.MiBoxerCatalog && MiBoxerCatalog.MODELS.find((m) => m.id === vm)) || MiBoxerCatalog.MODELS[0];
   MiLightRemoteStudio.openFaciaDesigner({
+      platform: 'hb',
+      fetchSmartTargets: async () => { const res = await apiReq('/real-devices').catch(() => ({})); return Array.isArray(res) ? res : ((res && res.devices) || realHbDevices || []); },
+      onTestSmartRule: async (sel) => { if (sel.hapTarget) await apiReq('/test-rule', { rule: { id: 'hb_preview', targetType: 'homebridge_hap', control: 'on', hapTarget: sel.hapTarget, ruleSpec: sel } }); },
+      onSaveSmartRule: async (sel, ctx) => {
+        if (!sel.hapTarget) return;
+        routingState.realRules = (routingState.realRules || []).filter(x => !(x.remoteHex === ctx.hexId && Number(x.zone) === Number(ctx.activeZone ?? 1) && x.slotKey === ctx.slotKey));
+        routingState.realRules.push({
+          id: 'rw_' + Date.now(), enabled: true, remoteHex: ctx.hexId, zone: Number(ctx.activeZone ?? 1),
+          slotKey: ctx.slotKey, control: ctx.slotKey || 'on', gesture: sel.gesture || 'single',
+          virtualOnly: Boolean(sel.virtualOnly), targetType: 'homebridge_hap', hapTarget: sel.hapTarget,
+          ruleSpec: sel, name: (sel.virtualOnly ? '\u{1F7E3} [VIRTUAL] ' : '') + ctx.hexId + ' Z' + (ctx.activeZone ?? 1) + ' [' + ctx.slotKey + '] \u2192 ' + sel.deviceName + ' (' + sel.summary + ')'
+        });
+        await apiReq('/routing-save', routingState);
+        renderRealRulesList();
+      },
     hubUrl: cfgObj.hubUrl || 'http://milight-hub.local',
     model: mod,
     hexId: hex,
@@ -931,7 +1036,67 @@ function switchHbSubTab(name) {
   });
 }
 
+
+let __hbWbInst = null;
+function syncHbSmartWorkbench() {
+  const host = document.getElementById('hbSmartWorkbenchHost');
+  if (!host || !window.MiLightRemoteStudio || !window.MiLightRemoteStudio.mountSmartHomeWorkbench) return;
+  (remotes || []).forEach((r) => { if (!r.hex) r.hex = getHex(getDevId(r)); });
+  if (!__hbWbInst) {
+    __hbWbInst = MiLightRemoteStudio.mountSmartHomeWorkbench(host, {
+      platform: 'hb',
+      getRemotes: () => remotes || [],
+      getRules: () => (routingState && routingState.realRules) || [],
+      onSelectRemote: (r) => { if (r) hbSelectedDevId = getDevId(r); },
+      fetchTargets: async () => { const res = await apiReq('/real-devices').catch(() => ({})); return Array.isArray(res) ? res : ((res && res.devices) || realHbDevices || []); },
+      onTestRule: async (sel) => { if (sel.hapTarget) await apiReq('/test-rule', { rule: { id: 'hb_wb_test', targetType: 'homebridge_hap', control: 'on', hapTarget: sel.hapTarget, ruleSpec: sel } }); },
+      onSaveRule: async (rem, zone, slotKey, sel) => {
+        if (!sel.hapTarget) return;
+        routingState.realRules = (routingState.realRules || []).filter((x) => !(String(x.remoteHex || '').toUpperCase() === String(rem.hex || '').toUpperCase() && Number(x.zone) === Number(zone) && String(x.control || '').replace(/_(double|triple|hold)$/, '') === slotKey));
+        routingState.realRules.push({
+          id: 'rw_' + Date.now(), enabled: true, remoteHex: rem.hex, zone: Number(zone),
+          control: sel.gesture && sel.gesture !== 'single' ? (slotKey + '_' + sel.gesture) : slotKey,
+          gesture: sel.gesture || 'single', virtualOnly: Boolean(sel.virtualOnly),
+          targetType: 'homebridge_hap', hapTarget: sel.hapTarget, ruleSpec: sel,
+          name: (sel.virtualOnly ? '\uD83D\uDFE3 [VIRTUAL] ' : '') + rem.hex + ' Z' + zone + ' [' + slotKey + '] \u2192 ' + sel.deviceName + ' (' + sel.summary + ')'
+        });
+        await apiReq('/routing-save', routingState);
+        renderRealRulesList();
+      },
+      onDeleteRule: async (ruleId) => {
+        routingState.realRules = (routingState.realRules || []).filter((x) => x.id !== ruleId);
+        await apiReq('/routing-save', routingState);
+        renderRealRulesList();
+      },
+      onCreateCustomRemote: async ({ baseRem, virtualOnly }) => {
+        const bMod = (baseRem && (baseRem.visual_model || baseRem.model)) || 'B8';
+        const randId = Math.floor(0x5100 + Math.random() * 0x2E00);
+        const newHex = getHex(randId);
+        const newName = (virtualOnly ? '[Virtual] ' : 'Smart ') + ((baseRem && baseRem.name) || bMod);
+        const facia = { enabled: true, managed_by: 'smarthome', managed_platform: 'hb', virtual_only: Boolean(virtualOnly), pads: {} };
+        const item = { device_id: randId, id: randId, hex: newHex, name: newName, remote_type: 'fut089', visual_model: bMod, num_zones: 8, linked_device_id: (!virtualOnly && baseRem) ? getDevId(baseRem) : 0, linked_hex_id: (!virtualOnly && baseRem) ? baseRem.hex : '', virtual_only: Boolean(virtualOnly), is_virtual_base: Boolean(virtualOnly), facia };
+        remotes.push(item);
+        await apiReq('/remotes-upsert', item).catch(() => {});
+        return newHex;
+      },
+      onLinkPhysical: async (rem, physHex) => {
+        const phys = remotes.find((p) => String(p.hex || getHex(getDevId(p))).toUpperCase() === String(physHex || '').toUpperCase()) || null;
+        await saveHbRemoteLink(rem, phys);
+      },
+      onOpenStencilStudio: (rem) => openHbStencilDesigner(getDevId(rem)),
+      onOpenSampleCatalog: () => { if (window.MiLightRemoteStudio && MiLightRemoteStudio.openSampleRemotesBrowser) MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: cfgObj.hubUrl || 'http://milight-hub.local', onSaveCustomModel: () => syncHubRemotesNow() }); },
+      onOpenQr: (rem) => openHbStencilDesigner(getDevId(rem)),
+      onPrint1to1: (rem) => { hbSelectedDevId = getDevId(rem); hbPrintOneToOne(); },
+      onDownloadSvg: (rem) => { hbSelectedDevId = getDevId(rem); hbDownloadOneToOneSvg(); },
+      onDownloadPod: (rem) => { hbSelectedDevId = getDevId(rem); hbDownloadPodJson(); }
+    });
+  } else {
+    __hbWbInst.render();
+  }
+}
+
 function renderRemotesGrid() {
+  try { syncHbSmartWorkbench(); } catch (_) {}
   const g = document.getElementById('remotesGrid');
   if (!remotes.length) { g.innerHTML = '<div style="padding:14px;color:var(--muted)">No remotes found on Hub.</div>'; return; }
   if (!hbSelectedDevId || !remotes.some((x) => getDevId(x) === Number(hbSelectedDevId))) {
@@ -1223,7 +1388,7 @@ function renderRwTargetFields() {
     box.innerHTML = `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px"><span style="font-size:11px;font-weight:700;color:var(--muted)">Ecosystem Filter:</span>${pills}</div>
       <div class="grid-2"><div><label>Target Device (Native HB • Alexa ASH • Google GSH • HomeKit LAN)</label><select id="rwHapIdx">${opts}</select></div><div><label>Behavior</label><select id="rwHapOp"><option value="follow">Auto-Follow Remote (ON/OFF + Slider % + Temp/Speed/Color)</option><option value="open">Always Open / Unlock / ON</option><option value="close">Always Close / Lock / OFF</option></select></div></div>${hkBanner}`;
   } else if (t === 'apple_tv_proxy') {
-    box.innerHTML = `<div class="grid-2"><div><label>Virtual HomeKit Dimmer/Switch Name (Appears on Upstairs Apple TV)</label><input id="rwProxyName" value="Mi-Light Zone Proxy"></div><div><label>Apple Home Automation Bridge Mode</label><input disabled value="ON/OFF + 0–100% Slider Synced to Apple Home"></div></div>${hkBanner}`;
+    box.innerHTML = `<div class="grid-2"><div><label>Virtual HomeKit Dimmer/Switch Name (Appears on Upstairs Apple TV)</label><input id="rwProxyName" value="MiBoxer Zone Proxy"></div><div><label>Apple Home Automation Bridge Mode</label><input disabled value="ON/OFF + 0–100% Slider Synced to Apple Home"></div></div>${hkBanner}`;
   } else if (t === 'mqtt') {
     box.innerHTML = `<div class="grid-2"><div><label>MQTT Topic</label><input id="rwMqttTopic" value="zigbee2mqtt/lamp/set"></div><div><label>Payload</label><input id="rwMqttPayload" value='{"state":"ON","brightness":{{pct}}}'></div></div>`;
   } else if (t === 'webhook') {
@@ -1232,10 +1397,53 @@ function renderRwTargetFields() {
     box.innerHTML = `<div><label>Home Assistant Trigger Slug (milight/ha_triggers/&lt;slug&gt;)</label><input id="rwHaSlug" value="b8_scene"></div>`;
   }
 }
+function openHbCrystalRuleMapper() {
+  if (!window.MiLightRemoteStudio || !window.MiLightRemoteStudio.openSmartDeviceCrystalPicker) return;
+  const remVal = document.getElementById('rwRemote')?.value || '*';
+  const zVal = document.getElementById('rwZone')?.value || '1';
+  const ctrlVal = document.getElementById('rwControl')?.value || 'on';
+  const supportsSlider = ['*', 'brightness', 'hue', 'kelvin', 'color_temp', 'saturation', 'slider'].includes(ctrlVal);
+  window.MiLightRemoteStudio.openSmartDeviceCrystalPicker({
+    platform: 'hb',
+    slotKey: ctrlVal,
+    slotLabel: remVal + ' \u00B7 Zone ' + zVal + ' (' + ctrlVal + ')',
+    supportsSlider,
+    fetchTargets: async () => {
+      const res = await apiReq('/real-devices').catch(() => ({}));
+      if (Array.isArray(res)) return res;
+      return (res && res.devices) || realHbDevices || [];
+    },
+    onTestRule: async (sel) => {
+      if (!sel.hapTarget) return;
+      await apiReq('/test-rule', {
+        rule: { id: 'hb_test', targetType: 'homebridge_hap', control: ctrlVal, hapTarget: sel.hapTarget, ruleSpec: sel }
+      });
+    },
+    onApply: async (sel) => {
+      const rule = {
+        id: 'rw_' + Date.now(),
+        enabled: true,
+        remoteHex: remVal,
+        zone: zVal === '*' ? '*' : Number(zVal),
+        control: sel.gesture && sel.gesture !== 'single' ? (ctrlVal + '_' + sel.gesture) : ctrlVal,
+        gesture: sel.gesture || 'single',
+        virtualOnly: Boolean(sel.virtualOnly),
+        targetType: 'homebridge_hap',
+        hapTarget: sel.hapTarget,
+        ruleSpec: sel,
+        name: (sel.virtualOnly ? '\u{1F7E3} [VIRTUAL] ' : '') + remVal + ' Z' + zVal + ' [' + ctrlVal + '] \u2192 ' + sel.deviceName + ' (' + sel.summary + ')'
+      };
+      routingState.realRules = routingState.realRules || [];
+      routingState.realRules.push(rule);
+      await apiReq('/routing-save', routingState);
+      renderRealRulesList();
+    }
+  });
+}
 async function addRealWorldRule() {
   const t = document.getElementById('rwTargetType').value, remVal = document.getElementById('rwRemote').value, zVal = document.getElementById('rwZone').value, ctrlVal = document.getElementById('rwControl').value;
   const rule = { id:'rw_'+Date.now(), enabled:true, remoteHex:remVal, zone:zVal==='*'?'*':Number(zVal), control:ctrlVal, targetType:t };
-  if (t === 'homebridge_hap') { const d = realHbDevices[Number(document.getElementById('rwHapIdx')?.value??-1)]; if (!d) return; rule.hapTarget = d; rule.hapOperation = document.getElementById('rwHapOp').value; rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → [${d.sourceBadge||'HB'}] ${d.name}`; } else if (t === 'apple_tv_proxy') { const pn = (document.getElementById('rwProxyName')?.value || 'Mi-Light Zone Proxy').trim(); rule.proxyName = pn; rule.proxyId = pn.toLowerCase().replace(/[^a-z0-9]+/g,'_'); rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → [Apple TV Proxy] ${pn}`; }
+  if (t === 'homebridge_hap') { const d = realHbDevices[Number(document.getElementById('rwHapIdx')?.value??-1)]; if (!d) return; rule.hapTarget = d; rule.hapOperation = document.getElementById('rwHapOp').value; rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → [${d.sourceBadge||'HB'}] ${d.name}`; } else if (t === 'apple_tv_proxy') { const pn = (document.getElementById('rwProxyName')?.value || 'MiBoxer Zone Proxy').trim(); rule.proxyName = pn; rule.proxyId = pn.toLowerCase().replace(/[^a-z0-9]+/g,'_'); rule.name = document.getElementById('rwName').value.trim() || `${remVal} Z${zVal} → [Apple TV Proxy] ${pn}`; }
   else if (t === 'mqtt') { rule.mqttTopic = document.getElementById('rwMqttTopic').value; rule.mqttPayload = document.getElementById('rwMqttPayload').value; rule.name = `${remVal} Z${zVal} → ${rule.mqttTopic}`; }
   else if (t === 'webhook') { rule.webhookUrl = document.getElementById('rwWebUrl').value; rule.webhookBody = document.getElementById('rwWebBody').value; rule.name = `${remVal} Z${zVal} → Webhook`; }
   else { rule.haEventSlug = document.getElementById('rwHaSlug').value; rule.name = `${remVal} Z${zVal} → HA (${rule.haEventSlug})`; }
