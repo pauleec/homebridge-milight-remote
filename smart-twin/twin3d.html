@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+(function(){
+  if (window.__TWIN_ORIGIN__) {
+    const _baseOrig = window.__TWIN_ORIGIN__.replace(/\/+$/, '');
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+      if (typeof input === 'string' && input.startsWith('/')) {
+        return _origFetch(_baseOrig + input, init);
+      }
+      return _origFetch(input, init);
+    };
+    const _OrigES = window.EventSource;
+    if (_OrigES) {
+      window.EventSource = function(url, cfg) {
+        const full = (typeof url === 'string' && url.startsWith('/')) ? (_baseOrig + url) : url;
+        return new _OrigES(full, cfg);
+      };
+      window.EventSource.prototype = _OrigES.prototype;
+    }
+  }
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MiBoxer 3D Smart Home Showcase (:8588)</title>
@@ -580,6 +602,13 @@
 
 
   #vp.labels-off-clean #labelsLayer, #vp.labels-off-clean .m3d-leader-svg { opacity: 0 !important; pointer-events: none !important; }
+
+  @media (max-width: 1024px) {
+    .app { display: flex !important; flex-direction: column !important; grid-template-columns: 1fr !important; height: auto !important; width: 100% !important; }
+    .app > *:first-child { width: 100% !important; height: 52vh !important; min-height: 320px !important; flex: none !important; }
+    .app > aside, aside { display: flex !important; width: 100% !important; height: auto !important; border-left: none !important; }
+  }
+
 </style>
 
 <style id="unifiedLightingHubPolishCss">
@@ -646,15 +675,18 @@
     if (host && window.MLRS_I18N && typeof window.MLRS_I18N.createSwitcher === 'function') {
       host.appendChild(window.MLRS_I18N.createSwitcher());
     }
-    // Observe #rdTabs and collapse multi-row remote pills into a clean single-line <select> remote picker!
+    // Observe #rdTabs safely (disconnect before mutating childList so MutationObserver never self-triggers!)
     var rdTabs = document.getElementById('rdTabs');
-    var inSync = false;
     if (rdTabs) {
+      var rdObs = null;
       var collapseTabsToSelect = function () {
-        if (inSync) return;
         var btns = Array.from(rdTabs.querySelectorAll('button'));
         if (btns.length <= 1) return;
-        inSync = true;
+        var existingSel = rdTabs.querySelector('.rd-select-clean');
+        if (existingSel && existingSel.options.length === btns.length && btns[0].style.display === 'none') {
+          return;
+        }
+        if (rdObs) rdObs.disconnect();
         try {
           var sel = document.createElement('select');
           sel.className = 'rd-select-clean';
@@ -662,8 +694,7 @@
           var actIdx = 0;
           btns.forEach(function (b, idx) {
             var opt = document.createElement('option');
-            // Strip trailing '×' delete glyph from label text
-            opt.textContent = (b.textContent || '').replace(/[×✕]s*$/, '').trim();
+            opt.textContent = (b.textContent || '').replace(/[×✕\s]+$/, '').trim();
             opt.value = String(idx);
             if (b.classList.contains('active') || b.getAttribute('aria-pressed') === 'true' || /active/.test(b.className)) {
               actIdx = idx;
@@ -677,14 +708,14 @@
             if (targetBtn) targetBtn.click();
           };
           btns.forEach(function (b) { b.style.display = 'none'; });
-          var oldSel = rdTabs.querySelector('.rd-select-clean');
-          if (oldSel) oldSel.remove();
+          if (existingSel) existingSel.remove();
           rdTabs.insertBefore(sel, rdTabs.firstChild);
         } finally {
-          inSync = false;
+          if (rdObs) rdObs.observe(rdTabs, { childList: true });
         }
       };
-      new MutationObserver(collapseTabsToSelect).observe(rdTabs, { childList: true });
+      rdObs = new MutationObserver(collapseTabsToSelect);
+      rdObs.observe(rdTabs, { childList: true });
       setTimeout(collapseTabsToSelect, 150);
     }
   });
@@ -845,11 +876,13 @@ function createCutawaySmartHome3D(opts) {
   scene.background = new THREE.Color(opts.darkDefault ? 0x0f172a : 0xbae6fd);
 
   const camera = new THREE.PerspectiveCamera(42, w0 / h0, 0.1, 130);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const isEmbedMode = /[?&]embed=1\b/.test(window.location.search || '');
+  const renderer = new THREE.WebGLRenderer({ antialias: !isEmbedMode, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(isEmbedMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(w0, h0);
-  renderer.shadowMap.enabled = true;
-  if (THREE.PCFSoftShadowMap) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !isEmbedMode;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   vp.appendChild(renderer.domElement);
 
   const target = new THREE.Vector3(0, 0.5, 2.0);
@@ -1328,21 +1361,47 @@ function createCutawaySmartHome3D(opts) {
 
       clone.traverse(function (c) {
         if (c.isMesh) {
-          c.castShadow = true;
-          c.receiveShadow = true;
-          if (opts.tid) c.userData.tid = opts.tid;
+          c.castShadow = false;
+          c.receiveShadow = false;
           if (c.material) {
-            var mats = Array.isArray(c.material) ? c.material : [c.material];
-            mats.forEach(function (m) {
+            var convertFast = function (m) {
+              if (!m) return m;
+              if (isEmbedMode && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) {
+                var fastM = new THREE.MeshLambertMaterial({
+                  color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
+                  map: m.map || null,
+                  transparent: Boolean(m.transparent),
+                  opacity: (m.opacity !== undefined) ? m.opacity : 1,
+                  side: (m.side !== undefined) ? m.side : THREE.FrontSide
+                });
+                if (m.emissive) fastM.emissive = m.emissive.clone();
+                if (m.emissiveMap) fastM.emissiveMap = m.emissiveMap;
+                return fastM;
+              }
               if (m.roughness !== undefined) m.roughness = Math.min(0.92, Math.max(0.25, m.roughness));
               if (m.metalness !== undefined) m.metalness = Math.min(0.65, m.metalness);
-            });
+              return m;
+            };
+            c.material = Array.isArray(c.material) ? c.material.map(convertFast) : convertFast(c.material);
           }
         }
       });
 
+      await new Promise(function(r){ setTimeout(r, 25); });
       targetGroup.add(wrap);
-      if (opts.tid && typeof regP === 'function') regP(wrap, opts.tid);
+      if (opts.tid && typeof regP === 'function') {
+        var hitGeo = new THREE.BoxGeometry(opts.targetSize[0], opts.targetSize[1], opts.targetSize[2]);
+        var hitMat = new THREE.MeshBasicMaterial({ visible: false });
+        var hitBox = new THREE.Mesh(hitGeo, hitMat);
+        hitBox.position.set(
+          opts.position ? opts.position[0] : 0,
+          (opts.position ? opts.position[1] : 0) + opts.targetSize[1] * 0.5,
+          opts.position ? opts.position[2] : 0
+        );
+        hitBox.userData.tid = opts.tid;
+        targetGroup.add(hitBox);
+        pickables.push(hitBox);
+      }
       return wrap;
     }
 
@@ -1374,7 +1433,7 @@ function createCutawaySmartHome3D(opts) {
       }
       if (M.ev_car && typeof miniGroup !== 'undefined') {
         var cW = await mountGlb(M.ev_car, miniGroup, { targetSize: [1.86, 1.35, 3.55], autoAlignLongAxis: true, tid: 'z6_garage' });
-        if (cW) hideStandardPlaceholders(miniGroup, cW);
+        if (cW) { hideStandardPlaceholders(miniGroup, cW); if (typeof carBody !== 'undefined') carBody.visible = false; if (typeof carRoof !== 'undefined') carRoof.visible = false; miniGroup.children.forEach(function(ch){ if (ch !== cW && !ch.userData.isMeshyHero) ch.visible = false; }); }
       }
       if (M.ev_charger) {
         await mountGlb(M.ev_charger, scene, { targetSize: [0.56, 1.36, 0.44], position: [5.95, 0.18, -1.55], rotationY: -Math.PI / 2, tid: 'z6_garage' });
@@ -1475,9 +1534,12 @@ function createCutawaySmartHome3D(opts) {
   scene.add(pirG); regP(pirG, 'entry_pir1');
 
   // Hover raycasting over 3D meshes -> auto-reveals that gadget's label!
-  let hoveredTid = null;
+  let hoveredTid = null, _lastHoverCheck = 0;
   renderer.domElement.addEventListener('pointermove', function(e) {
     if (dragging) return;
+    const nowPm = performance.now();
+    if (nowPm - _lastHoverCheck < 55) return;
+    _lastHoverCheck = nowPm;
     const r = renderer.domElement.getBoundingClientRect();
     pt.x = ((e.clientX - r.left) / r.width) * 2 - 1;
     pt.y = -((e.clientY - r.top) / r.height) * 2 + 1;
@@ -1553,16 +1615,19 @@ function createCutawaySmartHome3D(opts) {
     if (note) activeActionNote[id] = { text: note, until: Date.now() + 3500 };
     const el = lblEls[id]; if (!el) return;
     if (el._pt) clearTimeout(el._pt);
-    el.classList.remove('pulse-act'); void el.offsetWidth; el.classList.add('pulse-act');
-    el._pt = setTimeout(function(){ el.classList.remove('pulse-act'); }, 850);
+    if (el && el.classList) el.classList.remove('pulse-act'); void el.offsetWidth; el.classList.add('pulse-act');
+    el._pt = setTimeout(function(){ if (el && el.classList) el.classList.remove('pulse-act'); }, 850);
   }
 
   const anim = { c: 0.85, b: 0.70, g: 0, gt: 0, fv: 0, sp: 0 };
   const clock = new THREE.Clock();
 
-  function loop() {
+  let _lastRenderMs = 0;
+  function loop(nowMs) {
     requestAnimationFrame(loop);
-    if (vp.offsetParent === null) return;
+    if (document.hidden || vp.offsetParent === null) return;
+    if (isEmbedMode && nowMs && (nowMs - _lastRenderMs < 32)) return;
+    _lastRenderMs = nowMs || 0;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     const stateMap = getStateMap();
 
@@ -1832,11 +1897,26 @@ function createCutawaySmartHome3D(opts) {
       });
     }
 
-    const vw = vp.clientWidth, vh = vp.clientHeight;
+    if (!vp.__layoutCache || (t - vp.__layoutCacheTs) > 0.35) {
+      const dockNode = vp.__dockEl || (vp.__dockEl = vp.querySelector('#remDock, #m3dRemDock'));
+      const cw = vp.clientWidth, ch = vp.clientHeight;
+      let dOpen = false, dRight = 0, dBottom = 0, dInset = 0;
+      if (dockNode && !dockNode.classList.contains('min') && !dockNode.classList.contains('collapsed') && !dockNode.hidden) {
+        const dw = dockNode.offsetWidth, dh = dockNode.offsetHeight;
+        if (dw > 80) {
+          dOpen = true;
+          const dl = dockNode.offsetLeft;
+          dRight = dl + dw + 8;
+          dBottom = dockNode.offsetTop + dh + 8;
+          dInset = Math.min(cw * 0.52, dl + dw + 10);
+        }
+      }
+      vp.__layoutCache = { vw: cw, vh: ch, dockOpen: dOpen, dockRight: dRight, dockBottom: dBottom, targetLeftInset: dInset };
+      vp.__layoutCacheTs = t;
+    }
+    const vw = vp.__layoutCache.vw, vh = vp.__layoutCache.vh;
     if (vw && vh) {
-      const dockNode = vp.querySelector('#remDock, #m3dRemDock');
-      const isDockVis = dockNode && !dockNode.classList.contains('min') && !dockNode.classList.contains('collapsed') && getComputedStyle(dockNode).display !== 'none' && dockNode.offsetWidth > 80;
-      const targetLeftInset = isDockVis ? Math.min(vw * 0.52, dockNode.offsetLeft + dockNode.offsetWidth + 10) : 0;
+      const targetLeftInset = vp.__layoutCache.targetLeftInset;
       camera.__curLeftInset = (camera.__curLeftInset === undefined)
         ? targetLeftInset
         : (camera.__curLeftInset + (targetLeftInset - camera.__curLeftInset) * 0.22);
@@ -1854,7 +1934,9 @@ function createCutawaySmartHome3D(opts) {
         camera.updateProjectionMatrix();
       }
     }
-    if (lblLayer && vw && vh) {
+    const _runLabelsNow = !isEmbedMode || !vp.__lastLblTs || (t - vp.__lastLblTs) > 0.085;
+    if (_runLabelsNow && lblLayer && vw && vh) {
+      vp.__lastLblTs = t;
       if (!lblLayer._leaderSvg) {
         const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svgEl.setAttribute('class', 'm3d-leader-svg');
@@ -1864,10 +1946,9 @@ function createCutawaySmartHome3D(opts) {
       const leaderSvg = lblLayer._leaderSvg;
       const lMode = window.__labelMode || 'smart';
       const visibleCallouts = [];
-      const dockEl = vp.querySelector('#remDock, #m3dRemDock');
-      const dockOpen = dockEl && !dockEl.classList.contains('min') && !dockEl.classList.contains('collapsed') && dockEl.offsetWidth > 90;
-      const dockRight = dockOpen ? (dockEl.offsetLeft + dockEl.offsetWidth + 8) : 0;
-      const dockBottom = dockOpen ? (dockEl.offsetTop + dockEl.offsetHeight + 8) : 0;
+      const dockOpen = vp.__layoutCache.dockOpen;
+      const dockRight = vp.__layoutCache.dockRight;
+      const dockBottom = vp.__layoutCache.dockBottom;
 
       stateMap.forEach(function(d) {
         const anc = anchors[d.id]; if (!anc) return;
@@ -1899,7 +1980,7 @@ function createCutawaySmartHome3D(opts) {
         const v = anc.clone().project(camera);
         if (v.z > 1 || lMode === 'clean') {
           entry.dot.style.display = 'none';
-          entry.lbl.classList.remove('vis');
+          if (entry && entry.lbl && entry.lbl.classList) entry.lbl.classList.remove('vis');
           entry.line.style.display = 'none';
           return;
         }
@@ -1909,7 +1990,7 @@ function createCutawaySmartHome3D(opts) {
         // Hide dots/labels that sit directly behind the left remote dock panel
         if (dockOpen && ax < dockRight && ay > 46 && ay < dockBottom) {
           entry.dot.style.display = 'none';
-          entry.lbl.classList.remove('vis');
+          if (entry && entry.lbl && entry.lbl.classList) entry.lbl.classList.remove('vis');
           entry.line.style.display = 'none';
           return;
         }
@@ -1950,7 +2031,7 @@ function createCutawaySmartHome3D(opts) {
           it.x = it.ax + (dx / dist) * 18;
           it.y = it.ay - 15 + (dy / dist) * 11;
         }
-        for (let iter = 0; iter < 28; iter++) {
+        for (let iter = 0; iter < (isEmbedMode ? 10 : 24); iter++) {
           for (let i = 0; i < visibleCallouts.length; i++) {
             const a = visibleCallouts[i];
             for (let j = i + 1; j < visibleCallouts.length; j++) {
@@ -2014,7 +2095,7 @@ function createCutawaySmartHome3D(opts) {
 // ===========================================================================
 // 1. Singleton Tab Coordination + 1-Click Return to Homebridge Plugin Settings
 // ===========================================================================
-const embedMode3d = new URLSearchParams(location.search).get('embed') === '1';
+const embedMode3d = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('embed') === '1';
 if (embedMode3d) {
   const hdrEl = document.querySelector('header.top-bar');
   if (hdrEl) hdrEl.style.display = 'none';
@@ -2050,12 +2131,12 @@ if (twinChan && !embedMode3d) {
 
 function takeOverSingleton() {
   isPrimaryTab = true;
-  document.getElementById('dupTabOverlay').classList.remove('show');
+  const _dto = document.getElementById('dupTabOverlay'); if (_dto && _dto.classList) _dto.classList.remove('show');
   if (twinChan) twinChan.postMessage({ type: 'take_over', sender: tabId });
 }
 
 function getHbReturnUrl() {
-  const q = new URLSearchParams(location.search).get('hb');
+  const q = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('hb');
   if (q) return q + '/#!/plugins';
   return `http://${location.hostname || 'localhost'}:8581/#!/plugins`;
 }
@@ -2275,7 +2356,7 @@ function renderCoachStep(flyCamera) {
     }
     const cur = remotes[selRem] || remotes[0];
     if (flyCamera && s.zone !== undefined) zonesByDev[getDevId(cur)] = s.zone;
-    renderDock();
+    if (flyCamera) renderDock();
   }
   if (flyCamera && voiceEnabled) speakCoachText(s.voice);
 }
@@ -2346,7 +2427,7 @@ const DEVICE_TIPS = {
 ['remDock', 'coachCard'].forEach((id) => {
   const el = document.getElementById(id);
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
-  el.addEventListener('wheel', (e) => e.stopPropagation());
+  el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 });
 
 function showToast(html) {
@@ -2389,7 +2470,7 @@ window.eng = eng;
 
 function getDevId(r) { return Number(r.device_id || r.id || parseInt(String(r.hex_id || r.hex || '0').replace(/^0x/i,''), 16) || 0); }
 
-/* urlParamsLabelInit */ window.__labelMode = (new URLSearchParams(location.search).get('labels') === 'all') ? 'all' : 'smart';
+/* urlParamsLabelInit */ window.__labelMode = (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('labels') === 'all') ? 'all' : 'smart';
 window.__roomFilter = 'all';
 window.__focusedDevId = null;
 
@@ -2917,7 +2998,13 @@ function resolveCrystalTileVisual(d) {
   return { rgb, icon, anim: '', styleVars, active, pct, badge, tag };
 }
 
-function renderSidebar() {
+let _rsTimer = null;
+function renderSidebar(immediate) {
+  if (!immediate) {
+    if (_rsTimer) return;
+    _rsTimer = setTimeout(() => { _rsTimer = null; renderSidebar(true); }, 55);
+    return;
+  }
   const box = document.getElementById('sideList');
   const allDevs = Array.from(stateMap.values());
   const hdr = document.getElementById('asideCountHdr');
@@ -3077,8 +3164,10 @@ function renderDock() {
     const rmBtn = remotes.length > 1 ? `<span onclick="event.stopPropagation();window._removeDockRemote(${i})" title="Hide/remove from Try Remote bar" style="margin-left:4px;opacity:0.65;font-weight:900;cursor:pointer">&times;</span>` : '';
     return `<button class="rd-btn ${i===selRem?'active':''}" onclick="selRem=${i};renderDock()">${(r.name||r.model||'Remote').replace('[Showcase] ','★ ').slice(0,18)}${rmBtn}</button>`;
   }).join('') + (hiddenSet.size ? `<button class="rd-btn" onclick="window._restoreDockRemotes()" title="Restore hidden remotes" style="opacity:0.8">↺ +${hiddenSet.size}</button>` : '');
-  const maxZ = Math.min(Math.max(Number(cur.num_zones || 8), 1), 8);
-  document.getElementById('rdZones').innerHTML = [0, ...Array.from({length:maxZ}, (_,k)=>k+1)].map((z) => `<button class="rd-btn ${curZ===z?'active':''}" data-z="${z}" onclick="zonesByDev[${devId}]=${z};renderDock()">${z===0?'All':'Z'+z}</button>`).join('');
+  const maxZ = Math.min(Math.max(Number(cur.num_zones || (String(cur.visual_model||'').includes('B0') || String(cur.visual_model||'').includes('K6') || String(cur.visual_model||'').includes('VR6') ? 1 : 8)), 1), 8);
+  const rdZEl = document.getElementById('rdZones');
+  if (rdZEl) rdZEl.style.display = maxZ <= 1 ? 'none' : '';
+  if (rdZEl) rdZEl.innerHTML = [0, ...Array.from({length:maxZ}, (_,k)=>k+1)].map((z) => `<button class="rd-btn ${curZ===z?'active':''}" data-z="${z}" onclick="zonesByDev[${devId}]=${z};renderDock()">${z===0?'All':'Z'+z}</button>`).join('');
   document.getElementById('rdTargetHint').textContent = '→ ' + (ZONE_TARGET_NAMES[curZ] || `Zone ${curZ}`);
 
   const vm = cur.visual_model || cur.model || '', rtype = cur.remote_type || 'fut089';
@@ -3134,7 +3223,7 @@ function renderDock() {
 
     // Update Dock UI pill & readout immediately
     const dk = document.getElementById('remDock');
-    dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add('hit-ui');
+    if (dk && dk.classList) dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add('hit-ui');
     const bd = document.getElementById('rdBadge');
     bd.style.background = 'var(--ui-soft)'; bd.style.color = 'var(--ui)';
     bd.textContent = isSlider ? `🟠 SLIDE ${pct}%` : `🟠 ${padKey.toUpperCase()}`;
@@ -3226,7 +3315,7 @@ function renderDock() {
         updateDockZoneUiInPlace(devId, Number(zAttr));
         if (act === 'zone') return;
       }
-      sendDockVirtual(act, 100, zonesByDev[devId] ?? 1, '', { gesture: 'single_tap', padKey: pKey });
+      drive3dDirect(act, 100, zonesByDev[devId] ?? 1, '', { gesture: 'single_tap', padKey: pKey });
     };
   });
 }
@@ -3238,6 +3327,7 @@ window._removeDockRemote = function(idx) {
   const r = remotes[idx];
   if (!r) return;
   const hx = String(r.hex_id || r.hex || '').toUpperCase();
+      if (hx === '0X8A10' || hx === '0X8A12' || String(r.visual_model || r.model || '').toUpperCase() === 'K6') return false;
   if (hx.startsWith('0X91')) {
     try {
       const s3 = JSON.parse(localStorage.getItem('mlrs_twin3d_custom_remotes_v1') || '[]').filter(c => c && c.id !== r.visual_model);
@@ -3272,7 +3362,7 @@ function flashDock(devId, act, zone, src, val) {
     }
   }
   const dk = document.getElementById('remDock');
-  dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add(isRf ? 'hit-rf' : 'hit-ui');
+  if (dk && dk.classList) dk.classList.remove('hit-rf', 'hit-ui'); dk.classList.add(isRf ? 'hit-rf' : 'hit-ui');
   const bd = document.getElementById('rdBadge');
   bd.style.background = isRf ? 'var(--rf-soft)' : 'var(--ui-soft)';
   bd.style.color = isRf ? 'var(--rf)' : 'var(--ui)';
@@ -3326,14 +3416,28 @@ function openDockStencilStudio() {
 }
 
 async function boot() {
-  if (window.MiBoxerCatalog && MiBoxerCatalog.syncCustomModelsFromHub) {
-    await MiBoxerCatalog.syncCustomModelsFromHub(window.__TWIN_HUB_URL || 'http://milight-hub.local');
-  }
-  const [st, rList, hubList] = await Promise.all([
-    fetch('/api/state').then((r) => r.json()).catch(() => ({})),
-    fetch('/api/remotes').catch(() => []),
-    fetch('/api/hub_info').then(r=>r.json()).then(j=>{if(j&&j.hubUrl)window.__TWIN_HUB_URL=j.hubUrl; return fetch((window.__TWIN_HUB_URL||'http://milight-hub.local')+'/api/remotes');}).then(r=>r.json()).catch(() => [])
+  const _isEmbBoot = /[?&]embed=1\b/.test(window.location.search || '');
+  const _fastFetchJson = (url, ms) => {
+    const ac = new AbortController();
+    const tid = setTimeout(() => ac.abort(), ms || 1500);
+    return fetch(url, { signal: ac.signal }).then((r) => r.ok ? r.json() : null).catch(() => null).finally(() => clearTimeout(tid));
+  };
+  const [stRaw, rListRaw, hubInfo] = await Promise.all([
+    _fastFetchJson('/api/state', 2500),
+    _fastFetchJson('/api/remotes', 2500),
+    _fastFetchJson('/api/hub_info', 1200)
   ]);
+  const st = stRaw || {};
+  const rList = Array.isArray(rListRaw) ? rListRaw : [];
+  if (hubInfo && hubInfo.hubUrl) window.__TWIN_HUB_URL = hubInfo.hubUrl;
+  // Only query direct ESP32 Hub IP if hubUrl is an explicit IP (never block on milight-hub.local mDNS!)
+  let hubList = [];
+  if (!_isEmbBoot && window.__TWIN_HUB_URL && !window.__TWIN_HUB_URL.includes('.local')) {
+    hubList = (await _fastFetchJson(window.__TWIN_HUB_URL.replace(/\/+$/, '') + '/api/remotes', 1200)) || [];
+    if (window.MiBoxerCatalog && MiBoxerCatalog.syncCustomModelsFromHub) {
+      MiBoxerCatalog.syncCustomModelsFromHub(window.__TWIN_HUB_URL).catch(() => {});
+    }
+  }
   (st.devices || []).forEach((d) => stateMap.set(d.id, d));
   const baseRemotes = Array.isArray(rList) && rList.length ? rList : (st.remotes || []);
   const hubById = new Map((Array.isArray(hubList) ? hubList : []).map((hr) => [Number(hr.device_id), hr]));
@@ -3361,40 +3465,42 @@ async function boot() {
       }
     });
   } catch (_) {}
-  if (window.MiBoxerCatalog && MiBoxerCatalog.getSamplePresetsForModel && !remotes.some(r => r.hex === '0xSK62')) {
-    const k6Pr = (MiBoxerCatalog.getSamplePresetsForModel('K6') || [])[2];
-    if (k6Pr) {
-      const fSun = JSON.parse(JSON.stringify(k6Pr.facia));
-      if (fSun.bgImage && MiBoxerCatalog.buildDynamicFaciaArtwork) {
-        fSun.bgImage.dataUrl = MiBoxerCatalog.buildDynamicFaciaArtwork('K6', k6Pr.touch_zones, 'sunflower_auto');
+  // [RETIRED] Physical K6 uses a mechanical outer rotary encoder wheel; unregistered 0xSK62 ghost K6 Sunflower removed.
+  // [MLRS_3D_PLATFORM_FILTER_V1] Strictly show ONLY remotes relevant & linked to the active platform (HA vs HB)!
+  const urlPlat = String(new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('platform') || '').toLowerCase();
+  if (Array.isArray(remotes) && remotes.length > 1) {
+    const filtered3d = remotes.filter((r) => {
+      if (!r) return false;
+      const hx = String(r.hex_id || r.hex || '').toUpperCase();
+      if (hx === '0X8A10' || hx === '0X8A12' || String(r.visual_model || r.model || '').toUpperCase() === 'K6') return false;
+      const vm = String(r.visual_model || r.model || '').toUpperCase();
+      const nm = String(r.name || '');
+      const f = (r.facia && typeof r.facia === 'object') ? r.facia : {};
+      const mp = String(r.managed_platform || f.managed_platform || '').toLowerCase();
+      // Always exclude pure bulb master 0x125C & unmapped bare physical remotes unless explicitly linked to 3D devices
+      const isShowcaseOrStencil = vm.startsWith('CUST_') || nm.includes('[Showcase]') || nm.includes('[HB Showcase]') || Boolean(r.facia && r.facia.enabled !== false) || (Array.isArray(r.suggested_bindings) && r.suggested_bindings.length > 0);
+      if (urlPlat === 'hb' || urlPlat === 'homebridge') {
+        if (mp === 'homeassistant' || mp === 'ha') return false;
+        if (hx.startsWith('0X3DA') || hx.startsWith('0X3DC') || hx.startsWith('0X3DE') || hx.startsWith('0X3DF')) return false;
+        return isShowcaseOrStencil || hx.startsWith('0X4B');
       }
-      remotes.unshift({
-        device_id: 0x8A12, hex_id: '0xSK62', hex: '0xSK62',
-        name: '🌻 K6 Sunflower Whole-Home', model: 'K6', visual_model: 'K6', base_model: 'K6',
-        remote_type: 'rgb_cct', num_zones: 1,
-        facia: fSun, touch_zones: JSON.parse(JSON.stringify(k6Pr.touch_zones)),
-        suggested_bindings: [
-          { slot: 'hue_seg_1', gesture: 'slider', entity_id: 'light.driveway_lights', label: 'Lights 10-100%', twinZone: 0, twinId: 'z0_driveway' },
-          { slot: 'hue_seg_2', gesture: 'single_tap', entity_id: 'fan.lounge_fan', label: 'Fan 1-6 Spd', twinZone: 4, twinId: 'z4_fan' },
-          { slot: 'hue_seg_3', gesture: 'slider', entity_id: 'cover.study_blinds', label: 'Blinds 100-0%', twinZone: 2, twinId: 'z2_blinds' },
-          { slot: 'hue_seg_4', gesture: 'single_tap', entity_id: 'climate.bedroom_split_ac', label: 'Split AC 1-5', twinZone: 3, twinId: 'z3_ac' },
-          { slot: 'hue_seg_5', gesture: 'single_tap', entity_id: 'scene.scene_beat_mode', label: 'Sonos / Beat', twinZone: 9, twinId: 'scene_mode' },
-          { slot: 'hue_seg_6', gesture: 'slider', entity_id: 'switch.lawn_sprinklers', label: 'Lawn Spray 0-100%', twinZone: 8, twinId: 'z8_sprinklers' },
-          { slot: 'btn_on',    gesture: 'single_tap', entity_id: 'scene.master_all', label: 'Master All', twinZone: 0, twinId: 'master_all' },
-          { slot: 'btn_bri',   gesture: 'single_tap', entity_id: 'cover.living_curtains', label: 'Curtains', twinZone: 1, twinId: 'z1_curtains' },
-          { slot: 'btn_cct',   gesture: 'single_tap', entity_id: 'cover.garage_door', label: 'Garage Door', twinZone: 6, twinId: 'z6_garage' },
-          { slot: 'btn_pal',   gesture: 'single_tap', entity_id: 'cover.entrance_gate', label: 'Driveway Gate', twinZone: 7, twinId: 'z7_gate' },
-          { slot: 'btn_sat',   gesture: 'single_tap', entity_id: 'climate.hall_radiator', label: 'Radiator', twinZone: 5, twinId: 'z5_radiator' },
-          { slot: 'btn_m',     gesture: 'single_tap', entity_id: 'scene.scene_beat_mode', label: 'Party FX', twinZone: 9, twinId: 'scene_mode' },
-          { slot: 'btn_dly',   gesture: 'single_tap', entity_id: 'scene.garage_lockdown', label: 'Night Lockdown', twinZone: 0, twinId: 'master_all' }
-        ]
-      });
-      selRem = 0;
+      if (urlPlat === 'ha' || urlPlat === 'homeassistant') {
+        if (mp === 'homebridge' || mp === 'hb' || hx.startsWith('0X4B')) return false;
+        return isShowcaseOrStencil || hx.startsWith('0X3D');
+      }
+      return isShowcaseOrStencil;
+    });
+    if (filtered3d.length > 0) {
+      remotes.length = 0;
+      filtered3d.forEach((x) => remotes.push(x));
+      if (selRem >= remotes.length) selRem = 0;
     }
   }
+
   // Ensure Showcase remotes (0x3DB0 B0 Suite, 0x3DB4 B4 Hybrid) also feature live Variable Sliders alongside Step-Cycle buttons!
   remotes.forEach((r) => {
     const hx = String(r.hex_id || r.hex || '').toUpperCase();
+      if (hx === '0X8A10' || hx === '0X8A12' || String(r.visual_model || r.model || '').toUpperCase() === 'K6') return false;
     if ((hx === '0X3DB0' || hx === '0X3DB4') && r.facia && r.facia.pads) {
       const p = r.facia.pads;
       const hasAnySlider = Object.values(p).some(cfg => cfg && cfg.segmentMode === 'slider');
@@ -3413,7 +3519,7 @@ async function boot() {
     }
   });
   // Open directly to the remote passed via ?hex=... from HA/HB UI (or last active remote in 3D World)!
-  const urlHex = String(new URLSearchParams(location.search).get('hex') || '').trim().toUpperCase();
+  const urlHex = String(new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('hex') || '').trim().toUpperCase();
   const savedHex = (() => { try { return String(localStorage.getItem('mlrs_twin3d_active_hex_v1') || '').toUpperCase(); } catch (_) { return ''; } })();
   const hiddenBoot = window._getHiddenDockHexes ? window._getHiddenDockHexes() : new Set();
   if (urlHex) {
@@ -3429,12 +3535,19 @@ async function boot() {
   if (window.eng && typeof eng.setCam === 'function') {
     eng.setCam(0.6, 16.2, 20.5, 0.6, 0.4, 1.2);
   }
-  renderSidebar();
-  renderDock();
+  renderSidebar(true);
   renderCoachStep(false);
+  await new Promise((r) => setTimeout(r, 60));
+  renderDock();
+  await new Promise((r) => setTimeout(r, 60));
 
   const es = new EventSource('/api/stream');
-  es.addEventListener('init', (e) => { const j = JSON.parse(e.data); (j.devices || []).forEach((d) => stateMap.set(d.id, d)); renderSidebar(); });
+  es.addEventListener('init', (e) => {
+    const hadDevs = stateMap.size > 0;
+    const j = JSON.parse(e.data);
+    (j.devices || []).forEach((d) => stateMap.set(d.id, d));
+    if (!hadDevs) renderSidebar();
+  });
   es.addEventListener('state_patch', (e) => { const j = JSON.parse(e.data); if (j.device) { stateMap.set(j.device.id, j.device); renderSidebar(); } });
   es.addEventListener('rf_event', (e) => {
     const j = JSON.parse(e.data);
@@ -3474,7 +3587,7 @@ async function boot() {
     }
   });
 }
-if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
+if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('mlrs_web_remote')) {
   document.documentElement.style.background = '#09090b';
   document.body.style.background = '#09090b';
   Array.from(document.body.children).forEach(el => {
@@ -3487,7 +3600,7 @@ if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
 
 <script>
 (function(){
-  const q = new URLSearchParams(window.location.search).get('labels');
+  const q = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || window.location.search).get('labels');
   if (q === 'all') window.__labelMode = 'all';
   else if (q === 'off' || q === 'clean' || q === 'none') window.__labelMode = 'clean';
   else if (q === 'smart') window.__labelMode = 'smart';
@@ -3544,7 +3657,7 @@ if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
         pill.textContent = '🟣 SH · HOMEBRIDGE STUDIO';
         tl.insertBefore(pill, tl.firstChild);
       }
-      var sp = new URLSearchParams(window.location.search);
+      var sp = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || window.location.search);
       var wantRem = String(sp.get('remote') || sp.get('hex') || '').trim().toUpperCase();
       var wantStudio = sp.get('studio') === '1';
       var hubParam = sp.get('hub');
@@ -3595,6 +3708,409 @@ if (new URLSearchParams(location.search).get('mlrs_web_remote')) {
     });
   } catch (_) {}
 })();
+</script>
+
+<script>
+/* [MLRS_REMOTE_REACH_AND_RESPONSIVE_V2]
+ * - Strict platform isolation: HB-only inside Homebridge; HA-only when ?platform=ha or :8123
+ * - Exact .crys-tile targeting across :8588 (20 tiles), :8589 (21 tiles), and :8590 (26 tiles)
+ * - Responsive stacked layout for BOTH .app (:8588) and .layout (:8589 / :8590), compact mobile .top-bar, and auto-minimized #remDock on phones
+ */
+;(function installMlrsReachV2(global) {
+  if (!global || global.__mlrsReachV2 || typeof document === "undefined") return;
+  global.__mlrsReachV2 = true;
+
+  const params = new URLSearchParams(global.location.search || "");
+  const isHa = params.get("platform") === "ha" || global.location.port === "8123" || /milight_remote_studio/i.test(global.location.pathname || "");
+  const PLATFORM = isHa ? "ha" : "hb";
+
+  const oldStyle = document.getElementById("mlrs-reach-responsive-css");
+  if (oldStyle) oldStyle.remove();
+
+  const style = document.createElement("style");
+  style.id = "mlrs-reach-responsive-css";
+  style.textContent = `
+    .mlrs-reach-row {
+      display: flex; align-items: center; justify-content: flex-start; margin-top: 1px;
+    }
+    .mlrs-reach-pill {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 8.3px; font-weight: 700; line-height: 1.15;
+      padding: 1.5px 5.5px; border-radius: 999px;
+      letter-spacing: 0.01em; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mlrs-reach-full   { background: rgba(16,185,129,0.15); color: #047857; border: 1px solid rgba(16,185,129,0.36); }
+    .mlrs-reach-tap    { background: rgba(14,165,233,0.15); color: #0369a1; border: 1px solid rgba(14,165,233,0.36); }
+    .mlrs-reach-pin    { background: rgba(245,158,11,0.16); color: #b45309; border: 1px solid rgba(245,158,11,0.40); }
+    .mlrs-reach-media  { background: rgba(168,85,247,0.15); color: #7e22ce; border: 1px solid rgba(168,85,247,0.36); }
+    .mlrs-reach-sensor { background: rgba(100,116,139,0.14); color: #475569; border: 1px solid rgba(100,116,139,0.30); }
+    body.dark .mlrs-reach-full   { color: #6ee7b7; background: rgba(16,185,129,0.22); }
+    body.dark .mlrs-reach-tap    { color: #7dd3fc; background: rgba(14,165,233,0.22); }
+    body.dark .mlrs-reach-pin    { color: #fcd34d; background: rgba(245,158,11,0.22); }
+    body.dark .mlrs-reach-media  { color: #d8b4fe; background: rgba(168,85,247,0.22); }
+    body.dark .mlrs-reach-sensor { color: #cbd5e1; background: rgba(100,116,139,0.24); }
+
+    /* Allow #devGrid cards a few extra px for the reach badge without clipping */
+    #devGrid.grid { grid-auto-rows: minmax(54px, 1fr) !important; }
+
+    .mlrs-eco-trigger {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: linear-gradient(135deg, #0f172a, #1e293b); color: #f8fafc;
+      border: 1px solid rgba(56,189,248,0.55); cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .mlrs-eco-modal-bg {
+      position: fixed; inset: 0; z-index: 99990; background: rgba(15,23,42,0.62);
+      backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 12px;
+    }
+    .mlrs-eco-modal {
+      background: #ffffff; color: #0f172a; width: min(920px, 96vw); max-height: 88vh;
+      border-radius: 16px; border: 1px solid #cbd5e1; box-shadow: 0 24px 60px rgba(15,23,42,0.32);
+      display: flex; flex-direction: column; overflow: hidden; font-family: system-ui, -apple-system, sans-serif;
+    }
+    .mlrs-eco-hdr {
+      padding: 13px 16px; background: #0f172a; color: #f8fafc;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .mlrs-eco-tabs {
+      display: flex; gap: 6px; padding: 9px 14px; background: #f1f5f9;
+      border-bottom: 1px solid #e2e8f0; overflow-x: auto;
+    }
+    .mlrs-eco-tab {
+      padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer; white-space: nowrap;
+    }
+    .mlrs-eco-tab.active { background: #0284c7; color: #ffffff; border-color: #0284c7; }
+    .mlrs-eco-body { padding: 13px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .mlrs-eco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+    .mlrs-eco-card {
+      border: 1px solid #e2e8f0; border-radius: 11px; padding: 9px 11px; background: #f8fafc;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+
+    /* === TABLET (<=1024px) & MOBILE (<=640px) STACKED 3D + DECK LAYOUT FOR .app AND .layout === */
+    @media (max-width: 1024px) {
+      html, body { height: auto !important; min-height: 100% !important; overflow-y: auto !important; overflow-x: hidden !important; }
+      header, .top-bar {
+        height: auto !important; min-height: 44px !important;
+        display: flex !important; flex-wrap: nowrap !important;
+        overflow-x: auto !important; overflow-y: hidden !important;
+        padding: 6px 10px !important; gap: 6px !important;
+        scrollbar-width: none;
+      }
+      header::-webkit-scrollbar, .top-bar::-webkit-scrollbar { display: none; }
+      header > div, .top-bar > div { display: flex !important; flex-wrap: nowrap !important; gap: 5px !important; flex-shrink: 0 !important; }
+      .app, .layout {
+        display: flex !important; flex-direction: column !important;
+        grid-template-columns: 1fr !important;
+        height: auto !important; width: 100% !important; max-width: 100vw !important;
+      }
+      #vp, .app > #vp, .layout > #vp {
+        width: 100% !important; height: 50vh !important; min-height: 330px !important; max-height: 480px !important;
+        flex: none !important; position: relative !important;
+      }
+      aside, .app > aside, .layout > aside {
+        display: flex !important; width: 100% !important; max-width: 100vw !important;
+        height: auto !important; max-height: none !important;
+        border-left: none !important; border-top: 1px solid var(--bdr, #cbd5e1) !important;
+        overflow: visible !important; padding: 8px !important;
+      }
+      aside .deck { height: auto !important; overflow: visible !important; }
+      #devGrid.grid { overflow: visible !important; grid-auto-rows: auto !important; flex: none !important; }
+      #remDock {
+        max-width: min(260px, 46vw) !important; max-height: 44vh !important; overflow-y: auto !important;
+      }
+    }
+    @media (max-width: 640px) {
+      #vp, .app > #vp, .layout > #vp {
+        height: 42vh !important; min-height: 255px !important;
+      }
+      .hud, .hud-right {
+        max-width: calc(100vw - 20px) !important; overflow-x: auto !important; flex-wrap: nowrap !important;
+      }
+      .hud-right { top: 46px !important; left: 10px !important; right: auto !important; }
+      /* Collapse #remDock into a neat corner pill on 390px phone screens so the 3D house is clear! */
+      #remDock.mlrs-dock-compact #remDockBody,
+      #remDock.mlrs-dock-compact #rdZones,
+      #remDock.mlrs-dock-compact #rdTabs,
+      #remDock.mlrs-dock-compact #rdTargetHint,
+      #remDock.mlrs-dock-compact #rdLiveReadout {
+        display: none !important;
+      }
+      #remDock.mlrs-dock-compact {
+        width: auto !important; max-width: 215px !important; padding: 5px 8px !important;
+        top: auto !important; bottom: 8px !important; left: 8px !important;
+      }
+      #coachCard { display: none !important; }
+      #popCard, #gadgetPopCard {
+        left: 8px !important; right: 8px !important; width: auto !important; bottom: 8px !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+
+  function classifyReach(text) {
+    const t = String(text || "").toLowerCase();
+    if (/camera|doorbell|webrtc|rtsp|camerastream/.test(t)) {
+      return PLATFORM === "ha"
+        ? { cls: "mlrs-reach-media", label: "📸 Snapshot / PiP", tip: "MiBoxer button triggers camera snapshot or PiP; live stream uses media plane" }
+        : { cls: "mlrs-reach-media", label: "📸 Stream / Chime Only", tip: "WebRTC / HomeKit Secure Video stream & chime event (not a state toggle)" };
+    }
+    if (/occupancy|motion|contact|leak|smoke|carbon|co alarm|co sensor|temp sensor|climate sensor|temperaturesensor|humiditysensor|humidity sensor|lux|daylight|hps1|pir1|radar/.test(t)) {
+      return PLATFORM === "ha"
+        ? { cls: "mlrs-reach-sensor", label: "📊 Sensor (Rule If)", tip: "Read-only telemetry usable as a condition in MiBoxer remote rules" }
+        : { cls: "mlrs-reach-sensor", label: "📊 Sensor Telemetry", tip: "Read-only HomeKit sensor telemetry; not actuatable by remote" };
+    }
+    if (/deadbolt|smart lock|lockmechanism|security system|security panel|securitysystem/.test(t)) {
+      return PLATFORM === "ha"
+        ? { cls: "mlrs-reach-pin", label: "🔒 Multi-Tap (PIN)", tip: "Direct Lock/Arm via MiBoxer pad; Unlock/Disarm obeys PIN policy" }
+        : { cls: "mlrs-reach-pin", label: "🔒 Tap · PIN-Gated", tip: "Lock/Arm via remote tap; Unlock/Disarm gated by security confirmation" };
+    }
+    if (/light|rgb|cct|dimmer|curtain|blind|windowcovering|shade|fan|purifier|humidifier|thermostat|split ac|heatercooler|climate|television|oled tv|media|speaker/.test(t)) {
+      return { cls: "mlrs-reach-full", label: "🎛️ Tap + Slider", tip: "Full MiBoxer button tap + capacitive slider control" };
+    }
+    return { cls: "mlrs-reach-tap", label: "🔘 Multi-Tap", tip: "Controllable via Single, Double, or Hold press on MiBoxer remote" };
+  }
+
+  function decorateTiles() {
+    const tiles = document.querySelectorAll(".crys-tile");
+    tiles.forEach((tile) => {
+      if (tile.querySelector(".mlrs-reach-pill")) return;
+      const info = classifyReach(tile.textContent || "");
+      const row = document.createElement("div");
+      row.className = "mlrs-reach-row";
+      const pill = document.createElement("span");
+      pill.className = "mlrs-reach-pill " + info.cls;
+      pill.title = info.tip;
+      pill.textContent = info.label;
+      row.appendChild(pill);
+      const bar = tile.querySelector(".crys-bar");
+      if (bar) tile.insertBefore(row, bar);
+      else tile.appendChild(row);
+    });
+  }
+
+  const ECOSYSTEMS = PLATFORM === "hb" ? {
+    ash: {
+      name: "Amazon Alexa (21 Types)",
+      summary: "Via Homebridge Alexa Duplex (-I mode), MiBoxer 2.4 GHz panels directly control actuatable Alexa-bridged accessories while clearly separating WebRTC cameras and passive sensors.",
+      items: [
+        ["Lights, Dimmers, RGB & Kelvin CCT", "mlrs-reach-full", "🎛️ Tap + Slider", "Direct brightness, CCT & color scrubbing from MiBoxer B-series / FUT089 sliders"],
+        ["Blinds, Fans, Purifiers & Thermostats", "mlrs-reach-full", "🎛️ Tap + Slider", "Cover %, fan speed %, and target temperature slider control"],
+        ["Plugs, Switches, Garage, Gate & Valves", "mlrs-reach-tap", "🔘 Multi-Tap", "Single / Double / Long press mapped in Homebridge Studio"],
+        ["Smart Deadbolts & Security Panels", "mlrs-reach-pin", "🔒 Tap · PIN-Gated", "Lock & Arm supported; Unlock/Disarm gated by Amazon & Apple security policy"],
+        ["Driveway Cameras & Video Doorbells", "mlrs-reach-media", "📸 Stream / Chime Only", "WebRTC / HKSV video session & chime triggers (not state-duplex)"],
+        ["Motion, Occupancy, Contact, Smoke & Temp", "mlrs-reach-sensor", "📊 Sensor Telemetry", "Unidirectional status telemetry"]
+      ]
+    },
+    gsh: {
+      name: "Google Smart Home (25 Types)",
+      summary: "Via Homebridge GSH (-I mode), MiBoxer remotes actuate 18 controllable Google Home accessory classes locally on the Homebridge bus.",
+      items: [
+        ["Lights, Blinds, Split AC, Thermostat & TV", "mlrs-reach-full", "🎛️ Tap + Slider", "Continuous capacitive slider + multi-tap control over local HAP"],
+        ["Outlets, Motorized Doors/Windows & Faucets", "mlrs-reach-tap", "🔘 Multi-Tap", "1-tap open/close/toggle bindings with zero-loop protection"],
+        ["Smart Deadbolt & Security Panel", "mlrs-reach-pin", "🔒 Tap · PIN-Gated", "Lock/Arm via remote tap; Unlock/Disarm obeys security confirmation"],
+        ["Nest Doorbell & Driveway Camera", "mlrs-reach-media", "📸 Stream / Chime Only", "WebRTC video stream & doorbell press alerts only"],
+        ["Nest Protect Smoke/CO, Leak & Presence", "mlrs-reach-sensor", "📊 Sensor Telemetry", "Read-only safety & room telemetry"]
+      ]
+    },
+    tuya: {
+      name: "Tuya Smart",
+      summary: "Accessories bridged via Homebridge-Tuya (-I mode) appear directly in MiBoxer Smart Home Studio so battery wall panels control Tuya motors & relays with zero mains wiring.",
+      items: [
+        ["Tuya Curtain Motors & Tubular Shades", "mlrs-reach-full", "🎛️ Tap + Slider", "Scrub curtain open % directly from MiBoxer touch sliders"],
+        ["Tuya Ceiling Fans, Dimmers & Split AC", "mlrs-reach-full", "🎛️ Tap + Slider", "Direct speed/dimmer slider + multi-tap power/mode"],
+        ["Tuya In-Wall Relays, Breakers & Fingerbots", "mlrs-reach-tap", "🔘 Multi-Tap", "Wireless 2.4 GHz wall switch for hidden Tuya micro-relays"],
+        ["Tuya IR Blaster Momentary Scenes", "mlrs-reach-tap", "🔘 Multi-Tap", "Trigger exposed Homebridge scene switches"],
+        ["Tuya PTZ Cameras & Doorbells", "mlrs-reach-media", "📸 Stream Only", "Video stream plane only"]
+      ]
+    },
+    matter: {
+      name: "Matter & Thread",
+      summary: "In Apple Home setups, Matter devices paired to HomePod / Apple TV are reached via MiBoxer's exposed HomeKit Programmable Switches (or directly via HAP when bridged through a Homebridge Matter plugin).",
+      items: [
+        ["Matter-over-Thread Lights & Shades (Apple Hub)", "mlrs-reach-tap", "🔘 HomeKit Switch / Proxy", "Bind Single/Double/Long press in Apple Home or use Virtual Proxy Dimmer"],
+        ["Matter Accessories via Homebridge Plugin", "mlrs-reach-full", "🎛️ Tap + Slider", "Direct HAP slider & multi-tap control on Homebridge (-I mode)"],
+        ["Matter Smart Plugs & On/Off Relays", "mlrs-reach-tap", "🔘 Multi-Tap", "Local LAN trigger via HomeKit Programmable Switch"],
+        ["Matter Smart Locks", "mlrs-reach-pin", "🔒 HomeKit Security", "Lock via HomeKit scene; Unlock requires personal device confirmation"],
+        ["Matter Contact, Occupancy & Lux Sensors", "mlrs-reach-sensor", "📊 Sensor Telemetry", "Apple Home automation conditions"]
+      ]
+    },
+    zigbee: {
+      name: "Zigbee (Zigbee2MQTT)",
+      summary: "Paired with Homebridge-Z2M (-I mode), MiBoxer 2.4 GHz glass panels act as instant local room controllers across your Zigbee mesh.",
+      items: [
+        ["Zigbee Light Groups, Shades & TRV Valves", "mlrs-reach-full", "🎛️ Tap + Slider", "Local LAN slider & button control with sub-50ms latency"],
+        ["Zigbee Micro-Relays, Plugs & Garage Modules", "mlrs-reach-tap", "🔘 Multi-Tap", "Mount a battery B4/B8 panel anywhere without pulling neutral wires"],
+        ["Zigbee Door, Water Leak & mmWave Sensors", "mlrs-reach-sensor", "📊 Sensor Telemetry", "Read-only sensor telemetry"]
+      ]
+    }
+  } : {
+    ash: {
+      name: "Amazon Alexa (21 Types)",
+      summary: "Folded into Home Assistant via MiLight Remote Studio, controllable Alexa endpoints map directly onto native service calls and capacitive sliders.",
+      items: [
+        ["Lights, Blinds, Fans, Purifiers & Thermostats", "mlrs-reach-full", "🎛️ Tap + Slider", "Direct service + continuous slider scrubbing"],
+        ["Plugs, Switches, Garage, Gate & Irrigation", "mlrs-reach-tap", "🔘 Multi-Tap", "Single / Double / Long press automation rules"],
+        ["Smart Locks & Security Panels", "mlrs-reach-pin", "🔒 Multi-Tap (PIN)", "Direct Lock/Arm; Unlock/Disarm obeys Amazon PIN policy"],
+        ["Cameras & Video Doorbells", "mlrs-reach-media", "📸 Snapshot / PiP", "Trigger snapshot or stream popup"],
+        ["Motion, Contact, Smoke, CO & Climate Sensors", "mlrs-reach-sensor", "📊 Sensor (Rule If)", "Usable as state conditions in button rules"]
+      ]
+    },
+    gsh: {
+      name: "Google Smart Home (25 Types)",
+      summary: "Google ecosystem devices integrated into Home Assistant gain direct 2.4 GHz physical wall-panel actuation.",
+      items: [
+        ["Lights, Blinds, AC, Humidifier & TV Volume", "mlrs-reach-full", "🎛️ Tap + Slider", "Full button + capacitive slider mapping"],
+        ["Outlets, Doors, Gates, Valves & Sprinklers", "mlrs-reach-tap", "🔘 Multi-Tap", "Direct toggle and open/close triggers"],
+        ["Locks & Security Systems", "mlrs-reach-pin", "🔒 Multi-Tap (Code)", "Direct Lock/Arm; code-gated Disarm/Unlock"],
+        ["Nest Cameras & Doorbells", "mlrs-reach-media", "📸 Snapshot / PiP", "Media stream endpoint"],
+        ["Presence, Smoke, CO & Leak Sensors", "mlrs-reach-sensor", "📊 Sensor (Rule If)", "Rule condition inputs"]
+      ]
+    },
+    tuya: {
+      name: "Tuya / LocalTuya",
+      summary: "Every Tuya or LocalTuya entity in Home Assistant can be driven directly by any MiBoxer remote pad or slider.",
+      items: [
+        ["Tuya Curtain Tracks, Blinds & Ceiling Fans", "mlrs-reach-full", "🎛️ Tap + Slider", "Direct cover.set_cover_position & fan.set_percentage"],
+        ["Tuya Split AC, Heaters & Dehumidifiers", "mlrs-reach-full", "🎛️ Tap + Slider", "Temperature slider scrubbing + mode cycle taps"],
+        ["Tuya Switches, Breakers, Valves & IR Scenes", "mlrs-reach-tap", "🔘 Multi-Tap", "Instant local service execution"]
+      ]
+    },
+    matter: {
+      name: "Matter & Thread",
+      summary: "python-matter-server places Matter-over-Thread devices natively on the Home Assistant bus for 100% local MiBoxer slider and button control.",
+      items: [
+        ["Matter Lights, Shades & Thermostats", "mlrs-reach-full", "🎛️ Tap + Slider", "100% local brightness, Kelvin, cover %, and setpoint control"],
+        ["Matter Plugs, Relays & Appliances", "mlrs-reach-tap", "🔘 Multi-Tap", "Zero-cloud local Matter actuation"],
+        ["Matter Door Locks", "mlrs-reach-pin", "🔒 Multi-Tap (Policy)", "Direct lock service calls"]
+      ]
+    },
+    zigbee: {
+      name: "Zigbee (ZHA & Z2M)",
+      summary: "Use any battery MiBoxer glass wall panel as a multi-room switch for ZHA and Zigbee2MQTT entities.",
+      items: [
+        ["Zigbee Light Groups, Shades & TRVs", "mlrs-reach-full", "🎛️ Tap + Slider", "Smooth capacitive slider mapping"],
+        ["Zigbee Relays, Plugs & Garage Modules", "mlrs-reach-tap", "🔘 Multi-Tap", "Single, Double & Hold gestures per zone"]
+      ]
+    }
+  };
+
+  function openEcosystemModal(initialKey) {
+    const existing = document.querySelector(".mlrs-eco-modal-bg");
+    if (existing) existing.remove();
+    let activeKey = ECOSYSTEMS[initialKey] ? initialKey : "tuya";
+    const bg = document.createElement("div");
+    bg.className = "mlrs-eco-modal-bg";
+    const platformTitle = PLATFORM === "ha"
+      ? "MiBoxer 2.4 GHz Remote Reach — Home Assistant Ecosystems"
+      : "MiBoxer 2.4 GHz Remote Reach — Homebridge & Apple Home Ecosystems";
+
+    function render() {
+      const cur = ECOSYSTEMS[activeKey];
+      bg.innerHTML = `
+        <div class="mlrs-eco-modal" role="dialog" aria-modal="true">
+          <div class="mlrs-eco-hdr">
+            <div>
+              <div style="font-size:14.5px;font-weight:800;">📡 ${platformTitle}</div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Exact device classes controllable by physical &amp; virtual MiBoxer remotes</div>
+            </div>
+            <button type="button" id="mlrsEcoCloseBtn" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:8px;padding:4px 10px;cursor:pointer;font-weight:700;">✕ Close</button>
+          </div>
+          <div class="mlrs-eco-tabs">
+            ${Object.entries(ECOSYSTEMS).map(([k, v]) =>
+              `<button type="button" class="mlrs-eco-tab ${k === activeKey ? "active" : ""}" data-eco="${k}">${v.name}</button>`
+            ).join("")}
+          </div>
+          <div class="mlrs-eco-body">
+            <div style="font-size:12px;color:#334155;background:#f0f9ff;border:1px solid #bae6fd;padding:8px 11px;border-radius:9px;line-height:1.45;">
+              <strong>Architecture Reach:</strong> ${cur.summary}
+            </div>
+            <div class="mlrs-eco-grid">
+              ${cur.items.map(([title, cls, pill, desc]) => `
+                <div class="mlrs-eco-card">
+                  <div style="font-size:12px;font-weight:700;color:#0f172a;">${title}</div>
+                  <div><span class="mlrs-reach-pill ${cls}">${pill}</span></div>
+                  <div style="font-size:10.8px;color:#475569;line-height:1.36;margin-top:2px;">${desc}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+      bg.querySelector("#mlrsEcoCloseBtn").onclick = () => bg.remove();
+      bg.querySelectorAll(".mlrs-eco-tab").forEach((b) => {
+        b.onclick = () => { activeKey = b.getAttribute("data-eco"); render(); };
+      });
+    }
+    bg.addEventListener("click", (e) => { if (e.target === bg) bg.remove(); });
+    render();
+    document.body.appendChild(bg);
+  }
+  global.openMlrsEcosystemReach = openEcosystemModal;
+
+  function syncMobileDockAndResize(ev) {
+    if (ev && global.__mlrsInResize) return;
+    const remDock = document.getElementById("remDock");
+    if (remDock) {
+      if (global.innerWidth <= 640) {
+        if (!remDock.dataset.mobInit) {
+          remDock.dataset.mobInit = "1";
+          remDock.classList.add("mlrs-dock-compact");
+          const minBtn = document.getElementById("btnMinDock");
+          if (minBtn) {
+            minBtn.addEventListener("click", () => {
+              remDock.classList.toggle("mlrs-dock-compact");
+            });
+          }
+          remDock.addEventListener("click", (e) => {
+            if (remDock.classList.contains("mlrs-dock-compact") && e.target.id !== "btnMinDock") {
+              remDock.classList.remove("mlrs-dock-compact");
+            }
+          });
+        }
+      } else {
+        remDock.classList.remove("mlrs-dock-compact");
+      }
+    }
+    if (!global.__mlrsInResize) { global.__mlrsInResize = true; try { global.dispatchEvent(new Event("resize")); } catch (_) {} finally { global.__mlrsInResize = false; } }
+  }
+
+  function boot() {
+    const oldBtn = document.getElementById("mlrsEcoReachBtn");
+    if (!oldBtn) {
+      const hdr = document.querySelector("header, .top-bar");
+      if (hdr) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "mlrsEcoReachBtn";
+        btn.className = "mlrs-eco-trigger";
+        btn.innerHTML = "📡 Remote Reach: ASH · GSH · Tuya · Matter · Zigbee";
+        btn.onclick = () => openEcosystemModal(
+          global.location.port === "8589" ? "ash" : (global.location.port === "8590" ? "gsh" : "tuya")
+        );
+        hdr.appendChild(btn);
+      }
+    }
+    syncMobileDockAndResize();
+    setTimeout(syncMobileDockAndResize, 300);
+    setTimeout(syncMobileDockAndResize, 900);
+    global.addEventListener("resize", syncMobileDockAndResize);
+
+    decorateTiles();
+    setTimeout(decorateTiles, 500);
+    setTimeout(decorateTiles, 1500);
+    const grid = document.getElementById("devGrid") || document.querySelector("aside") || document.body;
+    let t = null;
+    new MutationObserver(() => {
+      if (t) return;
+      t = setTimeout(() => { t = null; decorateTiles(); }, 120);
+    }).observe(grid, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})(typeof window !== "undefined" ? window : globalThis);
 </script>
 </body>
 </html>
