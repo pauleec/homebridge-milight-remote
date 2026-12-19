@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <script>
+if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search || '')) {
+  document.documentElement.classList.add('is-embed-mode');
+}
 (function(){
   if (window.__TWIN_ORIGIN__) {
     const _baseOrig = window.__TWIN_ORIGIN__.replace(/\/+$/, '');
@@ -1270,6 +1273,22 @@ span > button {
 }
 
 </style>
+<style id="twinWave10_3Css">
+  /* Wave 10.3: Clean ?embed=1 framing (zero purple inner header, zero duplicate sidebar, zero mobile keyboard clutter) */
+  html.is-embed-mode, html.is-embed-mode body { margin: 0 !important; padding: 0 !important; overflow: hidden !important; background: transparent !important; }
+  html.is-embed-mode header.top-bar,
+  html.is-embed-mode #mlrsTwinHbBadge,
+  html.is-embed-mode aside,
+  html.is-embed-mode .hud-top,
+  html.is-embed-mode #toastBar,
+  html.is-embed-mode #dupTabOverlay { display: none !important; }
+  html.is-embed-mode .app { display: block !important; height: 100vh !important; width: 100vw !important; padding: 0 !important; gap: 0 !important; }
+  html.is-embed-mode #vp { width: 100% !important; height: 100% !important; border: 0 !important; border-radius: 0 !important; }
+  @media (max-width: 820px), (pointer: coarse) {
+    .twin-kbd-hint { display: none !important; }
+    html.is-embed-mode #remDock { display: none !important; }
+  }
+</style>
 </head>
 <body>
 <script>
@@ -1395,7 +1414,7 @@ span > button {
         <button type="button" class="rtab" data-rf="security" onclick="setRoomFilter('security')">Outdoor &amp; Sec</button>
       </div>
       <div id="sideList"></div>
-      <div style="font-size:12px;color:var(--mut);display:flex;justify-content:space-between;border-top:1px solid var(--bdr);padding-top:5px">
+      <div class="twin-kbd-hint" style="font-size:12px;color:var(--mut);display:flex;justify-content:space-between;border-top:1px solid var(--bdr);padding-top:5px">
         <span>🖱️ Click tile to select • Click again / pill to toggle</span>
         <span>🎮 Arrows + Enter (D-Pad)</span>
       </div>
@@ -1409,6 +1428,402 @@ span > button {
 <script src="/models/GLTFLoader.js"></script>
 <script src="/models/SkeletonUtils.js"></script>
 <script>
+function createIsometric25DFallback3D(opts) {
+  const vp = opts.viewport;
+  const getStateMap = opts.getStateMap;
+  const onToggleDevice = opts.onToggleDevice;
+  const spParams = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || window.location.search || '');
+  const initLblMode = spParams.get('labels') || (window.innerWidth <= 640 ? 'rooms' : (window.innerWidth < 1024 ? 'focused' : 'all'));
+
+  const cvs = document.createElement('canvas');
+  cvs.setAttribute('data-twin-renderer', 'canvas2d-iso');
+  cvs.setAttribute('data-spatial-3d', '1');
+  cvs.style.cssText = 'display:block;width:100%;height:100%;cursor:grab;touch-action:none;';
+  vp.appendChild(cvs);
+
+  const state = {
+    yaw: 0.56,
+    targetYaw: 0.56,
+    zoom: 1.0,
+    targetZoom: 1.0,
+    panX: 0,
+    panZ: 0,
+    targetPanX: 0,
+    targetPanZ: 0,
+    topPlan: false,
+    ambience: document.body.classList.contains('dark') ? 'night' : 'sunset',
+    labelsMode: initLblMode,
+    focusedRoom: null,
+    dragging: false,
+    downX: 0,
+    downY: 0,
+    lastX: 0,
+    hitNodes: [],
+    hitRooms: [],
+    pulseId: null,
+    pulseUntil: 0,
+    customDevs: [],
+    raf: 0,
+  };
+
+  const PRESETS = {
+    whole:   { yaw: 0.56, zoom: 1.0,  panX: 0,    panZ: 0,    topPlan: false, focus: null },
+    lounge:  { yaw: 0.42, zoom: 1.42, panX: -1.8, panZ: -1.1, topPlan: false, focus: 'Living Room' },
+    suite:   { yaw: 0.78, zoom: 1.42, panX: 1.9,  panZ: -1.1, topPlan: false, focus: 'Master Suite' },
+    kitchen: { yaw: 0.35, zoom: 1.40, panX: -1.6, panZ: 1.4,  topPlan: false, focus: 'Kitchen & Study' },
+    top:     { yaw: 0.0,  zoom: 1.06, panX: 0,    panZ: 0.2,  topPlan: true,  focus: null },
+  };
+
+  const ROOM_LAYOUT = [
+    { key: 'Living Room',     short: 'Lounge',       x: -2.1, z: -1.4, w: 3.6, d: 2.7, match: /lounge|living|main|downlight|sofa|fan|sonos|media/i },
+    { key: 'Master Suite',    short: 'Master Suite', x: 2.1,  z: -1.4, w: 3.6, d: 2.7, match: /bed|suite|budha|buddha|ac|climate|split|heater/i },
+    { key: 'Kitchen & Study', short: 'Kitchen',      x: -2.1, z: 1.45, w: 3.6, d: 2.6, match: /kitchen|study|spot|desk|outlet|switch|espresso|blind|curtain/i },
+    { key: 'Garage & Entry',  short: 'Entry',        x: 2.1,  z: 1.45, w: 3.6, d: 2.6, match: /entrance|fence|garage|driveway|outdoor|patio|lock|gate|door|porch|hall/i },
+  ];
+
+  function getSceneRgb(d) {
+    if (!d) return { r: 253, g: 224, b: 148 };
+    if (d.rgb && typeof d.rgb.r === 'number') return d.rgb;
+    if (d.colorMode === 'hs' || d.hue !== undefined) {
+      const hh = (((Number(d.hue || 195)) % 360) + 360) % 360;
+      const ss = Math.max(25, Math.min(100, Number(d.sat ?? 82))) / 100;
+      const c = ss, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = 1 - c;
+      let r = 0, g = 0, b = 0;
+      if (hh < 60) { r = c; g = x; } else if (hh < 120) { r = x; g = c; } else if (hh < 180) { g = c; b = x; }
+      else if (hh < 240) { g = x; b = c; } else if (hh < 300) { r = x; b = c; } else { r = c; b = x; }
+      return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+    }
+    const ct = Number(d.ct || 280);
+    if (ct > 315) return { r: 255, g: 186, b: 108 };
+    if (ct < 210) return { r: 186, g: 230, b: 253 };
+    return { r: 253, g: 230, b: 186 };
+  }
+
+  function collectNodes() {
+    const map = (typeof getStateMap === 'function' ? getStateMap() : null);
+    const items = [];
+    if (map && typeof map.forEach === 'function') {
+      map.forEach(function(d, id) {
+        if (!d || id === 'scene_mode') return;
+        items.push(Object.assign({ id }, d));
+      });
+    }
+    state.customDevs.forEach(function(cd) {
+      const idx = items.findIndex(function(x) { return String(x.id) === String(cd.id); });
+      if (idx >= 0) Object.assign(items[idx], cd);
+      else items.push(cd);
+    });
+    if (!items.length) {
+      items.push(
+        { id: 'lounge_cove', name: 'Lounge Lights', room: 'Living Room', kind: 'rgb_cct', on: true, bri: 85, ct: 290 },
+        { id: 'master_lamps', name: 'Bedside Lamps', room: 'Master Suite', kind: 'rgb_cct', on: true, bri: 68, colorMode: 'hs', hue: 14, sat: 78 },
+        { id: 'kitchen_spots', name: 'Kitchen Spots', room: 'Kitchen & Study', kind: 'rgb_cct', on: true, bri: 92, ct: 220 },
+        { id: 'entry_gate', name: 'Entrance Lamps', room: 'Garage & Entry', kind: 'rgb_cct', on: true, bri: 75, ct: 320 }
+      );
+    }
+    return items;
+  }
+
+  function assignRoom(d) {
+    const nm = String(d.room || '') + ' ' + String(d.name || '') + ' ' + String(d.id || '');
+    for (let i = 0; i < ROOM_LAYOUT.length; i++) {
+      if (ROOM_LAYOUT[i].match.test(nm)) return ROOM_LAYOUT[i];
+    }
+    return ROOM_LAYOUT[0];
+  }
+
+  function draw() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(280, vp.clientWidth || 640);
+    const h = Math.max(240, vp.clientHeight || 420);
+    if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+      cvs.width = Math.round(w * dpr);
+      cvs.height = Math.round(h * dpr);
+    }
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+
+    state.yaw += (state.targetYaw - state.yaw) * 0.14;
+    state.zoom += (state.targetZoom - state.zoom) * 0.14;
+    state.panX += (state.targetPanX - state.panX) * 0.14;
+    state.panZ += (state.targetPanZ - state.panZ) * 0.14;
+
+    const map = (typeof getStateMap === 'function' ? getStateMap() : null);
+    const scObj = map && map.get ? map.get('scene_mode') : null;
+    const amb = (scObj && scObj.scene) ? scObj.scene : state.ambience;
+
+    const PAL = {
+      day:    { bg0: '#cfeaff', bg1: '#8fc5f5', lawn: '#7ec88a', plinth: '#dbe6f2', wallA: '#cbd9ea', wallB: '#b9cce3', glass: 'rgba(147,197,253,0.28)', ink: '#0f172a', pillBg: 'rgba(255,255,255,0.88)', pillInk: '#0f172a' },
+      sunset: { bg0: '#1f365c', bg1: '#0e1b33', lawn: '#244b48', plinth: '#233554', wallA: '#334c75', wallB: '#283d61', glass: 'rgba(125,211,252,0.22)', ink: '#f8fafc', pillBg: 'rgba(15,23,42,0.84)', pillInk: '#f8fafc' },
+      night:  { bg0: '#0b162d', bg1: '#050b18', lawn: '#12292d', plinth: '#172540', wallA: '#223557', wallB: '#1b2b47', glass: 'rgba(96,165,250,0.22)',  ink: '#f8fafc', pillBg: 'rgba(10,18,36,0.88)',  pillInk: '#f8fafc' },
+    };
+    const p = PAL[amb] || PAL.sunset;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, p.bg0);
+    bgGrad.addColorStop(1, p.bg1);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w * 0.5;
+    const cy = h * (state.topPlan ? 0.51 : 0.56);
+    const scale = Math.min(w, h) * 0.088 * state.zoom;
+    const cosY = Math.cos(state.yaw), sinY = Math.sin(state.yaw);
+    const tilt = state.topPlan ? 0.92 : 0.54;
+    const elev = state.topPlan ? 0.18 : 0.88;
+    const tNow = performance.now() * 0.001;
+
+    const proj = function(x, y, z) {
+      const dx = x - state.panX, dz = z - state.panZ;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      return { x: cx + rx * scale, y: cy + (rz * tilt - y * elev) * scale };
+    };
+    const poly = function(pts, fill, stroke, lw) {
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+        else ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.2; ctx.stroke(); }
+    };
+
+    // Garden lawn + architectural plinth
+    poly([proj(-5.6, -0.22, -4.5), proj(5.6, -0.22, -4.5), proj(5.6, -0.22, 4.5), proj(-5.6, -0.22, 4.5)], p.lawn, 'rgba(148,163,184,0.28)');
+    poly([proj(-4.2, 0, -3.1), proj(4.2, 0, -3.1), proj(4.2, 0, 3.1), proj(-4.2, 0, 3.1)], p.plinth, 'rgba(148,163,184,0.48)', 1.5);
+
+    // Cutaway perimeter & glass partition walls
+    const wallH = state.topPlan ? 0.45 : 1.85;
+    poly([proj(-4.2, 0, -3.1), proj(4.2, 0, -3.1), proj(4.2, wallH, -3.1), proj(-4.2, wallH, -3.1)], p.wallA, 'rgba(255,255,255,0.25)');
+    poly([proj(-4.2, 0, -3.1), proj(-4.2, 0, 3.1), proj(-4.2, wallH, 3.1), proj(-4.2, wallH, -3.1)], p.wallB, 'rgba(255,255,255,0.22)');
+    poly([proj(0, 0, -3.05), proj(0, 0, 3.05), proj(0, wallH * 0.78, 3.05), proj(0, wallH * 0.78, -3.05)], p.glass, 'rgba(147,197,253,0.45)');
+    poly([proj(-4.15, 0, 0.05), proj(4.15, 0, 0.05), proj(4.15, wallH * 0.72, 0.05), proj(-4.15, wallH * 0.72, 0.05)], p.glass, 'rgba(147,197,253,0.38)');
+
+    // Furniture silhouettes (gives rich architectural depth even without WebGL)
+    const box = function(x, z, bw, bd, bh, topCol, sideCol) {
+      const x0 = x - bw/2, x1 = x + bw/2, z0 = z - bd/2, z1 = z + bd/2;
+      poly([proj(x0, 0.02, z1), proj(x1, 0.02, z1), proj(x1, bh, z1), proj(x0, bh, z1)], sideCol, 'rgba(255,255,255,0.16)', 0.9);
+      poly([proj(x0, bh, z0), proj(x1, bh, z0), proj(x1, bh, z1), proj(x0, bh, z1)], topCol, 'rgba(255,255,255,0.24)', 0.9);
+    };
+    // Lounge sofa + coffee table
+    box(-2.6, -2.0, 1.8, 0.7, 0.45, 'rgba(96,165,250,0.42)', 'rgba(37,99,235,0.48)');
+    box(-2.4, -1.1, 0.9, 0.5, 0.25, 'rgba(226,232,240,0.52)', 'rgba(148,163,184,0.45)');
+    // Master bed
+    box(2.2, -1.7, 1.7, 1.5, 0.42, 'rgba(186,230,253,0.50)', 'rgba(59,130,246,0.36)');
+    // Kitchen island
+    box(-2.1, 1.5, 1.6, 0.8, 0.52, 'rgba(241,245,249,0.58)', 'rgba(100,116,139,0.48)');
+    // EV car silhouette in Garage
+    box(2.2, 1.5, 1.8, 0.95, 0.48, 'rgba(56,189,248,0.48)', 'rgba(14,116,144,0.55)');
+
+    const allNodes = collectNodes();
+    const byRoom = {};
+    ROOM_LAYOUT.forEach(function(rm) { byRoom[rm.key] = []; });
+    allNodes.forEach(function(nd) {
+      const rm = assignRoom(nd);
+      byRoom[rm.key].push(nd);
+    });
+
+    state.hitRooms = [];
+    state.hitNodes = [];
+
+    ROOM_LAYOUT.forEach(function(rm) {
+      const list = byRoom[rm.key] || [];
+      const activeLights = list.filter(function(d) { return d.on !== false && (d.bri === undefined || d.bri > 0); });
+      const primary = activeLights[0] || list[0];
+      const rgb = getSceneRgb(primary);
+      const isLit = activeLights.length > 0;
+      const avgBri = isLit ? Math.max(25, Number(primary && primary.bri !== undefined ? primary.bri : 80)) : 0;
+
+      const x0 = rm.x - rm.w/2 + 0.14, x1 = rm.x + rm.w/2 - 0.14;
+      const z0 = rm.z - rm.d/2 + 0.14, z1 = rm.z + rm.d/2 - 0.14;
+      const isFoc = state.focusedRoom === rm.key;
+      const floorTint = isLit
+        ? `rgba(${rgb.r},${rgb.g},${rgb.b},${(0.16 + (avgBri / 100) * 0.30).toFixed(2)})`
+        : 'rgba(15,23,42,0.22)';
+      poly(
+        [proj(x0, 0.03, z0), proj(x1, 0.03, z0), proj(x1, 0.03, z1), proj(x0, 0.03, z1)],
+        floorTint,
+        isFoc ? '#38bdf8' : (isLit ? `rgba(${rgb.r},${rgb.g},${rgb.b},0.72)` : 'rgba(148,163,184,0.32)'),
+        isFoc ? 2.2 : 1.2
+      );
+
+      const rCtr = proj(rm.x, 0.45, rm.z);
+      state.hitRooms.push({ x: rCtr.x, y: rCtr.y, r: Math.max(28, scale * 1.1), room: rm.key });
+
+      if (isLit) {
+        const gRad = scale * (1.15 + (avgBri / 100) * 0.72);
+        const grd = ctx.createRadialGradient(rCtr.x, rCtr.y, 4, rCtr.x, rCtr.y, gRad);
+        grd.addColorStop(0, `rgba(${rgb.r},${rgb.g},${rgb.b},0.56)`);
+        grd.addColorStop(1, `rgba(${rgb.r},${rgb.g},${rgb.b},0)`);
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(rCtr.x, rCtr.y, gRad, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Render animated Fan / AC glyphs + clickable glowing luminaire orb
+      const fanDev = list.find(function(d) { return /fan/i.test(String(d.kind || '') + ' ' + String(d.name || '')); });
+      if (fanDev) {
+        const fp = proj(rm.x + 0.85, 1.15, rm.z - 0.35);
+        ctx.save(); ctx.translate(fp.x, fp.y);
+        ctx.rotate(fanDev.on !== false ? tNow * (2.2 + Number(fanDev.speed || 50) * 0.05) : 0);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6;
+        for (let b = 0; b < 4; b++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(11, 0); ctx.stroke(); }
+        ctx.restore();
+      }
+
+      const orbP = proj(rm.x, 1.25, rm.z);
+      const isPulsed = primary && state.pulseId === primary.id && Date.now() < state.pulseUntil;
+      ctx.beginPath(); ctx.arc(orbP.x, orbP.y, isPulsed ? 15 : 12, 0, Math.PI * 2);
+      ctx.fillStyle = isLit ? `rgb(${rgb.r},${rgb.g},${rgb.b})` : '#475569';
+      ctx.fill();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = isFoc ? '#38bdf8' : '#ffffff'; ctx.stroke();
+      if (primary) {
+        state.hitNodes.push({ x: orbP.x, y: orbP.y, r: 22, id: primary.id, room: rm.key, dev: primary });
+      }
+
+      // Adaptive Crystal Floating Labels (rooms / focused / all / off)
+      const showLbl = state.labelsMode !== 'off' && (
+        state.labelsMode === 'all' ||
+        state.labelsMode === 'rooms' ||
+        (state.labelsMode === 'focused' && (!state.focusedRoom || isFoc))
+      );
+      if (showLbl) {
+        const compactMob = w <= 460;
+        const lblTxt = (state.labelsMode === 'rooms' && !isFoc)
+          ? `${rm.short} · ${isLit ? (avgBri + '%') : 'OFF'}`
+          : `${compactMob ? rm.short : String((primary && primary.name) || rm.short).replace('[Virtual] ', '').slice(0, 18)} · ${isLit ? (avgBri + '%') : 'OFF'}`;
+        ctx.font = compactMob ? '700 10.5px system-ui, -apple-system, sans-serif' : '700 11px system-ui, -apple-system, sans-serif';
+        const tw = Math.min(w * 0.44, ctx.measureText(lblTxt).width + 16);
+        const lx = Math.max(6, Math.min(w - tw - 6, orbP.x - tw / 2));
+        const ly = Math.max(8, orbP.y - 32);
+        ctx.fillStyle = p.pillBg;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(lx, ly, tw, 20, 10);
+        else ctx.rect(lx, ly, tw, 20);
+        ctx.fill();
+        ctx.strokeStyle = isLit ? `rgba(${rgb.r},${rgb.g},${rgb.b},0.82)` : 'rgba(148,163,184,0.48)';
+        ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.fillStyle = p.pillInk;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(lblTxt, lx + tw / 2, ly + 10.5, tw - 8);
+      }
+    });
+
+    // Driveway LED bollards
+    [-2.5, -0.85, 0.85, 2.5].forEach(function(bx) {
+      const bp = proj(bx, 0.24, 3.7);
+      const bg = ctx.createRadialGradient(bp.x, bp.y, 1, bp.x, bp.y, 15);
+      bg.addColorStop(0, 'rgba(251,191,36,0.92)'); bg.addColorStop(1, 'rgba(251,191,36,0)');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bp.x, bp.y, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(bp.x, bp.y, 3.4, 0, Math.PI * 2); ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
+  cvs.addEventListener('pointerdown', function(e) {
+    state.dragging = true;
+    state.downX = e.clientX; state.downY = e.clientY; state.lastX = e.clientX;
+    cvs.style.cursor = 'grabbing';
+    try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  cvs.addEventListener('pointermove', function(e) {
+    if (!state.dragging) return;
+    state.targetYaw += (e.clientX - state.lastX) * 0.009;
+    state.lastX = e.clientX;
+  });
+  const onEnd = function(e) {
+    if (!state.dragging) return;
+    state.dragging = false;
+    cvs.style.cursor = 'grab';
+    if (Math.hypot(e.clientX - state.downX, e.clientY - state.downY) < 9) {
+      const r = cvs.getBoundingClientRect();
+      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const hitNode = state.hitNodes.find(function(n) { return Math.hypot(x - n.x, y - n.y) <= n.r; });
+      if (hitNode) {
+        state.focusedRoom = hitNode.room;
+        if (typeof onToggleDevice === 'function') onToggleDevice(hitNode.id, 'Toggled');
+        try { window.parent.postMessage({ type: 'TWIN_DEVICE_TOGGLED', id: hitNode.id, room: hitNode.room }, '*'); } catch (_) {}
+        draw();
+        return;
+      }
+      const hitRm = state.hitRooms.find(function(rm) { return Math.hypot(x - rm.x, y - rm.y) <= rm.r; });
+      if (hitRm) {
+        state.focusedRoom = state.focusedRoom === hitRm.room ? null : hitRm.room;
+        draw();
+      }
+    }
+  };
+  cvs.addEventListener('pointerup', onEnd);
+  cvs.addEventListener('pointercancel', function() { state.dragging = false; cvs.style.cursor = 'grab'; });
+  cvs.addEventListener('wheel', function(e) {
+    state.targetZoom = Math.max(0.72, Math.min(1.85, state.targetZoom - Math.sign(e.deltaY) * 0.1));
+  }, { passive: true });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(function() { draw(); });
+    ro.observe(vp);
+  }
+  window.addEventListener('resize', draw, { passive: true });
+
+  const tick = function() {
+    draw();
+    state.raf = requestAnimationFrame(tick);
+  };
+  state.raf = requestAnimationFrame(tick);
+
+  const api = {
+    rendererType: 'canvas2d-iso',
+    setCam: function(px, py, pz, tx, ty, tz) {
+      state.topPlan = (py > 18 && Math.abs(pz) < 6);
+      state.targetPanX = Number(tx || 0) * 0.45;
+      state.targetPanZ = Number(tz || 0) * 0.45;
+      state.targetYaw = Math.atan2(Number(px || 5), Number(pz || 12));
+      draw();
+    },
+    setPreset: function(presetKey) {
+      const pr = PRESETS[presetKey] || PRESETS.whole;
+      state.targetYaw = pr.yaw;
+      state.targetZoom = pr.zoom;
+      state.targetPanX = pr.panX;
+      state.targetPanZ = pr.panZ;
+      state.topPlan = Boolean(pr.topPlan);
+      state.focusedRoom = pr.focus;
+      draw();
+    },
+    setAmbience: function(sceneName) {
+      state.ambience = sceneName || 'sunset';
+      draw();
+    },
+    setLabelsMode: function(mode) {
+      state.labelsMode = mode || 'rooms';
+      draw();
+    },
+    syncExternalDevice: function(devPatch) {
+      if (!devPatch || !devPatch.id) return;
+      const idx = state.customDevs.findIndex(function(x) { return String(x.id) === String(devPatch.id); });
+      if (idx >= 0) Object.assign(state.customDevs[idx], devPatch);
+      else state.customDevs.push(Object.assign({}, devPatch));
+      draw();
+    },
+    zoomBy: function(d) {
+      state.targetZoom = Math.max(0.72, Math.min(1.85, state.targetZoom - Number(d || 0) * 0.04));
+      draw();
+    },
+    pulseBadge: function(id) {
+      state.pulseId = id;
+      state.pulseUntil = Date.now() + 900;
+      draw();
+    },
+    devExpectedClickHint: function() { return 'Toggled'; }
+  };
+  try { window.parent.postMessage({ type: 'TWIN_READY', renderer: 'canvas2d-iso' }, '*'); } catch (_) {}
+  return api;
+}
+
 function createCutawaySmartHome3D(opts) {
   const vp = opts.viewport;
   const getStateMap = opts.getStateMap;
@@ -1416,18 +1831,45 @@ function createCutawaySmartHome3D(opts) {
   const lblLayer = opts.labelsLayer;
 
   const w0 = vp.clientWidth || 960, h0 = vp.clientHeight || 580;
+  const isEmbedMode = /[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search || '');
+  let renderer = null;
+  if (!window.__FORCE_NO_WEBGL__ && typeof THREE !== 'undefined' && typeof THREE.WebGLRenderer === 'function') {
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isEmbedMode,
+        powerPreference: 'high-performance',
+        failIfMajorPerformanceCaveat: false,
+        preserveDrawingBuffer: true
+      });
+      if (!renderer || !renderer.getContext || !renderer.getContext()) {
+        renderer = null;
+      }
+    } catch (_webglErr) {
+      renderer = null;
+    }
+  }
+  if (!renderer) {
+    return createIsometric25DFallback3D(opts);
+  }
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(opts.darkDefault ? 0x0f172a : 0xbae6fd);
-
   const camera = new THREE.PerspectiveCamera(42, w0 / h0, 0.1, 130);
-  const isEmbedMode = /[?&]embed=1\b/.test(window.location.search || '');
-  const renderer = new THREE.WebGLRenderer({ antialias: !isEmbedMode, powerPreference: 'high-performance' });
   renderer.setPixelRatio(isEmbedMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(w0, h0);
   renderer.shadowMap.enabled = !isEmbedMode;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
+  renderer.domElement.setAttribute('data-twin-renderer', 'webgl');
+  renderer.domElement.setAttribute('data-spatial-3d', '1');
   vp.appendChild(renderer.domElement);
+  renderer.domElement.addEventListener('webglcontextlost', function(ev) {
+    ev.preventDefault();
+    try { renderer.domElement.remove(); } catch (_) {}
+    if (!vp.querySelector('[data-twin-renderer="canvas2d-iso"]')) {
+      window.eng = createIsometric25DFallback3D(opts);
+    }
+  });
 
   const target = new THREE.Vector3(0, 0.5, 2.0);
   const curTarget = target.clone();
@@ -2633,7 +3075,36 @@ function createCutawaySmartHome3D(opts) {
     renderer.setSize(vp.clientWidth, vp.clientHeight);
   });
 
-  return { setCam: setCam, zoomBy: zoomBy, pulseBadge: pulseBadge, devExpectedClickHint: devExpectedClickHint };
+  try { window.parent.postMessage({ type: 'TWIN_READY', renderer: 'webgl' }, '*'); } catch (_) {}
+  return {
+    rendererType: 'webgl',
+    setCam: setCam,
+    setPreset: function(presetKey) {
+      const m = {
+        whole:   [-4.8, 13.4, 15.8, -0.35, 0.45, 0.65],
+        lounge:  [-3.2, 9.8, 7.6, -2.1, 0.3, -1.4],
+        suite:   [4.4, 9.8, 7.8, 2.1, 0.3, -1.4],
+        kitchen: [-3.4, 9.5, 9.8, -2.1, 0.3, 1.4],
+        top:     [0.01, 21.5, 1.2, 0, 0.2, 0.2],
+      };
+      const c = m[presetKey] || m.whole;
+      setCam(c[0], c[1], c[2], c[3], c[4], c[5]);
+    },
+    setAmbience: function(sceneName) {
+      if (typeof sendCmd === 'function') sendCmd('scene_mode', { scene: sceneName });
+    },
+    setLabelsMode: function(mode) {
+      window.__labelMode = mode === 'off' ? 'clean' : (mode === 'rooms' || mode === 'focused' ? 'smart' : 'all');
+    },
+    syncExternalDevice: function(devPatch) {
+      if (!devPatch || !devPatch.id || typeof stateMap === 'undefined') return;
+      const cur = stateMap.get(devPatch.id) || { id: devPatch.id, name: devPatch.name || devPatch.id, room: devPatch.room || 'Living Room', kind: devPatch.kind || 'rgb_cct' };
+      stateMap.set(devPatch.id, Object.assign({}, cur, devPatch));
+    },
+    zoomBy: zoomBy,
+    pulseBadge: pulseBadge,
+    devExpectedClickHint: devExpectedClickHint
+  };
 }
 
 // ===========================================================================
@@ -2983,7 +3454,12 @@ function showToast(html) {
 }
 
 async function sendCmd(id, patch) {
-  await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ id }, patch)) });
+  try {
+    if (typeof stateMap !== 'undefined' && stateMap.has(id)) {
+      stateMap.set(id, Object.assign({}, stateMap.get(id), patch));
+    }
+    await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ id }, patch)) });
+  } catch (_) {}
 }
 
 async function resetAllDemoDefaults() {
@@ -4143,6 +4619,9 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
 </script>
 
 <script>
+if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search || '')) {
+  document.documentElement.classList.add('is-embed-mode');
+}
 (function(){
   const q = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || window.location.search).get('labels');
   if (q === 'all') window.__labelMode = 'all';
@@ -4179,9 +4658,21 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
   };
 
   window.addEventListener('message', function(ev) {
-    if (ev && ev.data && ev.data.type === 'SET_3D_LABELS' && ev.data.mode) {
-      const mapped = ev.data.mode === 'off' ? 'clean' : ev.data.mode;
-      window.toggleTwinLabelsMode(mapped);
+    const d = ev && ev.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'SET_3D_LABELS' && d.mode) {
+      const mapped = d.mode === 'off' ? 'clean' : d.mode;
+      if (window.toggleTwinLabelsMode) window.toggleTwinLabelsMode(mapped);
+      if (window.eng && window.eng.setLabelsMode) window.eng.setLabelsMode(d.mode);
+    } else if (d.type === 'TWIN_SET_LABELS' && d.mode) {
+      if (window.eng && window.eng.setLabelsMode) window.eng.setLabelsMode(d.mode);
+    } else if (d.type === 'TWIN_SET_CAM' && d.preset) {
+      if (window.eng && window.eng.setPreset) window.eng.setPreset(d.preset);
+    } else if (d.type === 'TWIN_SET_AMBIENCE' && d.scene) {
+      if (window.eng && window.eng.setAmbience) window.eng.setAmbience(d.scene);
+      if (typeof sendCmd === 'function') sendCmd('scene_mode', { scene: d.scene });
+    } else if (d.type === 'TWIN_SYNC_DEVICE' && d.device) {
+      if (window.eng && window.eng.syncExternalDevice) window.eng.syncExternalDevice(d.device);
     }
   });
   window.addEventListener('DOMContentLoaded', function() { setTimeout(window.syncTwinTopLabelBtn, 60); });
@@ -4193,12 +4684,13 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
   try {
     document.documentElement.setAttribute('data-mlrs-tier', 'hb');
     window.addEventListener('DOMContentLoaded', function() {
+      const isEmb = document.documentElement.classList.contains('is-embed-mode') || /[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search || '');
       var tl = document.querySelector('.top-left');
-      if (tl && !document.getElementById('mlrsTwinHbBadge')) {
+      if (!isEmb && tl && !document.getElementById('mlrsTwinHbBadge')) {
         var pill = document.createElement('span');
         pill.id = 'mlrsTwinHbBadge';
-        pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(124,58,237,0.16);border:1px solid rgba(139,92,246,0.5);color:#3730a3;font-size:11px;font-weight:800;';
-        pill.textContent = '🟣 SH · HOMEBRIDGE STUDIO';
+        pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(37,99,235,0.14);border:1px solid rgba(37,99,235,0.42);color:#1d4ed8;font-size:11px;font-weight:800;';
+        pill.textContent = '🏠 HB · SMART SPACES';
         tl.insertBefore(pill, tl.firstChild);
       }
       var sp = new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || window.location.search);
@@ -5354,5 +5846,12 @@ body.dark #mlrsHdrViewSeg {
 })();
 </script>
 
+<style id="twinEmbedFinalLock">
+  html.is-embed-mode body[data-mlrs-mob-view] #vp,
+  html.is-embed-mode #vp { display: block !important; width: 100vw !important; height: 100vh !important; min-height: 100vh !important; }
+  html.is-embed-mode body[data-mlrs-mob-view] aside,
+  html.is-embed-mode .app > aside,
+  html.is-embed-mode aside { display: none !important; }
+</style>
 </body>
 </html>

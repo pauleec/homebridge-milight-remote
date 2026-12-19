@@ -135,14 +135,51 @@
     if (saved === "zh-CN" || saved === "en") curLang = saved;
   } catch {}
 
+  let _langNodes = null;
+  function syncResponsiveLangDom() {
+    if (!_langNodes) return;
+    const { pill, bEn, bZh, bMob } = _langNodes;
+    const isMob = typeof window !== "undefined" && (window.innerWidth <= 480 || (window.matchMedia && window.matchMedia("(max-width: 480px)").matches));
+    if (isMob) {
+      if (bEn.parentElement) bEn.remove();
+      if (bZh.parentElement) bZh.remove();
+      if (bMob.parentElement !== pill) pill.appendChild(bMob);
+      bMob.style.setProperty("display", "inline-flex", "important");
+      bMob.style.setProperty("height", "30px", "important");
+      bMob.style.setProperty("min-height", "30px", "important");
+      bMob.style.setProperty("min-width", "40px", "important");
+      bMob.style.setProperty("padding", "0 9px", "important");
+    } else {
+      if (bMob.parentElement) bMob.remove();
+      if (bEn.parentElement !== pill) pill.appendChild(bEn);
+      if (bZh.parentElement !== pill) pill.appendChild(bZh);
+      bEn.style.setProperty("display", "inline-flex", "important");
+      bZh.style.setProperty("display", "inline-flex", "important");
+      bEn.style.setProperty("height", "30px", "important");
+      bZh.style.setProperty("height", "30px", "important");
+      bEn.style.setProperty("min-height", "30px", "important");
+      bZh.style.setProperty("min-height", "30px", "important");
+      bEn.style.setProperty("padding", "0 10px", "important");
+      bZh.style.setProperty("padding", "0 10px", "important");
+    }
+    updatePillStyle();
+  }
+
   function updatePillStyle() {
-    const btnEn = document.getElementById("mlrs-hb-lang-en");
-    const btnZh = document.getElementById("mlrs-hb-lang-zh");
-    if (!btnEn || !btnZh) return;
-    const active = "min-height:34px;padding:6px 12px;border:none;cursor:pointer;font-size:12px;font-weight:700;background:#0284c7;color:#fff;white-space:nowrap;";
-    const idle   = "min-height:34px;padding:6px 12px;border:none;cursor:pointer;font-size:12px;font-weight:600;background:transparent;color:#475569;white-space:nowrap;";
-    btnEn.style.cssText = curLang === "en" ? active : idle;
-    btnZh.style.cssText = curLang === "zh-CN" ? active : idle;
+    const btnEn = (_langNodes && _langNodes.bEn) || document.getElementById("mlrs-hb-lang-en");
+    const btnZh = (_langNodes && _langNodes.bZh) || document.getElementById("mlrs-hb-lang-zh");
+    const btnMob = (_langNodes && _langNodes.bMob) || document.getElementById("mlrs-hb-lang-mob");
+    if (btnEn && btnZh) {
+      btnEn.classList.toggle("is-active", curLang === "en");
+      btnZh.classList.toggle("is-active", curLang === "zh-CN");
+      btnEn.setAttribute("aria-pressed", curLang === "en" ? "true" : "false");
+      btnZh.setAttribute("aria-pressed", curLang === "zh-CN" ? "true" : "false");
+    }
+    if (btnMob) {
+      btnMob.textContent = curLang === "en" ? "中文" : "EN";
+      btnMob.setAttribute("aria-label", curLang === "en" ? "切换为简体中文" : "Switch to English");
+      btnMob.setAttribute("title", curLang === "en" ? "切换为简体中文" : "Switch to English");
+    }
   }
 
   function setLanguage(next) {
@@ -151,6 +188,9 @@
     document.documentElement.lang = curLang;
     updatePillStyle();
     if (document.body) applyDom(document.body, curLang);
+    try {
+      if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards();
+    } catch (_) {}
   }
 
   function mountSwitcher() {
@@ -160,36 +200,52 @@
 
     const pill = document.createElement("div");
     pill.id = "mlrs-hb-lang-pill";
+    pill.className = "mlrs-lang-pill";
     pill.setAttribute("data-no-i18n", "1");
-    pill.style.cssText = "display:inline-flex;align-items:center;border:1px solid #cbd5e1;border-radius:999px;overflow:hidden;background:#fff;margin-left:8px;vertical-align:middle;z-index:9999;";
 
     const bEn = document.createElement("button");
     bEn.id = "mlrs-hb-lang-en";
+    bEn.className = "mlrs-lang-btn";
+    bEn.setAttribute("data-mlrs-lang-seg", "1");
     bEn.type = "button";
-    bEn.textContent = "🌐 EN";
+    bEn.textContent = "EN";
     bEn.onclick = () => setLanguage("en");
 
     const bZh = document.createElement("button");
     bZh.id = "mlrs-hb-lang-zh";
+    bZh.className = "mlrs-lang-btn";
+    bZh.setAttribute("data-mlrs-lang-seg", "1");
     bZh.type = "button";
     bZh.textContent = "简体中文";
     bZh.onclick = () => setLanguage("zh-CN");
 
-    pill.appendChild(bEn);
-    pill.appendChild(bZh);
+    const bMob = document.createElement("button");
+    bMob.id = "mlrs-hb-lang-mob";
+    bMob.className = "mlrs-lang-mob-flip";
+    bMob.setAttribute("data-mob-lang-flip", "1");
+    bMob.type = "button";
+    bMob.textContent = curLang === "en" ? "中文" : "EN";
+    bMob.onclick = () => setLanguage(curLang === "en" ? "zh-CN" : "en");
+
+    _langNodes = { pill, bEn, bZh, bMob };
 
     // Attach cleanly into toolbar if available, otherwise top-right corner
-    const toolbar = document.querySelector(".toolbar, .header-actions, .top-bar, header") || null;
+    const toolbar = document.querySelector("#miboxerLinkedBar .mbx-ut-right, .toolbar, .header-actions, .top-bar, header") || null;
     if (toolbar) {
       toolbar.appendChild(pill);
     } else {
       pill.style.position = "fixed";
       pill.style.top = "10px";
       pill.style.right = "14px";
-      pill.style.boxShadow = "0 1px 4px rgba(0,0,0,0.12)";
       document.body.appendChild(pill);
     }
-    updatePillStyle();
+    syncResponsiveLangDom();
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(max-width: 480px)");
+      if (mq.addEventListener) mq.addEventListener("change", syncResponsiveLangDom);
+      else if (mq.addListener) mq.addListener(syncResponsiveLangDom);
+    }
+    window.addEventListener("resize", syncResponsiveLangDom, { passive: true });
   }
 
   function init() {
