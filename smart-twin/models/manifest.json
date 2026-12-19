@@ -8,6 +8,8 @@
     "office_desk": "/models/office-desk.glb",
     "air_purifier": "/models/air-purifier.glb",
     "indoor_plant": "/models/indoor-plant.glb",
-    "pine_tree": "/models/pine-tree.glb"
+    "pine_tree": "/models/pine-tree.glb",
+    "sports_coupe": "/models/sports-coupe.glb",
+    "car": "/models/sports-coupe.glb"
   }
 }

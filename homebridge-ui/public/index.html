@@ -1825,6 +1825,13 @@ span > button {
         <div class="hb-zones-grid-4" id="hbCustomGroupsGrid"></div>
       </div>
 
+      <div id="hbSmartDevicesSection" style="display:none;padding-top:6px;border-top:1px solid #cbd5e1;">
+        <div class="hb-ov-bar" style="margin-bottom:6px;">
+          <div class="hb-sec-cap" id="hbOvSmartDevsTitle" style="margin:0;">&#x26A1; SMART HOME DEVICES (FAN · COVER · CLIMATE · LOCK)</div>
+        </div>
+        <div class="hb-zones-grid-4" id="hbSmartDevicesGrid"></div>
+      </div>
+
       <div id="hbLightingRemotesSection" style="display:none;padding-top:8px;border-top:1px solid #cbd5e1;">
         <div class="hb-ov-bar" style="margin-bottom:6px;">
           <div class="hb-sec-cap" id="hbOvLightRemsHdr" style="margin:0;">&#x1F4E1; PAIRED 2.4 GHZ LIGHTING REMOTES</div>
@@ -1985,6 +1992,15 @@ span > button {
       <button type="button" class="hb3d-pill" onclick="hbPopoutActive3dStage()">↗ Fullscreen</button>
     </div>
   </div>
+  <div id="hb3dDeviceDock" data-surface-d-dock="1" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px;background:rgba(15,23,42,0.88);border-left:1px solid rgba(148,163,184,0.25);border-right:1px solid rgba(148,163,184,0.25);">
+    <span style="font-size:11px;font-weight:800;color:#93c5fd;text-transform:uppercase;letter-spacing:.04em;">3D Room Devices:</span>
+    <button type="button" class="hb3d-pill" data-surface-d-dev="fan" onclick="window.hbOpenDeviceByKind && window.hbOpenDeviceByKind('fan')">🌀 Fan</button>
+    <button type="button" class="hb3d-pill" data-surface-d-dev="cover" onclick="window.hbOpenDeviceByKind && window.hbOpenDeviceByKind('cover')">🪟 Patio Blind</button>
+    <button type="button" class="hb3d-pill" data-surface-d-dev="climate" onclick="window.hbOpenDeviceByKind && window.hbOpenDeviceByKind('climate')">❄️ Split AC</button>
+    <button type="button" class="hb3d-pill" data-surface-d-dev="media" onclick="window.hbOpenDeviceByKind && window.hbOpenDeviceByKind('media')">🔊 Sonos</button>
+    <button type="button" class="hb3d-pill" data-surface-d-dev="lock" onclick="window.hbOpenDeviceByKind && window.hbOpenDeviceByKind('lock')">🛡️ Front Lock</button>
+    <button type="button" class="hb3d-pill" data-surface-d-dev="switch" onclick="window.hbOpenDeviceByKind && window.hbOpenDeviceByKind('switch')">⚡ Outlet</button>
+  </div>
   <iframe id="hbExtStageFrame" allow="autoplay; fullscreen" style="display:block;width:100%;height:680px;border:1px solid rgba(148,163,184,0.25);border-radius:0 0 10px 10px;background:#0f172a"></iframe>
   <div id="modal3dWrap" style="display:none;">
     <div class="m3d-hud">
@@ -2094,9 +2110,9 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=wave7a"></script>
-<script src="./remote_studio.js?v=wave7a"></script>
-<script src="./three.min.js?v=wave7a"></script>
+<script src="./miboxer_catalog.js?v=wave9"></script>
+<script src="./remote_studio.js?v=wave9"></script>
+<script src="./three.min.js?v=wave9"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
 function expandParentHomebridgeModal(wide) {
@@ -4338,7 +4354,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     }
 
   </script>
-  <script src="mlrs-i18n.js?v=wave7a"></script>
+  <script src="mlrs-i18n.js?v=wave9"></script>
 
 <script>
 (function(){
@@ -4884,9 +4900,51 @@ window.addEventListener('DOMContentLoaded', initUi);
     }, 60);
   };
 
+  function resolveHbFixtureOrbKind(titleStr, isGroup) {
+    if (isGroup) return "group";
+    const s = String(titleStr || "").toLowerCase();
+    if (/downlight|recess|ceiling/.test(s)) return "downlight";
+    if (/spot|track|beam|accent/.test(s)) return "spot";
+    if (/strip|tape|cove|neon|ribbon/.test(s)) return "strip";
+    if (/lamp|bedside|budha|buddha|table|desk|floor/.test(s)) return "lamp";
+    if (/fence|sconce|wall|outdoor|garden|patio|porch|entrance/.test(s)) return "sconce";
+    return "bulb";
+  }
+
+  function getHbFixtureOrbSvg(kind) {
+    const map = {
+      downlight: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="10" cy="5.5" rx="6.5" ry="2.2"/><path d="M4.5 6.5L2.8 15.8h14.4L15.5 6.5"/><path d="M10 9.5v4.5"/></svg>',
+      lamp: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5h9l2 6.8H3.5l2-6.8Z"/><path d="M10 10.3v6M6.5 16.5h7"/></svg>',
+      spot: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.8h5.5M6.8 3.8v2.5"/><rect x="5" y="6" width="6.5" height="5" rx="1.5" transform="rotate(-20 5 6)"/><path d="M11.8 11l4.4 4.4M9.4 12.8l4 4"/></svg>',
+      sconce: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.5v13"/><path d="M7 6.5h6.2l1.6 3.5-1.6 3.5H7V6.5Z"/><path d="M10.5 3.2l2-1.3M10.5 16.8l2 1.3"/></svg>',
+      strip: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M2.5 12.2c3-4.8 6-4.8 9 0s5 4.8 6-1"/><circle cx="5.5" cy="9.8" r="1.2" fill="currentColor" stroke="none"/><circle cx="10" cy="10.8" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
+      group: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="7" cy="7.5" r="3.4"/><circle cx="13.5" cy="8.5" r="3"/><path d="M5.5 13h3M12 13.8h3"/></svg>',
+      bulb: '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8a5.2 5.2 0 0 0-3.3 9.2c.6.5 1 1.2 1.1 2h4.4c.1-.8.5-1.5 1.1-2A5.2 5.2 0 0 0 10 2.8Z"/><path d="M8 16.4h4"/></svg>'
+    };
+    return map[kind] || map.bulb;
+  }
+
+  function resolveHbLightCaps(opts) {
+    if (opts && opts.caps) return opts.caps;
+    const mode = String((opts && (opts.zoneMode || opts.deviceType)) || "rgb_cct").toLowerCase();
+    if (mode === "fut020" || mode === "dimmer" || mode === "single") {
+      return { color: false, colorTemp: false, mode: false, night: true, kind: "dimmer" };
+    }
+    if (mode === "cct" || mode === "fut091") {
+      return { color: false, colorTemp: true, mode: false, night: true, kind: "cct" };
+    }
+    if (mode === "rgbw" || mode === "rgb" || mode === "fut096") {
+      return { color: true, colorTemp: false, mode: true, night: true, kind: "rgbw" };
+    }
+    return { color: true, colorTemp: true, mode: true, night: true, kind: "rgb_cct" };
+  }
+
   function buildLightTile(opts) {
     const d = getUiDict();
     const { title, addrText, aura, onToggle, onBri, onCctMireds, onHueSat, onModeFlip, onNight } = opts;
+    const caps = resolveHbLightCaps(opts);
+    const fxKind = resolveHbFixtureOrbKind(title, Boolean(opts.isGroup));
+    const fxSvg = getHbFixtureOrbSvg(fxKind);
     const solidRgb = `rgb(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b})`;
     const briGrad = aura.isOn
       ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.28) 0%, ${solidRgb} ${aura.level}%, rgba(148,163,184,0.22) ${aura.level}%)`
@@ -4894,6 +4952,9 @@ window.addEventListener('DOMContentLoaded', initUi);
 
     const card = document.createElement("div");
     card.className = "ha-lt-card" + (aura.isOn ? " is-on" : "");
+    card.setAttribute("data-light-tile", "1");
+    card.setAttribute("data-cap-kind", caps.kind);
+    if (opts.isGroup) card.setAttribute("data-is-group", "1");
     if (aura.isOn) {
       const sA = (0.10 + (aura.level / 100) * 0.16).toFixed(2);
       const gA = (0.15 + (aura.level / 100) * 0.20).toFixed(2);
@@ -4903,7 +4964,10 @@ window.addEventListener('DOMContentLoaded', initUi);
     }
 
     const isZhTile = (String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase().startsWith("zh"));
-    const initPct = aura.isOn ? Math.max(0.04, (Number(aura.level || 0) / 100)) : 0;
+    const initPct = aura.isOn ? Math.max(4, Math.min(100, Number(aura.level || 0))) : 0;
+    const isNightSt = Boolean(aura.isOn && (Number(aura.level || 0) <= 6 || String(aura.telem || "").toLowerCase().includes("night")));
+    const lumOrb = (0.299 * aura.rgb.r + 0.587 * aura.rgb.g + 0.114 * aura.rgb.b);
+    const orbInk = aura.isOn ? (lumOrb > 155 ? "#0f172a" : "#ffffff") : "#475569";
     const orbBg = aura.isOn
       ? `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.94) 0%, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.92) 48%, rgba(${Math.max(0,aura.rgb.r-45)},${Math.max(0,aura.rgb.g-45)},${Math.max(0,aura.rgb.b-35)},0.98) 100%)`
       : `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.62) 0%, rgba(148,163,184,0.34) 60%, rgba(71,85,105,0.48) 100%)`;
@@ -4913,25 +4977,52 @@ window.addEventListener('DOMContentLoaded', initUi);
     const meniscusGrad = aura.isOn
       ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.10) 0%, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.26) 100%)`
       : `transparent`;
+
+    const buildModeText = (isOnFlag, lv, isRgbFlag, hsvObj, cctObj, nightFlag) => {
+      if (!isOnFlag) return isZhTile ? "已关" : "OFF";
+      if (nightFlag) return isZhTile ? "🌙 夜灯 5%" : "🌙 Night 5%";
+      if (isRgbFlag && caps.color) {
+        const hName = describeHueName(hsvObj.h || 0, hsvObj.s || 80);
+        return `${hName} ${Math.round(hsvObj.h || 0)}°`;
+      }
+      if (caps.colorTemp) return `${Math.round((cctObj && cctObj.k) || 4000)}K`;
+      return isZhTile ? "调光" : "Dimmer";
+    };
+    const modeDetail = buildModeText(aura.isOn, aura.level, aura.isRgb, aura.hsv, aura.cct, isNightSt);
+    const mobTelemTxt = !aura.isOn
+      ? (isZhTile ? "已关" : "OFF")
+      : (isNightSt ? modeDetail : `${Math.round(aura.level || 0)}% · ${modeDetail}`);
+    const deskTelemTxt = !aura.isOn ? (isZhTile ? "已关" : "OFF") : modeDetail;
+
+    const specAria = caps.color
+      ? (isZhTile ? "打开彩光色盘、色温与夜灯控制" : "Color wheel, Kelvin & Nightlight")
+      : caps.colorTemp
+      ? (isZhTile ? "打开色温与夜灯控制" : "Kelvin warmth & Nightlight")
+      : (isZhTile ? "打开亮度与夜灯控制" : "Brightness & Nightlight");
+    const specClass = caps.color ? "spec-rgb" : (caps.colorTemp ? "spec-cct" : "spec-dim");
+
     card.innerHTML = `
-      <div class="lg-scrub-fill" aria-hidden="true" style="transform:scaleX(${initPct});background:${meniscusGrad};"></div>
+      <div class="lg-scrub-fill" aria-hidden="true" style="background:${meniscusGrad};"></div>
       <div class="ha-lt-title ha-lt-title-top" title="${title}">${title}</div>
       <div class="ha-lt-hdr">
         <div class="ha-lt-title-wrap">
           <div class="ha-lt-meta-row">
             <span class="ha-swatch-pill">
-              <span class="ha-swatch-sq" style="background:${aura.isOn ? solidRgb : '#475569'};"></span>
+              <span class="ha-swatch-sq" style="background:${aura.isOn ? solidRgb : '#64748b'};"></span>
               <span class="js-sw-name">${aura.swatchName}</span>
             </span>
-            <span class="ha-telem-txt js-telem">${aura.telem}</span>
+            <span class="ha-telem-txt js-telem js-telem-desk">${deskTelemTxt}</span>
+            <span class="ha-telem-txt js-telem-mob">${mobTelemTxt}</span>
           </div>
-          <div style="margin-top:3px;">
+          <div class="ha-mode-row" style="margin-top:3px;">
             <button type="button" class="ha-mode-tag ${aura.isRgb ? 'rgb' : 'cct'}">${aura.isRgb ? d.modeRgb : d.modeCct}</button>
           </div>
         </div>
-        <div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
-          <button type="button" class="hb-tune-btn lg-pill js-hb-tune" title="${isZhTile ? '色温、彩光与快捷场景' : 'Color, Kelvin & Scenes'}">•••</button>
-          <button type="button" class="ha-pwr-pill bulb-orb ${aura.isOn ? 'is-on' : ''}" aria-label="${aura.isOn ? d.on : d.off}" title="${aura.isOn ? d.on : d.off}" style="--orb-bg:${orbBg};--orb-glow:${orbGlow};"><span class="orb-glyph">⏻</span></button>
+        <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+          <button type="button" class="hb-tune-btn lg-pill lg-spec-btn ${specClass} js-hb-tune" data-color-trigger="1" aria-label="${specAria}" title="${specAria}">
+            <span class="lg-spec-ring" aria-hidden="true"><span class="lg-spec-dot js-spec-dot" style="background:${aura.isOn ? solidRgb : '#94a3b8'};"></span></span>
+          </button>
+          <button type="button" class="ha-pwr-pill bulb-orb ${aura.isOn ? 'is-on' : ''}" aria-label="${aura.isOn ? d.on : d.off}" title="${aura.isOn ? d.on : d.off}" style="--orb-bg:${orbBg};--orb-glow:${orbGlow};color:${orbInk};"><span class="orb-glyph orb-fx-svg">${fxSvg}</span></button>
         </div>
       </div>
       <div class="ha-coin-body">
@@ -4949,14 +5040,17 @@ window.addEventListener('DOMContentLoaded', initUi);
           </div>
         </div>
       </div>
+      <div class="lg-mob-scrub-bar" aria-hidden="true">
+        <div class="lg-mob-scrub-fill js-mob-scrub-fill" style="width:${initPct}%;background:${aura.isOn ? `linear-gradient(90deg, rgba(${aura.rgb.r},${aura.rgb.g},${aura.rgb.b},0.45), ${solidRgb})` : 'transparent'};"></div>
+      </div>
       <div class="ha-lt-foot">
         <div class="ha-micro-swatches">
           <button type="button" class="ha-sw-dot" data-mired="365" style="background:#ffb86c;" title="2700K Warm"></button>
           <button type="button" class="ha-sw-dot" data-mired="250" style="background:#fff4dc;" title="4200K Neutral"></button>
           <button type="button" class="ha-sw-dot" data-mired="155" style="background:#cceeff;" title="6500K Daylight"></button>
           <button type="button" class="ha-sw-dot" data-hs="28,92" style="background:#ff7b1c;" title="Sunset Amber"></button>
-          <button type="button" class="ha-sw-dot" data-hs="192,88" style="background:#14b8e4;" title="Ocean Cyan"></button>
-          <button type="button" class="ha-sw-dot" data-hs="276,84" style="background:#1d4ed8;" title="Lounge Violet"></button>
+          <button type="button" class="ha-sw-dot" data-hs="195,85" style="background:#0ea5e9;" title="Ocean Cyan"></button>
+          <button type="button" class="ha-sw-dot" data-hs="276,84" style="background:#1d4ed8;" title="Cobalt"></button>
           <button type="button" class="ha-sw-dot" data-hs="142,82" style="background:#22c55e;" title="Emerald"></button>
           <button type="button" class="ha-night-chip">${d.night}</button>
         </div>
@@ -4964,45 +5058,130 @@ window.addEventListener('DOMContentLoaded', initUi);
       </div>
     `;
 
-    card.querySelector(".ha-pwr-pill").onclick = onToggle;
-    card.querySelector(".ha-mode-tag").onclick = onModeFlip;
     const briIn = card.querySelector(".bri-track"), briLbl = card.querySelector(".js-bri-val");
-    briIn.oninput = (e) => { briLbl.textContent = e.target.value + "%"; };
+    const cctIn = card.querySelector(".cct-track"), cctLbl = card.querySelector(".js-cct-val");
+    const telemDesk = card.querySelector(".js-telem-desk");
+    const telemMob = card.querySelector(".js-telem-mob");
+    const swNameEl = card.querySelector(".js-sw-name");
+    const mobFill = card.querySelector(".js-mob-scrub-fill");
+    const specDot = card.querySelector(".js-spec-dot");
+    const swSq = card.querySelector(".ha-swatch-sq");
+    const pwrOrb = card.querySelector(".ha-pwr-pill");
+
+    const liveState = {
+      isOn: Boolean(aura.isOn),
+      level: aura.isOn ? Number(aura.level || 80) : 0,
+      isRgb: Boolean(aura.isRgb && caps.color),
+      h: Number((aura.hsv && aura.hsv.h) || 195),
+      s: Number((aura.hsv && aura.hsv.s) || 0),
+      mireds: Number((aura.cct && aura.cct.mireds) || 250),
+      k: Number((aura.cct && aura.cct.k) || 4000),
+      rgb: Object.assign({}, aura.rgb),
+      isNight: isNightSt
+    };
+
+    const syncTileVisuals = () => {
+      const colCss = `rgb(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b})`;
+      card.classList.toggle("is-on", liveState.isOn);
+      if (pwrOrb) {
+        pwrOrb.classList.toggle("is-on", liveState.isOn);
+        const lum = 0.299 * liveState.rgb.r + 0.587 * liveState.rgb.g + 0.114 * liveState.rgb.b;
+        pwrOrb.style.color = liveState.isOn ? (lum > 155 ? "#0f172a" : "#ffffff") : "#475569";
+        pwrOrb.style.setProperty("--orb-bg", liveState.isOn
+          ? `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.94) 0%, rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},0.92) 48%, rgba(${Math.max(0,liveState.rgb.r-45)},${Math.max(0,liveState.rgb.g-45)},${Math.max(0,liveState.rgb.b-35)},0.98) 100%)`
+          : `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.62) 0%, rgba(148,163,184,0.34) 60%, rgba(71,85,105,0.48) 100%)`);
+        pwrOrb.style.setProperty("--orb-glow", liveState.isOn
+          ? `0 0 22px rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},0.62), inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -3px 6px rgba(15,23,42,0.28)`
+          : `inset 0 2px 2px rgba(255,255,255,0.65), 0 3px 8px rgba(15,23,42,0.16)`);
+      }
+      if (specDot) specDot.style.background = liveState.isOn ? colCss : "#94a3b8";
+      if (swSq) swSq.style.background = liveState.isOn ? colCss : "#64748b";
+      const pctVal = liveState.isOn ? Math.max(0, Math.min(100, Math.round(liveState.level))) : 0;
+      if (briIn) {
+        briIn.value = String(pctVal);
+        briIn.style.background = liveState.isOn
+          ? `linear-gradient(90deg, rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},0.28) 0%, ${colCss} ${pctVal}%, rgba(148,163,184,0.22) ${pctVal}%)`
+          : `rgba(148,163,184,0.22)`;
+      }
+      if (briLbl) briLbl.textContent = pctVal + "%";
+      if (mobFill) {
+        mobFill.style.width = (liveState.isOn ? Math.max(4, pctVal) : 0) + "%";
+        mobFill.style.background = liveState.isOn
+          ? `linear-gradient(90deg, rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},0.45), ${colCss})`
+          : "transparent";
+      }
+      const md = buildModeText(liveState.isOn, pctVal, liveState.isRgb, { h: liveState.h, s: liveState.s }, { k: liveState.k }, liveState.isNight);
+      if (telemDesk) telemDesk.textContent = !liveState.isOn ? (isZhTile ? "已关" : "OFF") : md;
+      if (telemMob) telemMob.textContent = !liveState.isOn ? (isZhTile ? "已关" : "OFF") : (liveState.isNight ? md : `${pctVal}% · ${md}`);
+      if (liveState.isOn) {
+        const sA = (0.10 + (pctVal / 100) * 0.16).toFixed(2);
+        card.style.backgroundImage = `radial-gradient(125% 115% at 0% 0%, rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},${sA}) 0%, rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},0.03) 66%, transparent 100%)`;
+        card.style.borderColor = `rgba(${liveState.rgb.r},${liveState.rgb.g},${liveState.rgb.b},0.65)`;
+      } else {
+        card.style.backgroundImage = "";
+        card.style.borderColor = "";
+      }
+    };
+    card._syncTileState = (patch) => { Object.assign(liveState, patch || {}); syncTileVisuals(); };
+
+    pwrOrb.onclick = (ev) => {
+      ev.stopPropagation();
+      liveState.isOn = !liveState.isOn;
+      if (liveState.isOn && liveState.level <= 0) liveState.level = 80;
+      liveState.isNight = false;
+      syncTileVisuals();
+      if (onToggle) onToggle();
+    };
+    card.querySelector(".ha-mode-tag").onclick = onModeFlip;
+    briIn.oninput = (e) => { liveState.level = Number(e.target.value); liveState.isOn = liveState.level > 0; liveState.isNight = false; syncTileVisuals(); };
     briIn.onchange = (e) => onBri(Number(e.target.value));
 
-    const cctIn = card.querySelector(".cct-track"), cctLbl = card.querySelector(".js-cct-val");
-    cctIn.oninput = (e) => { const p = (Number(e.target.value) - 153) / (370 - 153); cctLbl.textContent = Math.round(6500 - p * (6500 - 2700)) + "K"; };
+    cctIn.oninput = (e) => {
+      const m = Number(e.target.value);
+      const p = (m - 153) / (370 - 153);
+      liveState.mireds = m; liveState.k = Math.round(6500 - p * (6500 - 2700));
+      liveState.isOn = true; liveState.isRgb = false; liveState.isNight = false;
+      cctLbl.textContent = liveState.k + "K";
+      syncTileVisuals();
+    };
     cctIn.onchange = (e) => onCctMireds(Number(e.target.value));
 
-    const telemEl = card.querySelector(".js-telem"), swNameEl = card.querySelector(".js-sw-name");
     bindHueCoin(
       card.querySelector(".ha-hue-coin"),
       card.querySelector(".ha-coin-dot"),
       aura.hsv.h,
       aura.isRgb ? aura.hsv.s : 0,
       (h, s) => {
-        telemEl.textContent = s < 14 ? `${aura.level || 100}% · White` : `${aura.level || 100}% · H${h}° S${s}%`;
-        swNameEl.textContent = describeHueName(h, s);
+        liveState.h = h; liveState.s = s; liveState.isRgb = s >= 14; liveState.isOn = true; liveState.isNight = false;
+        liveState.rgb = hsvToRgb(h, s, 100);
+        if (swNameEl) swNameEl.textContent = describeHueName(h, s);
+        syncTileVisuals();
       },
       (h, s) => onHueSat(h, s)
     );
 
     card.querySelectorAll("[data-mired]").forEach((b) => { b.onclick = () => onCctMireds(Number(b.getAttribute("data-mired"))); });
     card.querySelectorAll("[data-hs]").forEach((b) => { b.onclick = () => { const [h, s] = b.getAttribute("data-hs").split(",").map(Number); onHueSat(h, s); }; });
-    card.querySelector(".ha-night-chip").onclick = onNight;
+    card.querySelector(".ha-night-chip").onclick = () => { liveState.isOn = true; liveState.level = 5; liveState.isNight = true; syncTileVisuals(); onNight && onNight(); };
 
-    // Wire focused .lg-sheet Dimmer Bottom Sheet
+    // Wire focused .lg-sheet Light Inspector (Spectrum/Kelvin Pill + Tap Card Body on Mobile)
+    const openSheetNow = () => {
+      if (window.openHbDimmerSheet) {
+        window.openHbDimmerSheet(Object.assign({}, opts, {
+          caps,
+          fxSvg,
+          liveState,
+          syncCard: card._syncTileState
+        }));
+      }
+    };
     const tuneBtn = card.querySelector(".js-hb-tune");
     if (tuneBtn) {
-      tuneBtn.onclick = (ev) => {
-        ev.stopPropagation();
-        if (window.openHbDimmerSheet) window.openHbDimmerSheet(opts);
-      };
+      tuneBtn.onclick = (ev) => { ev.stopPropagation(); openSheetNow(); };
     }
 
-    // Scroll-Safe Horizontal Brightness Scrub (pan-y -> 10px hysteresis |dx|>|dy| -> GPU scaleX)
-    const scrubFill = card.querySelector(".lg-scrub-fill");
-    let scStart = null, scAxis = "none", scVal = aura.isOn ? Number(aura.level || 0) : 0;
+    // Scroll-Safe Horizontal Brightness Scrub (pan-y -> 10px hysteresis |dx|>|dy| -> updates interior meniscus bar)
+    let scStart = null, scAxis = "none", scVal = liveState.level;
     card.addEventListener("pointerdown", (ev) => {
       if (ev.target.closest("button, input, select, .ha-hue-coin")) return;
       scStart = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
@@ -5022,9 +5201,8 @@ window.addEventListener('DOMContentLoaded', initUi);
         const rect = card.getBoundingClientRect();
         const ratio = Math.max(0.01, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
         scVal = Math.round(ratio * 100);
-        if (scrubFill) scrubFill.style.transform = `scaleX(${scVal / 100})`;
-        if (briLbl) briLbl.textContent = scVal + "%";
-        if (briIn) briIn.value = String(scVal);
+        liveState.level = scVal; liveState.isOn = scVal > 0; liveState.isNight = false;
+        syncTileVisuals();
       }
     });
     const endScrub = (ev) => {
@@ -5120,13 +5298,216 @@ window.addEventListener('DOMContentLoaded', initUi);
       `;
     }
 
-    // 2. Area Filter Pills (including dedicated `✨ Groups & Hybrid` lighting tab)
+    // 2. Area Filter Pills (Zone Lights + Light Groups + Smart Devices)
+    const hbSmartStore = window.__hbSmartDevsState || (window.__hbSmartDevsState = [
+      { id: "hb_fan_lounge", kind: "fan", name: "Lounge Ceiling Fan", nameZh: "客厅吊扇", room: "Lounge", isOn: true, speed: 65, oscillate: true, direction: "forward" },
+      { id: "hb_cover_living", kind: "cover", name: "Living Room Curtains", nameZh: "客厅智能窗帘", room: "Living", position: 70, tilt: 45, state: "open" },
+      { id: "hb_climate_bed", kind: "climate", name: "Bedroom Split AC", nameZh: "主卧分体空调", room: "Bedroom", mode: "cool", currentTemp: 24.5, targetTemp: 22.0, humidity: 52, fanSpeed: "auto", swing: true },
+      { id: "hb_media_sonos", kind: "media", name: "Sonos Living Room", nameZh: "客厅 Sonos 音箱", room: "Living", playing: true, volume: 55, muted: false, source: "AirPlay", track: "Ambient Glass · Chill" },
+      { id: "hb_lock_front", kind: "lock", name: "Front Entry Smart Lock", nameZh: "入户智能门锁", room: "Entry", locked: true, battery: 92, jamStatus: "Clear" },
+      { id: "hb_switch_coffee", kind: "switch", name: "Espresso Smart Outlet", nameZh: "咖啡机智能插座", room: "Kitchen", isOn: true, watts: 42 }
+    ]);
+    window.hbDispatchSmartDevice = function(dev, action, payload) {
+      try {
+        if (window.homebridge && typeof window.homebridge.request === "function") {
+          window.homebridge.request("/dispatch", { deviceId: dev.id, kind: dev.kind, action, payload: payload || {} }).catch(() => {});
+        }
+      } catch (_) {}
+    };
+    window.buildHbSmartDeviceTile = function(dev, onChanged) {
+      const isZhSd = (typeof isHbZhNow === "function") ? isHbZhNow() : false;
+      const notify = () => { if (typeof onChanged === "function") onChanged(); else if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); };
+      const tile = document.createElement("div");
+      const active = dev.kind === "fan" ? dev.isOn
+        : dev.kind === "cover" ? dev.position > 0
+        : dev.kind === "climate" ? dev.mode !== "off"
+        : dev.kind === "media" ? dev.playing
+        : dev.kind === "switch" ? dev.isOn
+        : !dev.locked;
+      tile.className = "ha-lt-card lg-smart-card" + (active ? " is-on" : "") + " dev-kind-" + dev.kind + (dev.kind === "climate" ? (" dev-mode-" + dev.mode) : "");
+      tile.setAttribute("data-smart-dev-tile", "1");
+      tile.setAttribute("data-dev-kind", dev.kind);
+      tile.setAttribute("data-dev-id", dev.id);
+      const nm = isZhSd ? (dev.nameZh || dev.name) : dev.name;
+
+      const bindContinuousScrub = (getVal, setVal) => {
+        let s0 = null, ax = "none", cur = getVal();
+        tile.addEventListener("pointerdown", (ev) => {
+          if (ev.target.closest("button, input, select")) return;
+          s0 = { x: ev.clientX, y: ev.clientY, id: ev.pointerId }; ax = "none";
+        });
+        tile.addEventListener("pointermove", (ev) => {
+          if (!s0 || ax === "vert") return;
+          const dx = ev.clientX - s0.x, dy = ev.clientY - s0.y;
+          if (ax === "none") {
+            if (Math.hypot(dx, dy) < 10) return;
+            if (Math.abs(dy) >= Math.abs(dx)) { ax = "vert"; s0 = null; return; }
+            ax = "horiz"; tile.classList.add("is-scrubbing");
+            try { tile.setPointerCapture(ev.pointerId); } catch (_) {}
+          }
+          if (ax === "horiz") {
+            const rect = tile.getBoundingClientRect();
+            cur = Math.max(0, Math.min(100, Math.round(((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100)));
+            const mf = tile.querySelector(".js-sd-scrub-fill");
+            if (mf) mf.style.width = cur + "%";
+          }
+        });
+        const finish = (ev) => {
+          if (ax === "horiz") {
+            tile.classList.remove("is-scrubbing");
+            try { tile.releasePointerCapture(ev.pointerId); } catch (_) {}
+            setVal(cur); notify();
+          }
+          s0 = null; ax = "none";
+        };
+        tile.addEventListener("pointerup", finish);
+        tile.addEventListener("pointercancel", () => { tile.classList.remove("is-scrubbing"); s0 = null; ax = "none"; });
+      };
+
+      if (dev.kind === "fan") {
+        const dur = dev.isOn ? Math.max(0.35, 2.2 - (dev.speed / 100) * 1.75).toFixed(2) + "s" : "0s";
+        const stat = dev.isOn ? `${isZhSd ? "运转" : "Spinning"} · ${dev.speed}%${dev.oscillate ? (isZhSd ? " · 摇头" : " · Osc") : ""}` : (isZhSd ? "已关" : "OFF");
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
+            <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="fan" aria-label="${isZhSd ? "风扇详情" : "Fan speed & oscillate"}" title="${isZhSd ? "风速、摇头与转向" : "Speed, Oscillate & Direction"}">⇄</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${dev.isOn ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${dev.isOn ? "radial-gradient(circle at 34% 26%,#e0f2fe,#0284c7 62%,#075985)" : "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)"};color:${dev.isOn ? "#ffffff" : "#334155"};">
+                <svg class="lg-fan-rotor ${dev.isOn ? "is-spinning" : ""}" style="--fan-dur:${dur};" viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M12 10.2c-1.5-4.2.7-7 3.4-6.4 2 .5 2 3.3-.9 6Z" fill="currentColor"/><path d="M13.8 12c4.2-1.5 7 .7 6.4 3.4-.5 2-3.3 2-6-.9Z" fill="currentColor"/><path d="M12 13.8c1.5 4.2-.7 7-3.4 6.4-2-.5-2-3.3.9-6Z" fill="currentColor"/><path d="M10.2 12c-4.2 1.5-7-.7-6.4-3.4.5-2 3.3-2 6 .9Z" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="lg-sd-quick-row">
+            <button type="button" class="lg-sd-pill ${dev.isOn && dev.speed <= 40 ? "active" : ""}" data-fan-spd="33">${isZhSd ? "低" : "Low"}</button>
+            <button type="button" class="lg-sd-pill ${dev.isOn && dev.speed > 40 && dev.speed < 80 ? "active" : ""}" data-fan-spd="66">${isZhSd ? "中" : "Med"}</button>
+            <button type="button" class="lg-sd-pill ${dev.isOn && dev.speed >= 80 ? "active" : ""}" data-fan-spd="100">${isZhSd ? "高" : "High"}</button>
+          </div>
+          <div class="lg-mob-scrub-bar" style="display:block;" aria-hidden="true"><div class="lg-mob-scrub-fill js-sd-scrub-fill" style="width:${dev.isOn ? dev.speed : 0}%;background:linear-gradient(90deg,#38bdf8,#2563eb);"></div></div>`;
+        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.isOn = !dev.isOn; if (dev.isOn && !dev.speed) dev.speed = 65; window.hbDispatchSmartDevice(dev, "toggle", { isOn: dev.isOn, speed: dev.speed }); notify(); };
+        tile.querySelectorAll("[data-fan-spd]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); dev.isOn = true; dev.speed = Number(b.getAttribute("data-fan-spd")); window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); notify(); }; });
+        tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
+        bindContinuousScrub(() => dev.speed, (v) => { dev.speed = v; dev.isOn = v > 0; window.hbDispatchSmartDevice(dev, "speed", { speed: v }); });
+      } else if (dev.kind === "cover") {
+        const closedPct = 100 - Math.max(0, Math.min(100, dev.position));
+        const panelW = Math.max(2, Math.round((closedPct / 100) * 8));
+        const stat = dev.position === 0 ? (isZhSd ? "已关闭 · 0%" : "Closed · 0%") : dev.position === 100 ? (isZhSd ? "全开 · 100%" : "Open · 100%") : `${isZhSd ? "开度" : "Open"} ${dev.position}%`;
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
+            <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="cover" aria-label="${isZhSd ? "窗帘位置与百叶角度" : "Cover position & tilt"}">▲▼</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${dev.position > 0 ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${dev.position > 0 ? "radial-gradient(circle at 34% 26%,#dbeafe,#2563eb 65%,#1e3a8a)" : "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)"};color:${dev.position > 0 ? "#ffffff" : "#334155"};">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="2" y1="4" x2="22" y2="4"/><rect x="3" y="5" width="${panelW}" height="15" rx="1.2" fill="currentColor" fill-opacity="0.55"/><rect x="${21 - panelW}" y="5" width="${panelW}" height="15" rx="1.2" fill="currentColor" fill-opacity="0.55"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="lg-sd-quick-row">
+            <button type="button" class="lg-sd-pill ${dev.position >= 95 ? "active" : ""}" data-cov-act="open">${isZhSd ? "开" : "Open"}</button>
+            <button type="button" class="lg-sd-pill" data-cov-act="stop">${isZhSd ? "停" : "Stop"}</button>
+            <button type="button" class="lg-sd-pill ${dev.position <= 5 ? "active" : ""}" data-cov-act="close">${isZhSd ? "关" : "Close"}</button>
+          </div>
+          <div class="lg-mob-scrub-bar" style="display:block;" aria-hidden="true"><div class="lg-mob-scrub-fill js-sd-scrub-fill" style="width:${dev.position}%;background:linear-gradient(90deg,#60a5fa,#1d4ed8);"></div></div>`;
+        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.position = dev.position > 0 ? 0 : 100; window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); notify(); };
+        tile.querySelectorAll("[data-cov-act]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const a = b.getAttribute("data-cov-act"); if (a === "open") dev.position = 100; else if (a === "close") dev.position = 0; else dev.state = "stopped"; window.hbDispatchSmartDevice(dev, a, { position: dev.position }); notify(); }; });
+        tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
+        bindContinuousScrub(() => dev.position, (v) => { dev.position = v; window.hbDispatchSmartDevice(dev, "position", { position: v }); });
+      } else if (dev.kind === "climate") {
+        const isCool = dev.mode === "cool", isHeat = dev.mode === "heat", isOff = dev.mode === "off";
+        const orbBg = isCool ? "radial-gradient(circle at 34% 26%,#e0f2fe,#0ea5e9 62%,#0369a1)" : isHeat ? "radial-gradient(circle at 34% 26%,#fef3c7,#f59e0b 62%,#b45309)" : isOff ? "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)" : "radial-gradient(circle at 34% 26%,#d1fae5,#10b981 62%,#047857)";
+        const stat = isOff ? `${dev.currentTemp.toFixed(1)}°C · ${isZhSd ? "已关" : "OFF"}` : `${dev.currentTemp.toFixed(1)}°C → ${dev.targetTemp.toFixed(1)}°C`;
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
+            <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="climate" aria-label="${isZhSd ? "空调温控详情" : "Climate setpoint & mode"}">°C</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${!isOff ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${orbBg};color:${isOff ? "#334155" : "#ffffff"};">
+                <span style="font-size:17px;line-height:1;">${isCool ? "❄️" : isHeat ? "🔥" : isOff ? "⏻" : "🌡️"}</span>
+              </button>
+            </div>
+          </div>
+          <div class="lg-sd-quick-row">
+            <button type="button" class="lg-sd-pill" data-ac-step="-0.5">−0.5°</button>
+            <button type="button" class="lg-sd-pill ${isCool ? "active" : ""}" data-ac-mode="cool">${isZhSd ? "制冷" : "Cool"}</button>
+            <button type="button" class="lg-sd-pill ${isHeat ? "active" : ""}" data-ac-mode="heat">${isZhSd ? "制热" : "Heat"}</button>
+            <button type="button" class="lg-sd-pill" data-ac-step="0.5">+0.5°</button>
+          </div>`;
+        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.mode = dev.mode === "off" ? "cool" : "off"; window.hbDispatchSmartDevice(dev, "mode", { mode: dev.mode }); notify(); };
+        tile.querySelectorAll("[data-ac-step]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); if (dev.mode === "off") dev.mode = "cool"; dev.targetTemp = Math.max(16, Math.min(30, +(dev.targetTemp + Number(b.getAttribute("data-ac-step"))).toFixed(1))); window.hbDispatchSmartDevice(dev, "temperature", { targetTemp: dev.targetTemp }); notify(); }; });
+        tile.querySelectorAll("[data-ac-mode]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); dev.mode = b.getAttribute("data-ac-mode"); window.hbDispatchSmartDevice(dev, "mode", { mode: dev.mode }); notify(); }; });
+        tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
+      } else if (dev.kind === "media") {
+        const stat = dev.muted ? (isZhSd ? "🔇 已静音" : "🔇 Muted") : (dev.playing ? `${isZhSd ? "播放中" : "Playing"} · ${dev.volume}%` : `${isZhSd ? "已暂停" : "Paused"} · ${dev.volume}%`);
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
+            <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="media" aria-label="${isZhSd ? "媒体音量与音源" : "Media volume & source"}">♪</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${dev.playing ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${dev.playing ? "radial-gradient(circle at 34% 26%,#e0f2fe,#0284c7 62%,#1e3a8a)" : "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)"};color:${dev.playing ? "#ffffff" : "#334155"};">
+                <svg class="lg-eq-svg ${dev.playing ? "is-playing" : ""}" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect class="eq-b1" x="5" y="10" width="3" height="9" rx="1.2"/><rect class="eq-b2" x="10.5" y="6" width="3" height="13" rx="1.2"/><rect class="eq-b3" x="16" y="12" width="3" height="7" rx="1.2"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="lg-sd-quick-row">
+            <button type="button" class="lg-sd-pill ${dev.playing ? "active" : ""}" data-med-act="play">${dev.playing ? (isZhSd ? "⏸ 暂停" : "⏸ Pause") : (isZhSd ? "▶ 播放" : "▶ Play")}</button>
+            <button type="button" class="lg-sd-pill ${dev.muted ? "active" : ""}" data-med-act="mute">${dev.muted ? "🔇" : "🔊"}</button>
+          </div>
+          <div class="lg-mob-scrub-bar" style="display:block;" aria-hidden="true"><div class="lg-mob-scrub-fill js-sd-scrub-fill" style="width:${dev.muted ? 0 : dev.volume}%;background:linear-gradient(90deg,#38bdf8,#2563eb);"></div></div>`;
+        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.playing = !dev.playing; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); notify(); };
+        tile.querySelector("[data-med-act='play']").onclick = (e) => { e.stopPropagation(); dev.playing = !dev.playing; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); notify(); };
+        tile.querySelector("[data-med-act='mute']").onclick = (e) => { e.stopPropagation(); dev.muted = !dev.muted; window.hbDispatchSmartDevice(dev, "mute", { muted: dev.muted }); notify(); };
+        tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
+        bindContinuousScrub(() => dev.volume, (v) => { dev.volume = v; dev.muted = v === 0; window.hbDispatchSmartDevice(dev, "volume", { volume: v }); });
+      } else if (dev.kind === "lock") {
+        const stat = dev.locked ? (isZhSd ? "🔒 已上锁 · 安全" : "🔒 Locked · Secure") : (isZhSd ? "🔓 已解锁" : "🔓 Unlocked");
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
+            <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="lock" aria-label="${isZhSd ? "门锁安全状态" : "Lock security status"}">🛡️</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-lock ${!dev.locked ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${dev.locked ? "radial-gradient(circle at 34% 26%,#d1fae5,#059669 65%,#065f46)" : "radial-gradient(circle at 34% 26%,#fef3c7,#d97706 65%,#92400e)"};color:#ffffff;">
+                <span style="font-size:17px;">${dev.locked ? "🔒" : "🔓"}</span>
+              </button>
+            </div>
+          </div>
+          <div class="lg-sd-quick-row">
+            <button type="button" class="lg-sd-pill js-lock-btn ${dev.locked ? "active" : ""}">${dev.pendingUnlock ? (isZhSd ? "确认解锁？" : "Confirm Unlock?") : dev.locked ? (isZhSd ? "请求解锁" : "Unlock (Confirm)") : (isZhSd ? "立即上锁" : "Lock Now")}</button>
+          </div>`;
+        const doLockTap = (e) => {
+          e.stopPropagation();
+          if (dev.locked && !dev.pendingUnlock) { dev.pendingUnlock = true; notify(); return; }
+          dev.locked = !dev.locked; dev.pendingUnlock = false; window.hbDispatchSmartDevice(dev, dev.locked ? "lock" : "unlock", { locked: dev.locked }); notify();
+        };
+        tile.querySelector(".js-sd-lock").onclick = doLockTap;
+        tile.querySelector(".js-lock-btn").onclick = doLockTap;
+        tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
+      } else {
+        const stat = dev.isOn ? `${isZhSd ? "已开" : "ON"} · ${dev.watts || 0}W` : (isZhSd ? "已关" : "OFF");
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
+            <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="switch" aria-label="${isZhSd ? "插座功率" : "Outlet power"}">⚡</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${dev.isOn ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${dev.isOn ? "radial-gradient(circle at 34% 26%,#dbeafe,#2563eb 65%,#1e3a8a)" : "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)"};color:${dev.isOn ? "#ffffff" : "#334155"};">⚡</button>
+            </div>
+          </div>`;
+        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.isOn = !dev.isOn; window.hbDispatchSmartDevice(dev, "toggle", { isOn: dev.isOn }); notify(); };
+        tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
+      }
+      return tile;
+    };
     const areaBar = document.getElementById("hbAreaFilterBar");
     if (areaBar) {
       const isZhTab = (typeof isHbZhNow === "function") ? isHbZhNow() : (typeof currentUiLang !== "undefined" && currentUiLang === "zh");
       const pills = [
         { id: "all", label: (isZhTab ? ("💡 单灯分区 (" + gws.length + ")") : ("💡 Zone Lights (" + gws.length + ")")), isGrpTab: false },
-        { id: "__groups__", label: (isZhTab ? ("✨ 灯光群组 (" + customGroups.length + ")") : ("✨ Light Groups (" + customGroups.length + ")")), isGrpTab: true }
+        { id: "__groups__", label: (isZhTab ? ("✨ 灯光群组 (" + customGroups.length + ")") : ("✨ Light Groups (" + customGroups.length + ")")), isGrpTab: true },
+        { id: "__smart__", label: (isZhTab ? ("⚡ 智能设备 (" + hbSmartStore.length + ")") : ("⚡ Smart Devices (" + hbSmartStore.length + ")")), isGrpTab: false }
       ];
       areas.forEach((a) => {
         const cnt = gws.filter((g) => (profiles[`${g.device.device_id}:${g.device.group_id}`] || {}).area_id === a.id).length;
@@ -5137,6 +5518,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         const b = document.createElement("button");
         b.type = "button";
         b.className = "ha-area-pill" + (p.isGrpTab ? " grp-tab-pill" : "") + ((window.__hbAreaFilter || "all") === p.id ? " active" : "");
+        b.setAttribute("data-area-pill", p.id);
         b.textContent = p.label;
         b.onclick = () => { window.__hbAreaFilter = p.id; window.renderHbOverviewCards(); };
         areaBar.appendChild(b);
@@ -5145,10 +5527,11 @@ window.addEventListener('DOMContentLoaded', initUi);
 
     // 3. Left Column: Paired 2.4 GHz Bulb Zones
     const zGrid = document.getElementById("hbLightZonesGrid");
+    const isZonesTab = (window.__hbAreaFilter !== "__groups__" && window.__hbAreaFilter !== "__smart__");
     if (zGrid && zGrid.parentElement) {
-      zGrid.parentElement.style.display = (window.__hbAreaFilter === "__groups__") ? "none" : "";
+      zGrid.parentElement.style.display = isZonesTab ? "" : "none";
     }
-    if (zGrid && window.__hbAreaFilter !== "__groups__") {
+    if (zGrid && isZonesTab) {
       const visible = getFilteredGateways();
       if (!visible.length) {
         zGrid.innerHTML = window.buildHbZeroDeadEndStarterHtml
@@ -5165,6 +5548,8 @@ window.addEventListener('DOMContentLoaded', initUi);
           const tile = buildLightTile({
             title: dev.alias || `${hx} Z${dev.group_id}`,
             addrText: `${areaObj ? areaObj.name + " · " : ""}${hx} Z${dev.group_id}`,
+            deviceType: dev.device_type || dev.remote_type || "fut089",
+            zoneMode: prof.mode || dev.device_type || "rgb_cct",
             aura,
             onToggle: () => sendZoneCmd(gw, { status: aura.isOn ? "OFF" : "ON" }),
             onBri: (v) => sendZoneCmd(gw, v > 0 ? { status: "ON", level: v } : { status: "OFF", level: 0 }),
@@ -5177,7 +5562,10 @@ window.addEventListener('DOMContentLoaded', initUi);
               if (aura.isRgb) sendZoneCmd(gw, { status: "ON", command: "set_white", color_temp: aura.cct.mireds });
               else sendZoneCmd(gw, { status: "ON", color: hsvToRgb(aura.hsv.h || 30, 82, 100) }, { h: aura.hsv.h || 30, s: 82 });
             },
-            onNight: () => sendZoneCmd(gw, { command: "night_mode" })
+            onNight: () => sendZoneCmd(gw, { command: "night_mode" }),
+            onModeStep: () => sendZoneCmd(gw, { status: "ON", command: "next_mode" }),
+            onSpeedDelta: (dir) => sendZoneCmd(gw, { status: "ON", command: dir > 0 ? "mode_speed_up" : "mode_speed_down" }),
+            onFade: (sec, lv) => sendZoneCmd(gw, { status: "ON", level: lv, transition: sec })
           });
           zGrid.appendChild(tile);
         });
@@ -5575,13 +5963,20 @@ window.addEventListener('DOMContentLoaded', initUi);
         const cardEl = buildLightTile({
           title: (cg.icon ? (cg.icon + " ") : (isPureRfGroup ? "📡 " : "🔀 ")) + (cg.name || "Group"),
           addrText: vSummary,
+          isGroup: true,
+          vendorSummary: vSummary,
+          members: resolved.map((m) => ({ name: m.name, vendor: m.vendor, isOn: Boolean(m.state && String(m.state.state || "").toUpperCase() === "ON") })),
+          onCount: onCnt,
+          memberCount: resolved.length,
           aura,
           onToggle: () => sendGrp({ status: allOn ? "OFF" : "ON" }),
           onBri: (v) => sendGrp(v > 0 ? { status: "ON", level: v } : { status: "OFF", level: 0 }),
           onCctMireds: (m) => sendGrp({ status: "ON", command: "set_white", color_temp: m }),
           onHueSat: (h, s) => s < 14 ? sendGrp({ status: "ON", command: "set_white", color_temp: aura.cct.mireds }) : sendGrp({ status: "ON", color: hsvToRgb(h, s, 100) }, { h, s }),
           onModeFlip: () => aura.isRgb ? sendGrp({ status: "ON", command: "set_white", color_temp: aura.cct.mireds }) : sendGrp({ status: "ON", color: hsvToRgb(aura.hsv.h || 30, 82, 100) }, { h: aura.hsv.h || 30, s: 82 }),
-          onNight: () => sendGrp({ command: "night_mode" })
+          onNight: () => sendGrp({ command: "night_mode" }),
+          onModeStep: () => sendGrp({ status: "ON", command: "next_mode" }),
+          onSpeedDelta: (dir) => sendGrp({ status: "ON", command: dir > 0 ? "mode_speed_up" : "mode_speed_down" })
         });
 
         cardEl.classList.add(isPureRfGroup ? "mlrs-grp-pure-rf" : "mlrs-grp-mixed-smart");
@@ -5659,6 +6054,23 @@ window.addEventListener('DOMContentLoaded', initUi);
         cardEl.appendChild(vStrip);
         grpGrid.appendChild(cardEl);
       });
+    }
+
+    // 4B. Non-Lighting Smart Home Devices (Fan, Curtain/Blind, Climate/Split AC, Media/Sonos, Smart Lock, Outlet)
+    const sdSec = document.getElementById("hbSmartDevicesSection");
+    const sdGrid = document.getElementById("hbSmartDevicesGrid");
+    if (sdSec && sdGrid) {
+      const showSd = (window.__hbAreaFilter === "__smart__");
+      sdSec.style.display = showSd ? "" : "none";
+      if (showSd) {
+        const isZhSd = (typeof isHbZhNow === "function") ? isHbZhNow() : false;
+        const sdTitle = document.getElementById("hbOvSmartDevsTitle");
+        if (sdTitle) sdTitle.textContent = isZhSd ? "⚡ 智能家居设备（风扇 · 窗帘 · 空调 · 音箱 · 门锁 · 插座）" : "⚡ SMART HOME DEVICES (FAN · COVER · CLIMATE · MEDIA · LOCK)";
+        sdGrid.innerHTML = "";
+        hbSmartStore.forEach((dev) => {
+          sdGrid.appendChild(window.buildHbSmartDeviceTile(dev, () => window.renderHbOverviewCards()));
+        });
+      }
     }
 
 
@@ -5752,7 +6164,9 @@ window.addEventListener('DOMContentLoaded', initUi);
       const safeLbl = String(it.name).replace(/</g, "&lt;");
       const stHtml = it.status ? `<span class="mc-st">${String(it.status).replace(/</g, "&lt;")}</span>` : "";
       const offCls = it.active ? "" : " is-off";
-      return `<span class="mc-chip${offCls}" style="--mc-rgb:${it.rgb}" title="${safeTitle}"><span class="mc-ico">${it.svg}</span><span class="mc-lbl">${safeLbl}</span>${stHtml}</span>`;
+      const dKind = /fan/i.test(safeTitle) ? "fan" : /blind|curtain|cover|shade/i.test(safeTitle) ? "cover" : /ac|climate|heat|cool|thermo/i.test(safeTitle) ? "climate" : /sonos|media|speaker|tv/i.test(safeTitle) ? "media" : /lock|garage|door/i.test(safeTitle) ? "lock" : "switch";
+      const sig = dKind === "fan" ? "⇄" : dKind === "cover" ? "▲▼" : dKind === "climate" ? "°C" : dKind === "media" ? "♪" : dKind === "lock" ? "🛡️" : "⚡";
+      return `<button type="button" class="mc-chip${offCls}" data-mc-interactive="1" data-mc-kind="${dKind}" data-mc-name="${safeTitle}" style="--mc-rgb:${it.rgb};cursor:pointer;" title="${safeTitle}" onclick="event.stopPropagation();if(window.hbOpenDeviceByKind)window.hbOpenDeviceByKind('${dKind}','${safeTitle.replace(/'/g, "")}');"><span class="mc-ico">${it.svg}</span><span class="mc-lbl">${safeLbl}</span>${stHtml}<span class="mc-sig" style="margin-left:3px;opacity:0.85;font-weight:900;">${sig}</span></button>`;
     }).join("");
     const moreHtml = rest.length
       ? `<span class="mc-chip mc-more" title="${rest.map((x) => String(x.detail || x.name).replace(/"/g, "&quot;")).join(" • ")}">+${rest.length}</span>`
@@ -5925,7 +6339,7 @@ window.addEventListener('DOMContentLoaded', initUi);
           const bri = st.level !== undefined ? Number(st.level) : (st.brightness !== undefined ? Math.round((Number(st.brightness) / 255) * 100) : null);
           const stTxt = isOn ? (bri !== null ? `${bri}%` : (zh ? "开" : "ON")) : (zh ? "关" : "OFF");
           const rgb = isOn ? "245, 158, 11" : "100, 116, 139";
-          return `<span class="mc-chip${isOn ? "" : " is-off"}" style="--mc-rgb:${rgb}" title="Z${zid} ${nm} (${stTxt})"><span class="mc-ico">${bulbSvg}</span><span class="mc-lbl">Z${zid} ${nm}</span><span class="mc-st">${stTxt}</span></span>`;
+          return `<button type="button" class="mc-chip${isOn ? "" : " is-off"}" data-mc-interactive="1" data-mc-kind="light" style="--mc-rgb:${rgb};cursor:pointer;" title="Z${zid} ${nm} (${stTxt})" onclick="event.stopPropagation();if(window.hbOpenFirstLightSheet)window.hbOpenFirstLightSheet();"><span class="mc-ico">${bulbSvg}</span><span class="mc-lbl">Z${zid} ${nm}</span><span class="mc-st">${stTxt}</span></button>`;
         }).join("");
         const more = rest.length ? `<span class="mc-chip mc-more">+${rest.length}</span>` : "";
         return `<div class="mc-strip">${chips}${more}</div>`;
@@ -5963,6 +6377,7 @@ window.addEventListener('DOMContentLoaded', initUi);
           <span class="ha-rc-role">${roleTxt}</span>
           <div style="display:inline-flex;align-items:center;gap:5px;">
             ${isStencil ? `
+              <button type="button" class="mlrs-peel-pill js-peel-pill" title="${zhHb ? "揭开贴膜透视底层面板" : "X-Ray peel back stencil"}">🩹 <span>${zhHb ? "揭膜" : "Peel"}</span></button>
               <span role="button" tabindex="0" class="mlrs-night-pill js-night-btn${nightOn ? " is-night" : ""}" title="${zhHb ? "切换夜光贴膜暗室发光预览" : "Toggle Night View (glow-in-the-dark luminous stencil preview)"}">
                 🌙 <span>${zhHb ? "夜光" : "Night"}</span>
               </span>
@@ -6007,6 +6422,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         const flapEl = rCard.querySelector(".js-dogear-flap");
         const wrapEl = rCard.querySelector(".mlrs-stack-art-wrap");
         const dogBtn = rCard.querySelector(".js-dogear-btn");
+        const peelPill = rCard.querySelector(".js-peel-pill");
         const nightBtn = rCard.querySelector(".js-night-btn");
 
         const applyHbPeel = (val) => {
@@ -6022,6 +6438,7 @@ window.addEventListener('DOMContentLoaded', initUi);
             flapEl.style.height = g.flapSizePx + "px";
             flapEl.style.opacity = pv >= 96 ? "0" : "1";
           }
+          if (peelPill) peelPill.classList.toggle("is-peeled", g.isPeeled);
           rCard.classList.toggle("is-peeled-xray", g.isPeeled);
           if (wrapEl) wrapEl.classList.toggle("is-peeled", g.isPeeled);
         };
@@ -6031,6 +6448,7 @@ window.addEventListener('DOMContentLoaded', initUi);
           applyHbPeel((window.__hbPeelMap[hx] || 0) >= 45 ? 0 : 82);
         };
         if (dogBtn) dogBtn.addEventListener("click", toggleHbPeel);
+        if (peelPill) peelPill.addEventListener("click", toggleHbPeel);
         if (nightBtn) {
           nightBtn.addEventListener("click", (ev) => {
             ev.preventDefault();
@@ -6802,19 +7220,24 @@ window.addEventListener('DOMContentLoaded', initUi);
   .ha-lt-card:not(.is-on) {
     background-color: rgba(255, 255, 255, 0.42) !important;
   }
+  .ha-lt-card {
+    min-height: 138px !important;
+  }
   .ha-lt-card .lg-scrub-fill {
     position: absolute;
     inset: 0;
+    width: 100% !important;
     pointer-events: none;
-    transform-origin: left center;
-    opacity: 1;
-    border-right: 1px solid rgba(255, 255, 255, 0.32);
-    box-shadow: inset -6px 0 12px -8px rgba(255, 255, 255, 0.22);
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform: none !important;
+    opacity: 0.36 !important;
+    border-right: none !important;
+    box-shadow: none !important;
+    transition: opacity 160ms ease, background 180ms ease;
     z-index: 0;
   }
-  .ha-lt-card:not(.is-on) .lg-scrub-fill { border-right: none; opacity: 0; }
+  .ha-lt-card:not(.is-on) .lg-scrub-fill { border-right: none !important; opacity: 0 !important; }
   .ha-lt-card > *:not(.lg-scrub-fill) { position: relative; z-index: 2; }
+  .ha-lt-card .ha-lt-meta-row, .ha-lt-card .ha-telem-txt { white-space: nowrap !important; font-size: 11px !important; }
   .ha-lt-card .ha-lt-title-top {
     font-size: 14px;
     font-weight: 800;
@@ -7081,6 +7504,15 @@ window.addEventListener('DOMContentLoaded', initUi);
   body.dark .mc-chip.mc-empty {
     color: #cbd5e1 !important;
   }
+  html.theme-evening .mc-chip .mc-lbl, html.theme-evening .mc-chip .mc-sig,
+  body.dark .mc-chip .mc-lbl, body.dark .mc-chip .mc-sig {
+    color: #f1f5f9 !important;
+  }
+  html.theme-evening .mc-chip:not(.mc-empty),
+  body.dark .mc-chip:not(.mc-empty) {
+    background: rgba(15, 30, 56, 0.86) !important;
+    border-color: rgba(96, 165, 250, 0.36) !important;
+  }
   html.theme-evening #miboxerLinkedBar .tab-btn:not(.active),
   html.dark #miboxerLinkedBar .tab-btn:not(.active),
   body.dark #miboxerLinkedBar .tab-btn:not(.active),
@@ -7169,6 +7601,189 @@ window.addEventListener('DOMContentLoaded', initUi);
     min-height: 38px !important;
     min-width: 44px !important;
   }
+
+  /* Wave 7B Real-Data Visual Polish: Contrast Badges, Crisp VIRT BASE, Spacious Grids, Frosted Glass Configure CTA & Peel Pill */
+  html body .mbx-primary-seg .tab-btn .mbx-nav-badge,
+  html body #miboxerLinkedBar .tab-btn .mbx-nav-badge {
+    background: rgba(37, 99, 235, 0.16) !important;
+    color: #1e3a8a !important;
+    border: 1px solid rgba(37, 99, 235, 0.32) !important;
+    font-weight: 800 !important;
+    min-height: 0 !important;
+    padding: 1px 7px !important;
+  }
+  html body .mbx-primary-seg .tab-btn.active .mbx-nav-badge,
+  html body #miboxerLinkedBar .tab-btn.active .mbx-nav-badge {
+    background: rgba(255, 255, 255, 0.24) !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.36) !important;
+  }
+  html.theme-evening .mbx-primary-seg .tab-btn:not(.active) .mbx-nav-badge,
+  html.theme-evening #miboxerLinkedBar .tab-btn:not(.active) .mbx-nav-badge {
+    background: rgba(56, 189, 248, 0.28) !important;
+    color: #f8fafc !important;
+    border-color: rgba(125, 211, 252, 0.45) !important;
+  }
+
+  /* Crisp non-overlapping VIRT BASE / REAL RF micro-tag cleanly below SVG artwork */
+  .mlrs-stack-art-wrap {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding-bottom: 2px !important;
+  }
+  .mlrs-stack-art-wrap .mlrs-base-tag-mini,
+  span.mlrs-base-tag-mini {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    margin-top: 5px !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    height: auto !important;
+    width: auto !important;
+    max-width: 100% !important;
+    font-size: 9.5px !important;
+    line-height: 1.15 !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.03em !important;
+    padding: 2px 7px !important;
+    border-radius: 999px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    background: #1e3a8a !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16) !important;
+  }
+  span.mlrs-base-tag-mini.base-phys { background: #0369a1 !important; color: #ffffff !important; }
+  span.mlrs-base-tag-mini.base-relay { background: #0f766e !important; color: #ffffff !important; }
+  .mlrs-dogear-flap {
+    border-left: 1px solid rgba(37, 99, 235, 0.55) !important;
+    border-bottom: 1px solid rgba(37, 99, 235, 0.55) !important;
+    background: linear-gradient(225deg, rgba(37, 99, 235, 0.28) 46%, rgba(255, 255, 255, 0.96) 50%) !important;
+    box-shadow: -2px 2px 5px rgba(15, 23, 42, 0.22) !important;
+  }
+  .mlrs-peel-pill {
+    min-height: 24px !important;
+    height: 24px !important;
+    min-width: 0 !important;
+    padding: 2px 8px !important;
+    border-radius: 999px !important;
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3px !important;
+    border: 1px solid rgba(37, 99, 235, 0.35) !important;
+    background: rgba(239, 246, 255, 0.92) !important;
+    color: #1e3a8a !important;
+    cursor: pointer !important;
+  }
+  .mlrs-peel-pill.is-peeled { background: #1d4ed8 !important; color: #ffffff !important; border-color: #60a5fa !important; }
+  html.theme-evening .mlrs-peel-pill { background: rgba(30, 58, 138, 0.55) !important; color: #e0f2fe !important; border-color: rgba(147, 197, 253, 0.45) !important; }
+
+  /* Spacious Remote & Stencil Card Grids (zero cramped 250px columns or chopped copy) */
+  #hbLightingRemotesDock,
+  #hbLightingRemotesDock.hb-rem-grid-2 {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)) !important;
+    gap: 12px !important;
+  }
+  #hbOverviewRemotesList,
+  #hbOverviewRemotesList.hb-rem-grid-2 {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)) !important;
+    gap: 12px !important;
+  }
+  .ha-hub-rcard .ha-rc-summary {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    line-height: 1.32 !important;
+    font-size: 11.5px !important;
+  }
+
+  /* Frosted 3D Crystal Liquid Glass Configure -> CTA (replaces flat #0f172a navy pills) */
+  html body .ha-hub-rcard button.ha-act-chip,
+  html body button.ha-act-chip.js-stu-btn {
+    background-color: #eff6ff !important;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(219, 234, 254, 0.92) 100%) !important;
+    color: #1e3a8a !important;
+    border: 1px solid rgba(37, 99, 235, 0.38) !important;
+    border-radius: 999px !important;
+    padding: 5px 12px !important;
+    font-weight: 800 !important;
+    box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.95), 0 4px 10px -3px rgba(37, 99, 235, 0.22) !important;
+  }
+  html.theme-evening body .ha-hub-rcard button.ha-act-chip,
+  html.theme-evening body button.ha-act-chip.js-stu-btn {
+    background-color: #1e3a8a !important;
+    background-image: linear-gradient(180deg, rgba(37, 99, 235, 0.45) 0%, rgba(30, 58, 138, 0.72) 100%) !important;
+    color: #f0f9ff !important;
+    border-color: rgba(147, 197, 253, 0.48) !important;
+  }
+
+  /* High-contrast Evening & Remotes Workbench badges (eliminates WCAG <4.5:1 failures) */
+  html.theme-evening .ha-hub-rcard .ha-rc-role {
+    background: rgba(37, 99, 235, 0.30) !important;
+    color: #dbeafe !important;
+    border-color: rgba(147, 197, 253, 0.45) !important;
+  }
+  html.theme-evening .ha-hub-rcard.theme-master .ha-rc-role {
+    background: rgba(13, 148, 136, 0.32) !important;
+    color: #ccfbf1 !important;
+    border-color: rgba(94, 234, 212, 0.45) !important;
+  }
+  html.theme-evening .mlrs-night-pill {
+    background: rgba(30, 41, 59, 0.88) !important;
+    color: #f1f5f9 !important;
+    border-color: rgba(148, 163, 184, 0.45) !important;
+  }
+  .w7-hb-btn.primary { background-color: #1d4ed8 !important; color: #ffffff !important; }
+  .shwb-rem-chip.active { background-color: #1d4ed8 !important; color: #ffffff !important; }
+  .shwb-rem-chip:not(.active) .shwb-rmod { background: #e0f2fe !important; color: #0c4a6e !important; }
+  .shwb-rem-chip.active .shwb-rmod { background: rgba(255, 255, 255, 0.22) !important; color: #ffffff !important; }
+  .shwb-tab .shwb-tab-t, .shwb-tab .shwb-tab-s { color: #334155 !important; }
+  .shwb-tab.active .shwb-tab-t, .shwb-tab.active .shwb-tab-s { color: #ffffff !important; }
+  html.theme-evening .shwb-tab:not(.active),
+  html.theme-evening .shwb-tab.locked {
+    background: rgba(15, 23, 42, 0.80) !important;
+    border-color: rgba(148, 163, 184, 0.35) !important;
+  }
+  html.theme-evening .shwb-tab:not(.active) .shwb-tab-t,
+  html.theme-evening .shwb-tab:not(.active) .shwb-tab-s,
+  html.theme-evening .shwb-tab.locked .shwb-tab-t,
+  html.theme-evening .shwb-tab.locked .shwb-tab-s { color: #cbd5e1 !important; }
+  html.theme-evening .shwb-strip-card span[style*="color:#475569"],
+  html.theme-evening .shwb-strip-card span[style*="color:#334155"],
+  html.theme-evening .shwb-wrap span[style*="color:#475569"],
+  html.theme-evening .shwb-wrap span[style*="color:#334155"] { color: #cbd5e1 !important; }
+  /* Evening Stencil Studio (.mlrs-modal) high-contrast overrides */
+  html.theme-evening .mlrs-modal #mlrsAutoSaveBadge {
+    background: rgba(14, 116, 144, 0.38) !important;
+    color: #e0f2fe !important;
+  }
+  html.theme-evening .mlrs-modal #mlrsOpenCrystalPickerBtn {
+    background: #0369a1 !important;
+    color: #ffffff !important;
+    border-color: #7dd3fc !important;
+  }
+  html.theme-evening .mlrs-modal #mlrsFooterNextTestBtn {
+    background: #1e3a8a !important;
+    color: #ffffff !important;
+    border-color: #93c5fd !important;
+  }
+  html.theme-evening .mlrs-modal .mlrs-col > div > span,
+  html.theme-evening .mlrs-modal span[style*="color:#64748b"],
+  html.theme-evening .mlrs-modal span[style*="color: #64748b"] { color: #cbd5e1 !important; }
+  html.theme-evening .mlrs-modal span[style*="color:#0369a1"],
+  html.theme-evening .mlrs-modal span[style*="color: #0369a1"] { color: #7dd3fc !important; }
+  html.theme-evening .mlrs-modal span[style*="background:#e0f2fe"],
+  html.theme-evening .mlrs-modal span[style*="background: #e0f2fe"] { background: #0c4a6e !important; color: #f0f9ff !important; }
+  html.theme-evening .mlrs-modal span[style*="text-transform:uppercase"][style*="var(--mlrs-muted-fg)"] { color: #334155 !important; }
 
   /* Touch Targets >= 44px on Mobile/Tablet & Sticky Mobile Bottom Thumb Rail */
   .hb-mob-thumb-rail { display: none; }
@@ -7286,55 +7901,172 @@ window.addEventListener('DOMContentLoaded', initUi);
     background: linear-gradient(180deg, #3b82f6, #2563eb); color: #fff; border-color: rgba(191,219,254,0.65);
   }
 
-  /* Focused .lg-sheet Dimmer Bottom Sheet */
+  /* Wave 8: 2-Column Compact Mobile Bento (340px-640px), High-Signifier Spectrum Pill, Capability-Adapted .lg-sheet & Smart Device Tiles */
+  .lg-spec-btn {
+    width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important;
+    padding: 0 !important; border-radius: 999px !important; display: inline-flex !important;
+    align-items: center !important; justify-content: center !important; cursor: pointer !important;
+  }
+  .lg-spec-ring {
+    width: 24px; height: 24px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 3px; box-sizing: border-box; box-shadow: inset 0 1px 1px rgba(255,255,255,0.65);
+  }
+  .lg-spec-btn.spec-rgb .lg-spec-ring {
+    background: conic-gradient(from 0deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #5856d6, #ff2d55, #ff3b30);
+  }
+  .lg-spec-btn.spec-cct .lg-spec-ring {
+    background: linear-gradient(135deg, #f59e0b 0%, #fef3c7 50%, #38bdf8 100%);
+  }
+  .lg-spec-btn.spec-dim .lg-spec-ring {
+    background: linear-gradient(135deg, #94a3b8 0%, #e2e8f0 55%, #38bdf8 100%);
+  }
+  .lg-spec-dot {
+    width: 13px; height: 13px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,0.95);
+    box-shadow: 0 1px 3px rgba(15,23,42,0.28); display: block;
+  }
+  .orb-fx-svg { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+  .js-telem-mob { display: none; }
+  .lg-mob-scrub-bar {
+    display: none; position: relative; z-index: 2; width: 100%; height: 7px; border-radius: 999px;
+    background: rgba(148, 163, 184, 0.24); overflow: hidden; margin-top: 6px;
+  }
+  html.theme-evening .lg-mob-scrub-bar { background: rgba(148, 163, 184, 0.22); }
+  .lg-mob-scrub-fill { height: 100%; border-radius: 999px; transition: width 120ms ease; }
+  .lg-fan-rotor.is-spinning { animation: mcFanSpin var(--fan-dur, 1.2s) linear infinite; transform-origin: center; }
+  .lg-eq-svg.is-playing .eq-b1 { transform-origin: 6.5px 19px; animation: mcEq1 0.9s ease-in-out infinite; }
+  .lg-eq-svg.is-playing .eq-b2 { transform-origin: 12px 19px; animation: mcEq2 0.75s ease-in-out infinite; }
+  .lg-eq-svg.is-playing .eq-b3 { transform-origin: 17.5px 19px; animation: mcEq3 1.05s ease-in-out infinite; }
+  .lg-smart-card.dev-mode-cool { border-color: rgba(14, 165, 233, 0.65) !important; background-image: radial-gradient(125% 115% at 0% 0%, rgba(14, 165, 233, 0.22) 0%, transparent 66%) !important; }
+  .lg-smart-card.dev-mode-heat { border-color: rgba(245, 158, 11, 0.68) !important; background-image: radial-gradient(125% 115% at 0% 0%, rgba(245, 158, 11, 0.24) 0%, transparent 66%) !important; }
+  .lg-dom-trig { min-width: 36px !important; min-height: 36px !important; padding: 0 8px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 900 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+  .lg-sd-quick-row { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .lg-sd-pill {
+    flex: 1 1 auto; min-height: 32px; padding: 3px 7px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    border: 1px solid rgba(37, 99, 235, 0.28); background: rgba(255, 255, 255, 0.78); color: #1e3a8a; cursor: pointer;
+    white-space: nowrap;
+  }
+  .lg-sd-pill.active { background: #1d4ed8 !important; color: #ffffff !important; border-color: #60a5fa !important; }
+  html.theme-evening .lg-sd-pill { background: rgba(30, 48, 84, 0.85); color: #e0f2fe; border-color: rgba(147, 197, 253, 0.36); }
+
+  /* 2-Column Compact Scrubbable Mobile Bento (<= 640px, down to 340px embedded iframe) */
+  @media (max-width: 640px) {
+    .hb-ov-grid-parity { gap: 10px !important; padding: 6px 8px 84px !important; }
+    .hb-ov-bar { gap: 6px !important; margin-bottom: 6px !important; }
+    .hb-ov-actions { gap: 4px !important; }
+    .hb-ov-chip-btn { min-height: 36px !important; height: 36px !important; padding: 0 9px !important; font-size: 11px !important; }
+    #hbLightZonesGrid, #hbCustomGroupsGrid, #hbSmartDevicesGrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+    }
+    #hbLightZonesGrid .ha-lt-card, #hbCustomGroupsGrid .ha-lt-card, #hbSmartDevicesGrid .ha-lt-card {
+      min-height: 92px !important;
+      padding: 8px 9px 9px !important;
+      border-radius: 16px !important;
+      gap: 4px !important;
+    }
+    #hbLightZonesGrid .ha-lt-hdr, #hbCustomGroupsGrid .ha-lt-hdr, #hbSmartDevicesGrid .ha-lt-hdr {
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 5px !important;
+    }
+    #hbLightZonesGrid .ha-lt-acts, #hbCustomGroupsGrid .ha-lt-acts, #hbSmartDevicesGrid .ha-lt-hdr > div:last-child {
+      width: 100% !important;
+      justify-content: space-between !important;
+    }
+    #hbLightZonesGrid .ha-lt-title-top, #hbCustomGroupsGrid .ha-lt-title-top, #hbSmartDevicesGrid .ha-lt-title-top {
+      font-size: 12.5px !important; line-height: 1.2 !important; margin-bottom: 0 !important;
+      white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+    }
+    #hbLightZonesGrid .ha-coin-body, #hbCustomGroupsGrid .ha-coin-body,
+    #hbLightZonesGrid .ha-mode-row, #hbCustomGroupsGrid .ha-mode-row,
+    #hbLightZonesGrid .ha-swatch-pill, #hbCustomGroupsGrid .ha-swatch-pill,
+    #hbLightZonesGrid .js-telem-desk, #hbCustomGroupsGrid .js-telem-desk { display: none !important; }
+    #hbLightZonesGrid .js-telem-mob, #hbCustomGroupsGrid .js-telem-mob {
+      display: block !important; font-size: 11px !important; font-weight: 800 !important;
+      white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+    }
+    #hbLightZonesGrid .lg-mob-scrub-bar, #hbCustomGroupsGrid .lg-mob-scrub-bar { display: block !important; }
+    #hbLightZonesGrid .bulb-orb, #hbCustomGroupsGrid .bulb-orb, #hbSmartDevicesGrid .bulb-orb {
+      width: 38px !important; height: 38px !important; min-width: 38px !important; min-height: 38px !important;
+    }
+    #hbLightZonesGrid .lg-spec-btn, #hbCustomGroupsGrid .lg-spec-btn {
+      width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important;
+      height: 34px !important;
+    }
+  }
+
+  /* Focused .lg-sheet Dimmer Bottom Sheet (Apple Home / Philips Hue Parity) */
   .hb-lg-sheet-backdrop {
     position: fixed; inset: 0; z-index: 99980;
-    background: rgba(8, 18, 38, 0.46); backdrop-filter: blur(6px);
-    display: flex; align-items: flex-end; justify-content: center; padding: 12px;
+    background: rgba(8, 18, 38, 0.48); backdrop-filter: blur(8px);
+    display: flex; align-items: flex-end; justify-content: center; padding: 10px;
   }
   .hb-lg-sheet {
-    width: min(460px, 100%); border-radius: 24px;
-    background: rgba(255, 255, 255, 0.90);
-    backdrop-filter: blur(32px) saturate(210%);
-    border: 1px solid rgba(255, 255, 255, 0.92);
-    box-shadow: 0 26px 56px -12px rgba(15, 23, 42, 0.40);
-    padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+    width: min(460px, 100%); max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain;
+    border-radius: 24px; background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(32px) saturate(210%); border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow: 0 26px 56px -12px rgba(15, 23, 42, 0.42);
+    padding: 12px 16px calc(18px + env(safe-area-inset-bottom, 0px));
     color: #0f172a; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .hb-lg-sheet-backdrop.theme-evening .hb-lg-sheet {
-    background: rgba(16, 28, 52, 0.94); border-color: rgba(96, 165, 250, 0.38); color: #f8fafc;
+    background: rgba(15, 27, 50, 0.96); border-color: rgba(96, 165, 250, 0.40); color: #f8fafc;
   }
-  .hb-sheet-grab { display: flex; justify-content: center; padding-bottom: 10px; }
+  .hb-sheet-grab { display: flex; justify-content: center; padding-bottom: 8px; }
   .hb-sheet-grab span { width: 42px; height: 5px; border-radius: 999px; background: rgba(148, 163, 184, 0.55); }
-  .hb-sheet-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .hb-sheet-hdr { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
   .hb-sheet-title { font-size: 16px; font-weight: 800; }
-  .hb-sheet-sub { font-size: 12px; color: #64748b; font-weight: 700; margin-top: 2px; }
-  .hb-lg-sheet-backdrop.theme-evening .hb-sheet-sub { color: #94a3b8; }
+  .hb-sheet-sub { font-size: 12px; color: #334155; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .hb-lg-sheet-backdrop.theme-evening .hb-sheet-sub { color: #cbd5e1; }
   .hb-sheet-close {
-    min-width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.35);
-    background: rgba(226, 232, 240, 0.7); color: inherit; font-size: 15px; font-weight: 800; cursor: pointer;
+    min-width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.38);
+    background: rgba(226, 232, 240, 0.78); color: #0f172a; font-size: 15px; font-weight: 800; cursor: pointer;
   }
-  .hb-lg-sheet-backdrop.theme-evening .hb-sheet-close { background: rgba(30, 48, 84, 0.88); }
-  .hb-sheet-orb-wrap { display: flex; justify-content: center; margin: 10px 0 18px; }
+  .hb-lg-sheet-backdrop.theme-evening .hb-sheet-close { background: rgba(30, 48, 84, 0.92); color: #f8fafc; }
+  .hb-sheet-top-row { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 6px 0 12px; flex-wrap: wrap; }
   .hb-sheet-orb {
-    width: 88px; height: 88px; border-radius: 999px; border: 2px solid rgba(37, 99, 235, 0.35);
-    background: rgba(226, 232, 240, 0.8); color: #334155;
+    width: 72px; height: 72px; border-radius: 999px; border: 2px solid rgba(37, 99, 235, 0.35);
+    background: rgba(226, 232, 240, 0.85); color: #1e293b;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    cursor: pointer; font-weight: 800;
+    cursor: pointer; font-weight: 800; shrink: 0;
   }
-  .hb-sheet-orb.is-on {
-    background: radial-gradient(circle at 35% 28%, #60a5fa, #2563eb 72%);
-    color: #ffffff; border-color: rgba(191, 219, 254, 0.85);
-    box-shadow: 0 0 28px rgba(37, 99, 235, 0.55);
+  .hb-sheet-wheel-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .hb-sheet-wheel {
+    position: relative; width: 156px; height: 156px; border-radius: 999px; touch-action: none; cursor: crosshair;
+    background: radial-gradient(circle, #ffffff 0%, rgba(255,255,255,0.82) 15%, rgba(255,255,255,0) 68%),
+      conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg);
+    border: 2.5px solid rgba(255,255,255,0.90); box-shadow: 0 10px 24px -8px rgba(15,23,42,0.34), inset 0 0 10px rgba(15,23,42,0.14);
   }
-  .hb-sheet-ctrl { margin-bottom: 14px; }
-  .hb-sheet-row-lbl { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
-  .hb-sheet-range { width: 100%; height: 36px; accent-color: #2563eb; cursor: pointer; }
-  .hb-sheet-scenes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+  .hb-sheet-wheel-puck {
+    position: absolute; width: 22px; height: 22px; border-radius: 999px; transform: translate(-50%, -50%);
+    border: 3px solid #ffffff; box-shadow: 0 2px 8px rgba(15,23,42,0.45); pointer-events: none;
+  }
+  .hb-sheet-swatches { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+  .hb-sheet-sw {
+    width: 32px; height: 32px; min-width: 32px; min-height: 32px; border-radius: 999px;
+    border: 2px solid rgba(255,255,255,0.92); box-shadow: 0 2px 6px rgba(15,23,42,0.22); cursor: pointer; padding: 0;
+  }
+  .hb-sheet-ctrl { margin-bottom: 12px; }
+  .hb-sheet-row-lbl { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; margin-bottom: 5px; }
+  .hb-sheet-range { width: 100%; height: 34px; accent-color: #2563eb; cursor: pointer; border-radius: 999px; }
+  .hb-sheet-cct-range {
+    -webkit-appearance: none !important; appearance: none !important; height: 14px !important; margin: 10px 0 !important; padding: 0 !important;
+    border-radius: 999px !important;
+    background: linear-gradient(90deg, #f59e0b 0%, #fef3c7 50%, #7dd3fc 100%) !important;
+    border: 1px solid rgba(148,163,184,0.45) !important;
+  }
+  .hb-sheet-cct-range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 999px;
+    background: #ffffff; border: 2.5px solid #2563eb; box-shadow: 0 2px 6px rgba(15,23,42,0.35); cursor: pointer;
+  }
+  .hb-sheet-scenes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
   .hb-sheet-scene {
-    min-height: 44px; border-radius: 12px; border: 1px solid rgba(37, 99, 235, 0.30);
-    background: rgba(37, 99, 235, 0.10); color: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    min-height: 40px; padding: 4px 6px; border-radius: 12px; border: 1px solid rgba(37, 99, 235, 0.34);
+    background: rgba(37, 99, 235, 0.10); color: #1e3a8a; font-size: 11px; font-weight: 800; cursor: pointer;
   }
+  .hb-sheet-scene.active { background: #1d4ed8 !important; color: #ffffff !important; border-color: #93c5fd !important; }
+  .hb-lg-sheet-backdrop.theme-evening .hb-sheet-scene { background: rgba(37, 99, 235, 0.24); color: #e0f2fe; border-color: rgba(147, 197, 253, 0.42); }
+  .hb-sheet-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.28); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
   }
@@ -7437,46 +8169,109 @@ window.addEventListener('DOMContentLoaded', initUi);
   };
 
   window.openHbDimmerSheet = function(opts) {
-    const { title, aura, onToggle, onBri, onCctMireds, onHueSat, onNight } = opts;
+    const { title, aura, onToggle, onBri, onCctMireds, onHueSat, onNight, onModeStep, onSpeedDelta, onFade, syncCard } = opts;
+    const caps = opts.caps || { color: true, colorTemp: true, mode: true, night: true, kind: "rgb_cct" };
     const zh = isZhNow();
     document.querySelectorAll(".hb-lg-sheet-backdrop").forEach(function(el) { el.remove(); });
     const backdrop = document.createElement("div");
     backdrop.className = "hb-lg-sheet-backdrop" + (document.documentElement.classList.contains("theme-evening") ? " theme-evening" : "");
-    let isOn = Boolean(aura.isOn);
-    let level = isOn ? Math.max(1, Number(aura.level || 80)) : 0;
-    let mireds = Number((aura.cct && aura.cct.mireds) || 250);
+
+    const st0 = opts.liveState || {};
+    let isOn = st0.isOn !== undefined ? Boolean(st0.isOn) : Boolean(aura.isOn);
+    let level = isOn ? Math.max(1, Number(st0.level || aura.level || 80)) : 0;
+    let isRgb = st0.isRgb !== undefined ? Boolean(st0.isRgb && caps.color) : Boolean(aura.isRgb && caps.color);
+    let hue = Number(st0.h !== undefined ? st0.h : ((aura.hsv && aura.hsv.h) || 195));
+    let sat = Number(st0.s !== undefined ? st0.s : (isRgb ? ((aura.hsv && aura.hsv.s) || 85) : 0));
+    let mireds = Number(st0.mireds || (aura.cct && aura.cct.mireds) || 250);
+    let isNight = Boolean(st0.isNight);
+    let fadeSec = 0;
+
     const miredToK = function(m) { return Math.round(6500 - ((m - 153) / (370 - 153)) * (6500 - 2700)); };
+    const kToMired = function(k) { return Math.round(153 + ((6500 - Math.max(2700, Math.min(6500, k))) / (6500 - 2700)) * (370 - 153)); };
+    const hsv2rgb = function(h, s, v) {
+      const hh = ((h % 360) + 360) % 360, ss = Math.max(0, Math.min(100, s)) / 100, vv = Math.max(0, Math.min(100, v)) / 100;
+      const c = vv * ss, x = c * (1 - Math.abs(((hh / 60) % 2) - 1)), m = vv - c;
+      let r = 0, g = 0, b = 0;
+      if (hh < 60) { r = c; g = x; } else if (hh < 120) { r = x; g = c; } else if (hh < 180) { g = c; b = x; }
+      else if (hh < 240) { g = x; b = c; } else if (hh < 300) { r = x; b = c; } else { r = c; b = x; }
+      return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+    };
+    const kelvinRgb = function(k) {
+      const t = (Math.max(2700, Math.min(6500, k)) - 2700) / (6500 - 2700);
+      return { r: Math.round(255 - t * 50), g: Math.round(176 + t * 54), b: Math.round(88 + t * 165) };
+    };
+    const curRgb = function() { return isNight ? { r: 255, g: 184, b: 108 } : (isRgb && caps.color ? hsv2rgb(hue, sat, 100) : kelvinRgb(miredToK(mireds))); };
+
+    const groupBlockHtml = (opts.isGroup && Array.isArray(opts.members) && opts.members.length)
+      ? `<details class="hb-sheet-ctrl" data-grp-members-panel="1" style="padding:8px 10px;border-radius:12px;border:1px solid rgba(37,99,235,0.25);background:rgba(37,99,235,0.06);">
+           <summary style="font-size:12px;font-weight:800;cursor:pointer;">🔀 ${opts.onCount || 0}/${opts.memberCount || opts.members.length} ON · ${opts.vendorSummary || "Hybrid Group"} (${zh ? "展开成员" : "Members"})</summary>
+           <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;">
+             ${opts.members.map(function(m, mi) { return `<button type="button" data-grp-member-idx="${mi}" onclick="this.classList.toggle('active');this.textContent=(this.classList.contains('active')?'● ':'○ ')+this.getAttribute('data-mn');" data-mn="${String(m.name || "").replace(/"/g, "&quot;")} (${String(m.vendor || "2.4G")})" class="hb-sheet-scene ${m.isOn ? "active" : ""}" style="min-height:32px;padding:2px 9px;font-size:11px;border-radius:999px;">${m.isOn ? "● " : "○ "}${String(m.name || "").replace(/</g, "&lt;")} (${String(m.vendor || "2.4G")})</button>`; }).join("")}
+           </div>
+         </details>` : "";
 
     backdrop.innerHTML = `
-      <div class="hb-lg-sheet" role="dialog" aria-modal="true">
+      <div class="hb-lg-sheet lg-sheet" role="dialog" aria-modal="true" data-cap-kind="${caps.kind}">
         <div class="hb-sheet-grab" aria-hidden="true"><span></span></div>
         <div class="hb-sheet-hdr">
           <div>
             <div class="hb-sheet-title">${title}</div>
-            <div class="hb-sheet-sub js-hb-sub">${isOn ? (level + "% · " + miredToK(mireds) + "K") : (zh ? "已关闭" : "Off")}</div>
+            <div class="hb-sheet-sub js-hb-sub"></div>
           </div>
           <button type="button" class="hb-sheet-close" aria-label="${zh ? "关闭" : "Close"}">✕</button>
         </div>
-        <div class="hb-sheet-orb-wrap">
-          <button type="button" class="hb-sheet-orb bulb-orb ${isOn ? "is-on" : ""}">
-            <span style="font-size:26px;line-height:1;">⏻</span>
-            <span class="js-hb-orb-lbl" style="font-size:11px;">${isOn ? (zh ? "已开启" : "ON") : (zh ? "已关闭" : "OFF")}</span>
+        ${groupBlockHtml}
+        <div class="hb-sheet-top-row">
+          <button type="button" class="hb-sheet-orb bulb-orb ${isOn ? "is-on" : ""}" data-sheet-power="1">
+            <span class="orb-fx-svg">${opts.fxSvg || "⏻"}</span>
+            <span class="js-hb-orb-lbl" style="font-size:11px;">${isOn ? (zh ? "已开" : "ON") : (zh ? "已关" : "OFF")}</span>
           </button>
+          ${caps.color ? `
+          <div class="hb-sheet-wheel-wrap">
+            <div class="hb-sheet-wheel js-hb-wheel" data-sheet-wheel="1" title="${zh ? "拖动或点击 2D 色盘调整色相与饱和度" : "Drag or tap 2D Hue & Saturation Wheel"}">
+              <span class="hb-sheet-wheel-puck js-hb-puck"></span>
+            </div>
+            <div style="font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;" class="js-hb-hs-lbl">H ${Math.round(hue)}° · S ${Math.round(sat)}%</div>
+            <div class="hb-sheet-swatches">
+              <button type="button" class="hb-sheet-sw" data-sw-hs="10,85" style="background:#ff5436;" title="Coral 10°"></button>
+              <button type="button" class="hb-sheet-sw" data-sw-hs="32,92" style="background:#ff8c1a;" title="Sunset 32°"></button>
+              <button type="button" class="hb-sheet-sw" data-sw-hs="142,82" style="background:#22c55e;" title="Emerald 142°"></button>
+              <button type="button" class="hb-sheet-sw" data-sw-hs="195,85" style="background:#0ea5e9;" title="Ocean 195° S85%"></button>
+              <button type="button" class="hb-sheet-sw" data-sw-hs="224,88" style="background:#2563eb;" title="Cobalt 224°"></button>
+              <button type="button" class="hb-sheet-sw" data-sw-hs="312,84" style="background:#d946ef;" title="Magenta 312°"></button>
+            </div>
+          </div>` : ""}
         </div>
+
         <div class="hb-sheet-ctrl">
           <div class="hb-sheet-row-lbl"><span>${zh ? "亮度" : "Brightness"}</span><strong class="js-hb-bri">${level}%</strong></div>
-          <input type="range" class="hb-sheet-range js-hb-bri-in" min="0" max="100" value="${level}" />
+          <input type="range" class="hb-sheet-range js-hb-bri-in" data-sheet-bri="1" min="0" max="100" value="${level}" />
         </div>
-        <div class="hb-sheet-ctrl">
-          <div class="hb-sheet-row-lbl"><span>${zh ? "色温 (CCT)" : "Color Temp (CCT)"}</span><strong class="js-hb-cct">${miredToK(mireds)}K</strong></div>
-          <input type="range" class="hb-sheet-range js-hb-cct-in" min="153" max="370" value="${mireds}" />
+
+        ${caps.colorTemp ? `
+        <div class="hb-sheet-ctrl" data-sheet-cct-wrap="1">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "色温 (Kelvin)" : "Kelvin Warmth (2700K–6500K)"}</span><strong class="js-hb-cct">${miredToK(mireds)}K</strong></div>
+          <input type="range" class="hb-sheet-range hb-sheet-cct-range js-hb-cct-in" data-sheet-cct="1" min="2700" max="6500" step="50" value="${miredToK(mireds)}" />
+          <div class="hb-sheet-scenes">
+            <button type="button" class="hb-sheet-scene" data-k-preset="2700">🕯️ 2700K</button>
+            <button type="button" class="hb-sheet-scene" data-k-preset="2900">🌅 2900K</button>
+            <button type="button" class="hb-sheet-scene" data-k-preset="4000">💡 4000K</button>
+            <button type="button" class="hb-sheet-scene" data-k-preset="6500">☀️ 6500K</button>
+          </div>
+        </div>` : ""}
+
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(2,1fr);">
+          <button type="button" class="hb-sheet-scene" data-sheet-night="1">🌙 ${zh ? "夜灯 · 5% 暖光" : "Night · 5% Warm"}</button>
+          <button type="button" class="hb-sheet-scene" data-sheet-white="1">☀ ${zh ? "还原白光 (W)" : "White (W)"}</button>
         </div>
-        <div class="hb-sheet-scenes">
-          <button type="button" class="hb-sheet-scene" data-sc="warm">🕯️ ${zh ? "暖光" : "Warm"}</button>
-          <button type="button" class="hb-sheet-scene" data-sc="day">☀️ ${zh ? "日光" : "Daylight"}</button>
-          <button type="button" class="hb-sheet-scene" data-sc="cobalt">💙 ${zh ? "钴蓝" : "Cobalt"}</button>
-          <button type="button" class="hb-sheet-scene" data-sc="night">🌙 ${zh ? "夜灯" : "Night"}</button>
-        </div>
+
+        ${caps.mode ? `
+        <div class="hb-sheet-mode-row">
+          <button type="button" class="hb-sheet-scene" style="flex:1;" data-sheet-mode="next">✨ ${zh ? "动态模式 (M)" : "Mode (M)"}</button>
+          <button type="button" class="hb-sheet-scene" data-sheet-spd="-1">S−</button>
+          <button type="button" class="hb-sheet-scene" data-sheet-spd="1">S+</button>
+          <button type="button" class="hb-sheet-scene" data-sheet-fade="3">⏱ ${zh ? "3秒渐变" : "3s Fade"}</button>
+        </div>` : ""}
       </div>
     `;
 
@@ -7488,7 +8283,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     backdrop.querySelector(".hb-sheet-close").onclick = close;
 
     let swipeY0 = null;
-    sheet.addEventListener("pointerdown", function(ev) { if (!ev.target.closest("input, button")) swipeY0 = ev.clientY; });
+    sheet.addEventListener("pointerdown", function(ev) { if (!ev.target.closest("input, button, .hb-sheet-wheel, summary")) swipeY0 = ev.clientY; });
     sheet.addEventListener("pointermove", function(ev) { if (swipeY0 !== null) sheet.style.transform = "translateY(" + Math.max(0, ev.clientY - swipeY0) + "px)"; });
     sheet.addEventListener("pointerup", function(ev) {
       if (swipeY0 === null) return;
@@ -7502,27 +8297,247 @@ window.addEventListener('DOMContentLoaded', initUi);
     const briIn = backdrop.querySelector(".js-hb-bri-in");
     const cctVal = backdrop.querySelector(".js-hb-cct");
     const cctIn = backdrop.querySelector(".js-hb-cct-in");
+    const wheelEl = backdrop.querySelector(".js-hb-wheel");
+    const puckEl = backdrop.querySelector(".js-hb-puck");
+    const hsLbl = backdrop.querySelector(".js-hb-hs-lbl");
+    const nightBtn = backdrop.querySelector("[data-sheet-night]");
+
     const sync = function() {
+      const rgb = curRgb();
+      const kNow = miredToK(mireds);
+      const lum = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
       orb.classList.toggle("is-on", isOn);
-      orb.querySelector(".js-hb-orb-lbl").textContent = isOn ? (zh ? "已开启" : "ON") : (zh ? "已关闭" : "OFF");
-      briVal.textContent = level + "%"; briIn.value = String(level);
-      cctVal.textContent = miredToK(mireds) + "K"; cctIn.value = String(mireds);
-      subEl.textContent = isOn ? (level + "% · " + miredToK(mireds) + "K") : (zh ? "已关闭" : "Off");
+      orb.style.color = isOn ? (lum > 155 ? "#0f172a" : "#ffffff") : "#334155";
+      orb.style.background = isOn
+        ? `radial-gradient(circle at 34% 26%, rgba(255,255,255,0.92) 0%, rgba(${rgb.r},${rgb.g},${rgb.b},0.94) 55%, rgba(${Math.max(0,rgb.r-45)},${Math.max(0,rgb.g-45)},${Math.max(0,rgb.b-35)},1) 100%)`
+        : "rgba(226, 232, 240, 0.85)";
+      orb.style.boxShadow = isOn ? `0 0 26px rgba(${rgb.r},${rgb.g},${rgb.b},0.55)` : "none";
+      orb.querySelector(".js-hb-orb-lbl").textContent = isOn ? (zh ? "已开" : "ON") : (zh ? "已关" : "OFF");
+      briVal.textContent = level + "%";
+      briIn.value = String(level);
+      if (cctVal && cctIn) { cctVal.textContent = kNow + "K"; cctIn.value = String(kNow); }
+      if (puckEl) {
+        const effS = isRgb ? Math.max(0, Math.min(100, sat)) : 0;
+        const rad = ((hue - 90) * Math.PI) / 180;
+        const rN = (effS / 100) * 0.44;
+        puckEl.style.left = (50 + Math.cos(rad) * rN * 100).toFixed(1) + "%";
+        puckEl.style.top = (50 + Math.sin(rad) * rN * 100).toFixed(1) + "%";
+        puckEl.style.background = effS < 12 ? "#ffffff" : `rgb(${rgb.r},${rgb.g},${rgb.b})`;
+      }
+      if (hsLbl) hsLbl.textContent = `H ${Math.round(hue)}° · S ${Math.round(sat)}%`;
+      if (nightBtn) nightBtn.classList.toggle("active", Boolean(isOn && isNight));
+      subEl.textContent = !isOn
+        ? (zh ? "已关闭" : "Off")
+        : isNight
+        ? (zh ? "🌙 夜灯 · 5% 暖光" : "🌙 Night · 5% Warm")
+        : isRgb && caps.color
+        ? `${level}% · H ${Math.round(hue)}° S ${Math.round(sat)}%`
+        : caps.colorTemp
+        ? `${level}% · ${kNow}K`
+        : `${level}%`;
+      if (typeof syncCard === "function") {
+        syncCard({ isOn, level, isRgb, h: hue, s: sat, mireds, k: kNow, rgb, isNight });
+      }
     };
-    orb.onclick = function() { isOn = !isOn; if (isOn && level === 0) level = 80; sync(); if (onToggle) onToggle(); };
-    briIn.oninput = function(e) { level = Number(e.target.value); isOn = level > 0; sync(); };
-    briIn.onchange = function(e) { if (onBri) onBri(Number(e.target.value)); };
-    cctIn.oninput = function(e) { mireds = Number(e.target.value); isOn = true; sync(); };
-    cctIn.onchange = function(e) { if (onCctMireds) onCctMireds(Number(e.target.value)); };
-    backdrop.querySelectorAll("[data-sc]").forEach(function(btn) {
-      btn.onclick = function() {
-        const sc = btn.getAttribute("data-sc"); isOn = true;
-        if (sc === "warm") { mireds = 365; level = 75; sync(); onCctMireds && onCctMireds(365); }
-        else if (sc === "day") { mireds = 155; level = 100; sync(); onCctMireds && onCctMireds(155); }
-        else if (sc === "cobalt") { level = 85; sync(); onHueSat && onHueSat(218, 86); }
-        else if (sc === "night") { level = 10; sync(); onNight && onNight(); }
+
+    const setHueSatNow = function(h, s, commit) {
+      hue = ((Math.round(h) % 360) + 360) % 360;
+      sat = Math.max(0, Math.min(100, Math.round(s)));
+      isOn = true; isNight = false; isRgb = sat >= 14;
+      if (level <= 0) level = 80;
+      sync();
+      if (commit && onHueSat) onHueSat(hue, sat);
+    };
+
+    if (wheelEl) {
+      let dragging = false;
+      const pick = function(cx, cy, commit) {
+        const rect = wheelEl.getBoundingClientRect();
+        const dx = cx - (rect.left + rect.width / 2), dy = cy - (rect.top + rect.height / 2);
+        const maxR = Math.max(1, rect.width / 2 - 4);
+        const sVal = Math.max(0, Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100)));
+        const hVal = ((Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90) % 360) + 360) % 360;
+        setHueSatNow(hVal, sVal, commit);
       };
+      wheelEl.addEventListener("pointerdown", function(e) { e.stopPropagation(); e.preventDefault(); dragging = true; try { wheelEl.setPointerCapture(e.pointerId); } catch (_) {} pick(e.clientX, e.clientY, false); });
+      wheelEl.addEventListener("pointermove", function(e) { if (dragging) pick(e.clientX, e.clientY, false); });
+      wheelEl.addEventListener("pointerup", function(e) { if (!dragging) return; dragging = false; pick(e.clientX, e.clientY, true); });
+      wheelEl.addEventListener("pointercancel", function() { dragging = false; });
+    }
+    backdrop.querySelectorAll("[data-sw-hs]").forEach(function(b) {
+      b.onclick = function() { const p = b.getAttribute("data-sw-hs").split(",").map(Number); setHueSatNow(p[0], p[1], true); };
     });
+
+    orb.onclick = function() { isOn = !isOn; isNight = false; if (isOn && level === 0) level = 80; sync(); if (onToggle) onToggle(); };
+    briIn.oninput = function(e) { level = Number(e.target.value); isOn = level > 0; isNight = false; sync(); };
+    briIn.onchange = function(e) { if (onBri) onBri(Number(e.target.value)); };
+    if (cctIn) {
+      cctIn.oninput = function(e) { mireds = kToMired(Number(e.target.value)); isOn = true; isRgb = false; isNight = false; if (level <= 0) level = 80; sync(); };
+      cctIn.onchange = function(e) { const m = kToMired(Number(e.target.value)); mireds = m; sync(); if (onCctMireds) onCctMireds(m); };
+    }
+    backdrop.querySelectorAll("[data-k-preset]").forEach(function(b) {
+      b.onclick = function() { const m = kToMired(Number(b.getAttribute("data-k-preset"))); mireds = m; isOn = true; isRgb = false; isNight = false; if (level <= 0) level = 80; sync(); onCctMireds && onCctMireds(m); };
+    });
+    if (nightBtn) {
+      nightBtn.onclick = function() { isOn = true; isRgb = false; isNight = true; level = 5; mireds = 365; sync(); onNight && onNight(); };
+    }
+    const whiteBtn = backdrop.querySelector("[data-sheet-white]");
+    if (whiteBtn) {
+      whiteBtn.onclick = function() { isOn = true; isRgb = false; isNight = false; sat = 0; if (level <= 10) level = 85; sync(); onCctMireds && onCctMireds(mireds); };
+    }
+    const modeBtn = backdrop.querySelector("[data-sheet-mode]");
+    if (modeBtn) modeBtn.onclick = function() { isOn = true; sync(); onModeStep && onModeStep(); };
+    backdrop.querySelectorAll("[data-sheet-spd]").forEach(function(b) {
+      b.onclick = function() { onSpeedDelta && onSpeedDelta(Number(b.getAttribute("data-sheet-spd"))); };
+    });
+    const fadeBtn = backdrop.querySelector("[data-sheet-fade]");
+    if (fadeBtn) {
+      fadeBtn.onclick = function() { fadeSec = fadeSec ? 0 : 3; fadeBtn.classList.toggle("active", fadeSec > 0); onFade && onFade(fadeSec, Math.max(10, level)); };
+    }
+
+    sync();
+    document.body.appendChild(backdrop);
+  };
+
+  window.hbOpenFirstLightSheet = function() {
+    const t = document.querySelector("[data-light-tile='1'] [data-color-trigger='1']");
+    if (t) t.click();
+  };
+
+  window.hbOpenDeviceByKind = function(kind, label) {
+    const store = window.__hbSmartDevsState || [];
+    const hit = store.find(function(d) { return d.kind === kind; }) || store[0];
+    if (hit && window.openHbSmartDeviceSheet) window.openHbSmartDeviceSheet(hit);
+  };
+
+  window.openHbSmartDeviceSheet = function(dev, onDone) {
+    const zh = isZhNow();
+    document.querySelectorAll(".hb-lg-sheet-backdrop").forEach(function(el) { el.remove(); });
+    const backdrop = document.createElement("div");
+    backdrop.className = "hb-lg-sheet-backdrop" + (document.documentElement.classList.contains("theme-evening") ? " theme-evening" : "");
+    const nm = zh ? (dev.nameZh || dev.name) : dev.name;
+    let bodyHtml = "";
+    if (dev.kind === "fan") {
+      bodyHtml = `
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "风扇转速" : "Fan Speed"}</span><strong class="js-sd-val">${dev.isOn ? dev.speed : 0}%</strong></div>
+          <input type="range" class="hb-sheet-range js-fan-in" data-sheet-speed="1" min="0" max="100" value="${dev.isOn ? dev.speed : 0}" />
+          <div class="hb-sheet-scenes">
+            <button type="button" class="hb-sheet-scene" data-f-pre="33">${zh ? "低 33%" : "Low"}</button>
+            <button type="button" class="hb-sheet-scene" data-f-pre="66">${zh ? "中 66%" : "Med"}</button>
+            <button type="button" class="hb-sheet-scene" data-f-pre="100">${zh ? "高 100%" : "High"}</button>
+            <button type="button" class="hb-sheet-scene" data-f-pre="50">🍃 ${zh ? "自然风" : "Breeze"}</button>
+          </div>
+        </div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(2,1fr);">
+          <button type="button" class="hb-sheet-scene js-fan-osc ${dev.oscillate ? "active" : ""}" data-sheet-osc="1">⇄ ${zh ? "左右摇头" : "Oscillate"}: ${dev.oscillate ? "ON" : "OFF"}</button>
+          <button type="button" class="hb-sheet-scene js-fan-dir" data-sheet-dir="1">↻ ${zh ? "转向" : "Direction"}: ${dev.direction}</button>
+        </div>`;
+    } else if (dev.kind === "cover") {
+      bodyHtml = `
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
+          <button type="button" class="hb-sheet-scene" data-c-act="open">▲ ${zh ? "全开" : "Open"}</button>
+          <button type="button" class="hb-sheet-scene" data-c-act="stop">■ ${zh ? "停止" : "Stop"}</button>
+          <button type="button" class="hb-sheet-scene" data-c-act="close">▼ ${zh ? "全关" : "Close"}</button>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "窗帘开合位置" : "Cover Position"}</span><strong class="js-cov-pos">${dev.position}%</strong></div>
+          <input type="range" class="hb-sheet-range js-cov-pos-in" data-sheet-pos="1" min="0" max="100" value="${dev.position}" />
+          <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);">
+            <button type="button" class="hb-sheet-scene" data-c-pre="15">${zh ? "隐私 15%" : "Privacy 15%"}</button>
+            <button type="button" class="hb-sheet-scene" data-c-pre="50">${zh ? "半开 50%" : "Half 50%"}</button>
+            <button type="button" class="hb-sheet-scene" data-c-pre="100">${zh ? "全开 100%" : "Open 100%"}</button>
+          </div>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "百叶翻转角度" : "Slat Tilt"}</span><strong class="js-cov-tilt">${dev.tilt || 0}%</strong></div>
+          <input type="range" class="hb-sheet-range js-cov-tilt-in" data-sheet-tilt="1" min="0" max="100" value="${dev.tilt || 0}" />
+        </div>`;
+    } else if (dev.kind === "climate") {
+      bodyHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 12px;border-radius:14px;background:rgba(37,99,235,0.08);">
+          <span style="font-size:12px;font-weight:800;">${zh ? "室温" : "Room"}: ${dev.currentTemp.toFixed(1)}°C · 💧 ${dev.humidity || 52}% RH</span>
+          <div style="display:inline-flex;gap:6px;align-items:center;">
+            <button type="button" class="hb-sheet-scene" style="min-height:36px;padding:0 12px;" data-ac-d="-0.5">−0.5°</button>
+            <strong class="js-ac-tmp" style="font-size:16px;">${dev.targetTemp.toFixed(1)}°C</strong>
+            <button type="button" class="hb-sheet-scene" style="min-height:36px;padding:0 12px;" data-ac-d="0.5">+0.5°</button>
+          </div>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <input type="range" class="hb-sheet-range js-ac-in" data-sheet-temp="1" min="16" max="30" step="0.5" value="${dev.targetTemp}" />
+        </div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);">
+          ${[["cool","❄️ Cool"],["heat","🔥 Heat"],["auto","🔄 Auto"],["dry","💧 Dry"],["fan","🌀 Fan"],["off","⏻ Off"]].map(function(p) { return `<button type="button" class="hb-sheet-scene ${dev.mode === p[0] ? "active" : ""}" data-ac-m="${p[0]}">${p[1]}</button>`; }).join("")}
+        </div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(2,1fr);margin-top:8px;">
+          <button type="button" class="hb-sheet-scene js-ac-fan">🌀 ${zh ? "风速" : "Fan"}: ${dev.fanSpeed || "auto"}</button>
+          <button type="button" class="hb-sheet-scene js-ac-swing ${dev.swing ? "active" : ""}">↕ ${zh ? "扫风" : "Swing"}: ${dev.swing ? "ON" : "OFF"}</button>
+        </div>`;
+    } else if (dev.kind === "media") {
+      bodyHtml = `
+        <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;opacity:0.86;">🎵 ${dev.track || "Ambient Audio"} · ${dev.source || "AirPlay"}</div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
+          <button type="button" class="hb-sheet-scene" data-m-tr="-1">⏮ ${zh ? "上一首" : "Prev"}</button>
+          <button type="button" class="hb-sheet-scene js-m-play ${dev.playing ? "active" : ""}" data-sheet-play="1">${dev.playing ? "⏸ Pause" : "▶ Play"}</button>
+          <button type="button" class="hb-sheet-scene" data-m-tr="1">⏭ ${zh ? "下一首" : "Next"}</button>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "音量" : "Volume"}</span><strong class="js-m-vol">${dev.muted ? "Muted" : (dev.volume + "%")}</strong></div>
+          <input type="range" class="hb-sheet-range js-m-vol-in" data-sheet-vol="1" min="0" max="100" value="${dev.volume}" />
+        </div>
+        <div class="hb-sheet-scenes">
+          <button type="button" class="hb-sheet-scene js-m-mute ${dev.muted ? "active" : ""}">🔇 ${zh ? "静音" : "Mute"}</button>
+          ${["AirPlay","Spotify","TV Optical"].map(function(s){ return `<button type="button" class="hb-sheet-scene ${dev.source === s ? "active" : ""}" data-m-src="${s}">${s}</button>`; }).join("")}
+        </div>`;
+    } else if (dev.kind === "lock") {
+      bodyHtml = `
+        <div style="display:flex;justify-content:space-between;padding:10px 12px;border-radius:14px;background:rgba(16,185,129,0.12);margin-bottom:12px;font-size:12px;font-weight:800;">
+          <span>🛡️ ${zh ? "锁舌状态" : "Obstruction / Jam"}: ${dev.jamStatus || "Clear"}</span>
+          <span>🔋 ${dev.battery || 92}%</span>
+        </div>
+        <button type="button" class="hb-sheet-scene js-lk-confirm ${dev.locked ? "active" : ""}" data-sheet-lock-confirm="1" style="width:100%;min-height:46px;font-size:13px;">
+          ${dev.locked ? (zh ? "🔓 确认解锁 (安全确认)" : "🔓 Confirm Unlock (2-Step Safe)") : (zh ? "🔒 立即上锁" : "🔒 Lock Securely Now")}
+        </button>`;
+    } else {
+      bodyHtml = `
+        <div style="padding:10px 12px;border-radius:14px;background:rgba(37,99,235,0.08);margin-bottom:12px;font-size:13px;font-weight:800;">⚡ ${zh ? "实时功耗" : "Live Power"}: ${dev.isOn ? (dev.watts || 42) : 0} W</div>
+        <button type="button" class="hb-sheet-scene js-sw-tog ${dev.isOn ? "active" : ""}" style="width:100%;min-height:44px;">${dev.isOn ? (zh ? "关闭插座" : "Turn Off") : (zh ? "开启插座" : "Turn On")}</button>`;
+    }
+    backdrop.innerHTML = `<div class="hb-lg-sheet lg-sheet" role="dialog" aria-modal="true" data-smart-sheet="${dev.kind}"><div class="hb-sheet-grab"><span></span></div><div class="hb-sheet-hdr"><div class="hb-sheet-title">${nm}</div><button type="button" class="hb-sheet-close">✕</button></div>${bodyHtml}</div>`;
+    const close = function() { backdrop.remove(); if (typeof onDone === "function") onDone(); else if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); };
+    backdrop.onclick = function(e) { if (e.target === backdrop) close(); };
+    backdrop.querySelector(".hb-sheet-close").onclick = close;
+    const fIn = backdrop.querySelector(".js-fan-in");
+    if (fIn) fIn.oninput = function(e) { dev.speed = Number(e.target.value); dev.isOn = dev.speed > 0; backdrop.querySelector(".js-sd-val").textContent = dev.speed + "%"; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); };
+    backdrop.querySelectorAll("[data-f-pre]").forEach(function(b) { b.onclick = function() { dev.speed = Number(b.getAttribute("data-f-pre")); dev.isOn = true; if (fIn) fIn.value = String(dev.speed); backdrop.querySelector(".js-sd-val").textContent = dev.speed + "%"; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); }; });
+    const fOsc = backdrop.querySelector(".js-fan-osc");
+    if (fOsc) fOsc.onclick = function() { dev.oscillate = !dev.oscillate; fOsc.classList.toggle("active", dev.oscillate); fOsc.textContent = `⇄ ${zh ? "左右摇头" : "Oscillate"}: ${dev.oscillate ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "oscillate", { oscillate: dev.oscillate }); };
+    const fDir = backdrop.querySelector(".js-fan-dir");
+    if (fDir) fDir.onclick = function() { dev.direction = dev.direction === "forward" ? "reverse" : "forward"; fDir.textContent = `↻ ${zh ? "转向" : "Direction"}: ${dev.direction}`; window.hbDispatchSmartDevice(dev, "direction", { direction: dev.direction }); };
+    const cPos = backdrop.querySelector(".js-cov-pos-in");
+    if (cPos) cPos.oninput = function(e) { dev.position = Number(e.target.value); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); };
+    backdrop.querySelectorAll("[data-c-act]").forEach(function(b) { b.onclick = function() { const a = b.getAttribute("data-c-act"); if (a === "open") dev.position = 100; else if (a === "close") dev.position = 0; if (cPos) cPos.value = String(dev.position); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; }; });
+    backdrop.querySelectorAll("[data-c-pre]").forEach(function(b) { b.onclick = function() { dev.position = Number(b.getAttribute("data-c-pre")); if (cPos) cPos.value = String(dev.position); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; }; });
+    const cTilt = backdrop.querySelector(".js-cov-tilt-in");
+    if (cTilt) cTilt.oninput = function(e) { dev.tilt = Number(e.target.value); backdrop.querySelector(".js-cov-tilt").textContent = dev.tilt + "%"; window.hbDispatchSmartDevice(dev, "tilt", { tilt: dev.tilt }); };
+    const acIn = backdrop.querySelector(".js-ac-in");
+    const syncAc = function() { if (acIn) acIn.value = String(dev.targetTemp); const t = backdrop.querySelector(".js-ac-tmp"); if (t) t.textContent = dev.targetTemp.toFixed(1) + "°C"; window.hbDispatchSmartDevice(dev, "temperature", { targetTemp: dev.targetTemp }); };
+    if (acIn) acIn.oninput = function(e) { dev.targetTemp = Number(e.target.value); syncAc(); };
+    backdrop.querySelectorAll("[data-ac-d]").forEach(function(b) { b.onclick = function() { dev.targetTemp = Math.max(16, Math.min(30, +(dev.targetTemp + Number(b.getAttribute("data-ac-d"))).toFixed(1))); syncAc(); }; });
+    backdrop.querySelectorAll("[data-ac-m]").forEach(function(b) { b.onclick = function() { dev.mode = b.getAttribute("data-ac-m"); backdrop.querySelectorAll("[data-ac-m]").forEach(function(x) { x.classList.toggle("active", x === b); }); window.hbDispatchSmartDevice(dev, "mode", { mode: dev.mode }); if (typeof onDone === "function") onDone(); else if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); }; });
+    const acSw = backdrop.querySelector(".js-ac-swing");
+    if (acSw) acSw.onclick = function() { dev.swing = !dev.swing; acSw.classList.toggle("active", dev.swing); acSw.textContent = `↕ ${zh ? "扫风" : "Swing"}: ${dev.swing ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "swing", { swing: dev.swing }); };
+    const mPlay = backdrop.querySelector(".js-m-play");
+    if (mPlay) mPlay.onclick = function() { dev.playing = !dev.playing; mPlay.classList.toggle("active", dev.playing); mPlay.textContent = dev.playing ? "⏸ Pause" : "▶ Play"; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); };
+    const mVol = backdrop.querySelector(".js-m-vol-in");
+    if (mVol) mVol.oninput = function(e) { dev.volume = Number(e.target.value); dev.muted = dev.volume === 0; backdrop.querySelector(".js-m-vol").textContent = dev.volume + "%"; window.hbDispatchSmartDevice(dev, "volume", { volume: dev.volume }); };
+    const mMute = backdrop.querySelector(".js-m-mute");
+    if (mMute) mMute.onclick = function() { dev.muted = !dev.muted; mMute.classList.toggle("active", dev.muted); backdrop.querySelector(".js-m-vol").textContent = dev.muted ? "Muted" : (dev.volume + "%"); };
+    backdrop.querySelectorAll("[data-m-src]").forEach(function(b) { b.onclick = function() { dev.source = b.getAttribute("data-m-src"); backdrop.querySelectorAll("[data-m-src]").forEach(function(x) { x.classList.toggle("active", x === b); }); }; });
+    const lkBtn = backdrop.querySelector(".js-lk-confirm");
+    if (lkBtn) lkBtn.onclick = function() { dev.locked = !dev.locked; dev.pendingUnlock = false; lkBtn.classList.toggle("active", dev.locked); lkBtn.textContent = dev.locked ? (zh ? "🔓 确认解锁 (安全确认)" : "🔓 Confirm Unlock (2-Step Safe)") : (zh ? "🔒 立即上锁" : "🔒 Lock Securely Now"); };
+    const swBtn = backdrop.querySelector(".js-sw-tog");
+    if (swBtn) swBtn.onclick = function() { dev.isOn = !dev.isOn; swBtn.classList.toggle("active", dev.isOn); swBtn.textContent = dev.isOn ? (zh ? "关闭插座" : "Turn Off") : (zh ? "开启插座" : "Turn On"); };
     document.body.appendChild(backdrop);
   };
 
@@ -7637,8 +8652,22 @@ window.addEventListener('DOMContentLoaded', initUi);
             <strong>Active on Zone ${hbW7.focusedZone} → ${tgt.name}</strong> <span style="opacity:0.78;">(${tgt.kind})</span> ·
             <span>${zh ? "共享控件 (随 Zone 锁存):" : "Zone-Latched Shared Controls:"} <strong>${tgt.controls}</strong></span>
           </div>
+          <div id="hbZoneXLiveTileMount" data-zonex-tile="1" style="width:100%;margin-top:6px;"></div>
         </div>
       </div>`;
+
+      const zxMount = host.querySelector("#hbZoneXLiveTileMount");
+      if (zxMount && window.buildHbSmartDeviceTile && Array.isArray(window.__hbSmartDevsState)) {
+        const zKindMap = { 2: "fan", 3: "cover", 4: "climate", 5: "media", 6: "lock" };
+        const zKind = zKindMap[hbW7.focusedZone];
+        const devObj = zKind ? window.__hbSmartDevsState.find(function(d) { return d.kind === zKind; }) : null;
+        if (devObj) {
+          zxMount.innerHTML = "";
+          zxMount.appendChild(window.buildHbSmartDeviceTile(devObj, function() { window.renderHbWave7WorkbenchDeck(); }));
+        } else {
+          zxMount.innerHTML = `<button type="button" class="w7-hb-btn primary" onclick="const t=document.querySelector('[data-color-trigger=\\'1\\']');if(t)t.click();">🎨 ${zh ? "打开 Zone 1 灯具完整色盘与色温控制" : "Open Zone 1 Full Color Wheel & Kelvin Sheet"}</button>`;
+        }
+      }
 
       host.querySelectorAll("[data-hz]").forEach(function(b) {
         b.onclick = function() { hbW7.focusedZone = Number(b.getAttribute("data-hz") || 1); window.renderHbWave7WorkbenchDeck(); };

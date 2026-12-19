@@ -36,12 +36,12 @@
     --bdr: #e2e8f0;
     --bdr-strong: #cbd5e1;
     --txt: #0f172a;
-    --mut: #64748b;
-    --hb-orange: #7c3aed;
+    --mut: #475569;
+    --hb-orange: #3730a3;
     --hb-orange-soft: #f5f3ff;
-    --acc: #0284c7;
+    --acc: #0369a1;
     --acc-soft: #e0f2fe;
-    --rf: #16a34a;
+    --rf: #15803d;
     --rf-soft: #dcfce7;
     --ui: #d97706;
     --ui-soft: #fef3c7;
@@ -101,12 +101,12 @@
   #remDock.compact { width:265px; }
   #remDock.min #remDockBody { display: none; }
   #remDock.min { width: auto; }
-  #remDock.hit-rf { border-color: var(--rf); box-shadow: 0 0 0 3px rgba(22,163,74,.25); }
-  #remDock.hit-ui { border-color: var(--ui); box-shadow: 0 0 0 3px rgba(245,158,11,.28); }
+  #remDock.hit-rf { border-color: var(--rf); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); }
+  #remDock.hit-ui { border-color: var(--ui); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); }
   .rd-tabs, .rd-zones { display: flex; gap: 3px; flex-wrap: wrap; margin: 5px 0; justify-content: center; }
-  .rd-btn { padding: 3px 7px; font-size: 10px; font-weight: 700; border-radius: 5px; border: 1px solid var(--bdr-strong); background: var(--panel); color: var(--txt); cursor: pointer; }
+  .rd-btn { padding: 3px 7px; font-size:11.5px; font-weight: 700; border-radius: 5px; border: 1px solid var(--bdr-strong); background: var(--panel); color: var(--txt); cursor: pointer; }
   .rd-btn.active { background: var(--hb-orange); border-color: var(--hb-orange); color: #fff; }
-  #rdTargetHint { font-size: 10.5px; font-weight: 700; color: var(--acc); text-align: center; margin-bottom: 5px; min-height: 15px; }
+  #rdTargetHint { font-size:11.5px; font-weight: 700; color: var(--acc); text-align: center; margin-bottom: 5px; min-height: 15px; }
   #rdSvg { display:flex; justify-content:center; align-items:center; min-height:425px; padding:10px 6px; background:var(--stage); border-radius:10px; border:1px solid var(--bdr); }
   #remDock.compact #rdSvg { min-height:220px; }
   #rdSvg svg { width:auto !important; max-width:98% !important; filter:drop-shadow(0 8px 18px rgba(0,0,0,0.22)); }
@@ -120,9 +120,9 @@
   /* Interactive Showcase Coach & Voice Guide Bubble (Top-Right of 3D Stage) */
   #coachCard { position: absolute; top: 58px; right: 12px; width: 325px; background: var(--glass); backdrop-filter: blur(10px); border: 1.5px solid var(--acc); border-radius: 12px; padding: 12px 13px; z-index: 14; box-shadow: var(--shadow); transition: transform .2s, border-color .25s; }
   #coachCard.hidden { display: none; }
-  #coachCard.celebrate { border-color: var(--rf); box-shadow: 0 0 0 4px rgba(22,163,74,.22), var(--shadow); }
+  #coachCard.celebrate { border-color: var(--rf); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); }
   .coach-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
-  .coach-step-pill { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--acc); background: var(--acc-soft); padding: 2px 8px; border-radius: 999px; }
+  .coach-step-pill { font-size:11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--acc); background: var(--acc-soft); padding: 2px 8px; border-radius: 999px; }
   .coach-title { font-size: 14px; font-weight: 800; margin: 4px 0; color: var(--txt); display: flex; align-items: center; gap: 6px; }
   .coach-body { font-size: 12px; line-height: 1.48; color: var(--mut); margin-bottom: 9px; }
   .coach-try { background: var(--card); border: 1px dashed var(--bdr-strong); border-radius: 8px; padding: 7px 9px; font-size: 11.5px; font-weight: 600; color: var(--txt); margin-bottom: 9px; }
@@ -138,7 +138,7 @@
   /* Floating 3D Room Labels & Persistent Bottom Action Banner */
   #labelsLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 8; }
   .m3d-lbl { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; background: var(--glass); color: var(--txt); border: 1px solid var(--bdr-strong); box-shadow: 0 2px 8px rgba(15,23,42,.15); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .15s, border-color .2s; }
-  .m3d-lbl .exp-hint { display: none; font-size: 9.5px; color: var(--hb-orange); margin-left: 5px; }
+  .m3d-lbl .exp-hint { display: none; font-size:11.5px; color: var(--hb-orange); margin-left: 5px; }
   .m3d-lbl:hover .exp-hint { display: inline; }
   .m3d-lbl.on { border-color: var(--rf); }
   .m3d-lbl.pulse-act { border-color: var(--hb-orange) !important; background: var(--hb-orange-soft) !important; transform: translate(-50%, -112%) scale(1.07); z-index: 15; }
@@ -148,11 +148,11 @@
 
   /* Smart On-Demand 3D Pins, Hover/D-Pad Pop-Out Cards & Interactive Security Keypad */
   .m3d-lbl.pin-mode {
-    padding: 3px 6px; border-radius: 999px; font-size: 10px; opacity: 0.86;
+    padding: 3px 6px; border-radius: 999px; font-size:11.5px; opacity: 0.86;
     background: rgba(15, 23, 42, 0.78); color: #f8fafc; border: 1.5px solid rgba(148, 163, 184, 0.55);
     backdrop-filter: blur(4px); transition: all 0.16s ease;
   }
-  .m3d-lbl.pin-mode.on { border-color: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.45); }
+  .m3d-lbl.pin-mode.on { border-color: #22c55e; box-shadow: 0 1px 3px rgba(15,23,42,0.08); }
   .m3d-lbl.pin-mode .lbl-full { display: none; }
   .m3d-lbl.pin-mode:hover, .m3d-lbl.focused, .m3d-lbl.pulse-act {
     opacity: 1 !important; padding: 5px 10px !important; border-radius: 9px !important;
@@ -193,7 +193,7 @@
   }
   .room-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
   .rtab {
-    flex: 1 1 auto; text-align: center; padding: 4px 6px; font-size: 10.5px; font-weight: 700;
+    flex: 1 1 auto; text-align: center; padding: 4px 6px; font-size:11.5px; font-weight: 700;
     border-radius: 6px; border: 1px solid var(--bdr); background: var(--card); color: var(--mut); cursor: pointer;
   }
   .rtab.active { background: var(--acc); color: #fff; border-color: var(--acc); }
@@ -205,10 +205,10 @@
     background: var(--card); border: 1px solid var(--bdr); border-radius: 8px;
     padding: 6px 8px; transition: all .14s ease; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between;
   }
-  .dcard:hover, .dcard.focused { border-color: var(--hb-orange); box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.18); }
+  .dcard:hover, .dcard.focused { border-color: var(--hb-orange); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); }
   .dcard.is-on { border-left: 3px solid var(--rf); }
   .dcard-title { font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dcard-sub { font-size: 9.5px; color: var(--mut); margin-top: 2px; display: flex; justify-content: space-between; align-items: center; }
+  .dcard-sub { font-size:11.5px; color: var(--mut); margin-top: 2px; display: flex; justify-content: space-between; align-items: center; }
   /* Legacy rules kept below */
   /* Right-Hand Interactive Device & Quick-Tip Sidebar */
   aside { background: var(--panel); border-left: 1px solid var(--bdr); padding: 13px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -216,7 +216,7 @@
   .dcard { background: var(--card); border: 1px solid var(--bdr); border-radius: 8px; padding: 8px 10px; transition: border-color .15s; }
   .dcard:hover { border-color: var(--bdr-strong); }
   .dcard-hdr { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; margin-bottom: 3px; }
-  .dcard-tip { font-size: 10.5px; color: var(--mut); margin-bottom: 5px; }
+  .dcard-tip { font-size:11.5px; color: var(--mut); margin-bottom: 5px; }
   .dcard input[type=range] { width: 100%; accent-color: var(--hb-orange); cursor: pointer; height: 6px; }
 
   /* Duplicate Tab Guard Overlay (Prevents 5 tabs running WebGL at once!) */
@@ -240,7 +240,7 @@
     background: rgba(100, 116, 139, 0.72) !important; border: 2px solid rgba(255,255,255,0.92) !important;
     box-shadow: 0 2px 5px rgba(0,0,0,0.25) !important;
   }
-  .m3d-lbl.pin-mode.on { background: #22c55e !important; box-shadow: 0 0 8px rgba(34,197,94,0.65) !important; }
+  .m3d-lbl.pin-mode.on { background: #22c55e !important; box-shadow: 0 1px 3px rgba(15,23,42,0.08); }
   .m3d-lbl.pin-mode .lbl-dot { display: none !important; }
   .m3d-lbl.pin-mode:hover, .m3d-lbl.focused, .m3d-lbl.pulse-act {
     width: auto !important; height: auto !important;
@@ -249,7 +249,7 @@
 
   /* Refined 6px Jewel Micro-Dots & Fine Architectural Labels (:8588 Parity) */
   .m3d-lbl {
-    font-size: 9.5px !important; font-weight: 500 !important; padding: 2px 6.5px !important;
+    font-size:11.5px !important; font-weight: 500 !important; padding: 2px 6.5px !important;
     border-radius: 5px !important; border-width: 1px !important;
     background: rgba(255, 255, 255, 0.88) !important; backdrop-filter: blur(6px) !important;
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10) !important;
@@ -264,7 +264,7 @@
   }
   .m3d-lbl.pin-mode.on {
     background: #10b981 !important;
-    box-shadow: 0 0 0 2px rgba(16,185,129,0.20), 0 1px 3px rgba(0,0,0,0.25) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0,0,0,0.25) !important;
   }
 
 
@@ -281,7 +281,7 @@
   }
   .m3d-adot.on {
     background: #10b981;
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.20), 0 1px 3px rgba(15, 23, 42, 0.28);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(15, 23, 42, 0.28);
   }
   .m3d-adot:hover, .m3d-adot.focused {
     transform: translate(-50%, -50%) scale(1.48);
@@ -293,7 +293,7 @@
     padding: 2px 6.5px; border-radius: 5px;
     background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(6px);
     border: 1px solid rgba(148, 163, 184, 0.52);
-    color: #0f172a; font-size: 9.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.25;
+    color: #0f172a; font-size:11.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.25;
     white-space: nowrap; cursor: pointer; z-index: 8;
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
     transition: border-color 0.12s ease, box-shadow 0.12s ease;
@@ -306,9 +306,9 @@
   .m3d-clbl.vis { display: inline-flex; }
   .m3d-clbl .sdot { width: 4.5px; height: 4.5px; border-radius: 50%; background: #94a3b8; flex: 0 0 auto; }
   .m3d-clbl.on .sdot { background: #10b981; }
-  .m3d-clbl .stxt { color: #64748b; font-weight: 600; font-size: 9px; margin-left: 1px; }
+  .m3d-clbl .stxt { color: #475569; font-weight: 600; font-size:11.5px; margin-left: 1px; }
   body.dark .m3d-clbl .stxt { color: #94a3b8; }
-  .m3d-clbl.on .stxt { color: #16a34a; }
+  .m3d-clbl.on .stxt { color: #15803d; }
   body.dark .m3d-clbl.on .stxt { color: #22c55e; }
   .m3d-clbl:hover, .m3d-clbl.focused, .m3d-clbl.pulse-act {
     border-color: var(--hb-orange, #ea580c) !important;
@@ -351,25 +351,19 @@
       radial-gradient(130% 130% at 6% 8%, rgba(var(--c-rgb), 0.23) 0%, rgba(var(--c-rgb), 0.07) 56%, rgba(var(--c-rgb), 0.015) 100%),
       var(--card) !important;
     border-color: rgba(var(--c-rgb), 0.46) !important;
-    box-shadow:
-      0 4px 12px -2px rgba(var(--c-rgb), 0.18),
-      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   body.dark .crys-tile.is-active {
     background:
       radial-gradient(130% 130% at 6% 8%, rgba(var(--c-rgb), 0.30) 0%, rgba(var(--c-rgb), 0.10) 58%, rgba(15, 23, 42, 0.92) 100%),
       rgba(17, 28, 51, 0.92) !important;
     border-color: rgba(var(--c-rgb), 0.55) !important;
-    box-shadow:
-      0 5px 14px -2px rgba(var(--c-rgb), 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   .crys-tile:hover, .crys-tile.focused {
     transform: translateY(-1px);
     border-color: rgba(var(--c-rgb), 0.85) !important;
-    box-shadow:
-      0 0 0 2px rgba(var(--c-rgb), 0.22),
-      0 6px 14px -3px rgba(15, 23, 42, 0.14) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   .crys-top {
     display: flex;
@@ -394,7 +388,7 @@
   .crys-tile.is-active .crys-ico {
     background: rgba(var(--c-rgb), 0.22);
     border-color: rgba(var(--c-rgb), 0.48);
-    box-shadow: 0 2px 6px rgba(var(--c-rgb), 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   .crys-ico svg { width: 13.5px; height: 13.5px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .crys-tile.is-active .ico-spin svg { animation: crysSpin 2.4s linear infinite; }
@@ -412,7 +406,7 @@
     text-overflow: ellipsis;
   }
   .crys-room {
-    font-size: 9px;
+    font-size:11.5px;
     color: var(--mut);
     line-height: 1.15;
     white-space: nowrap;
@@ -427,7 +421,7 @@
     gap: 4px;
   }
   .crys-type-tag {
-    font-size: 8.5px;
+    font-size:11.5px;
     font-weight: 600;
     color: var(--mut);
     opacity: 0.86;
@@ -437,7 +431,7 @@
     text-overflow: ellipsis;
   }
   .crys-badge {
-    font-size: 9px;
+    font-size:11.5px;
     font-weight: 700;
     padding: 1.5px 6px;
     border-radius: 999px;
@@ -486,7 +480,7 @@
   @keyframes kBulbRays { 0%, 100% { opacity: 0.45; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.08); } }
   @keyframes kGateSlide { 0%, 100% { transform: translateX(calc(var(--travel, 0) * 6.5px)); } 50% { transform: translateX(calc(var(--travel, 0) * 7.2px)); } }
   @keyframes kGarageUp { 0%, 100% { transform: translateY(calc(var(--travel, 0) * -8px)); } 50% { transform: translateY(calc(var(--travel, 0) * -8.6px)); } }
-  @keyframes kLiveDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--c-rgb), 0.65); transform: scale(1); } 55% { box-shadow: 0 0 0 4px rgba(var(--c-rgb), 0); transform: scale(1.15); } }
+  @keyframes kLiveDot { 0%, 100% { box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); transform: scale(1); } 55% { box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16); transform: scale(1.15); } }
   @keyframes kTileSheen { 0%, 100% { opacity: 0.82; } 50% { opacity: 1; } }
 
   .crys-tile {
@@ -498,18 +492,14 @@
       radial-gradient(135% 135% at 8% 10%, rgba(var(--c-rgb), 0.30) 0%, rgba(var(--c-rgb), 0.11) 54%, rgba(var(--c-rgb), 0.025) 100%),
       var(--card) !important;
     border: 1.5px solid rgba(var(--c-rgb), 0.62) !important;
-    box-shadow:
-      0 5px 15px -3px rgba(var(--c-rgb), 0.28),
-      inset 0 1px 0 rgba(255, 255, 255, 0.82) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   body.dark .crys-tile.is-active {
     background:
       radial-gradient(135% 135% at 8% 10%, rgba(var(--c-rgb), 0.38) 0%, rgba(var(--c-rgb), 0.14) 55%, rgba(15, 23, 42, 0.94) 100%),
       rgba(17, 28, 51, 0.95) !important;
     border-color: rgba(var(--c-rgb), 0.72) !important;
-    box-shadow:
-      0 6px 16px -3px rgba(var(--c-rgb), 0.38),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
 
   /* 30x30 High-Visibility Kinetic Micro-Scene Squircle */
@@ -526,7 +516,7 @@
   .crys-tile.is-active .crys-ico {
     background: linear-gradient(145deg, rgba(var(--c-rgb), 0.28), rgba(var(--c-rgb), 0.12)) !important;
     border: 1.5px solid rgba(var(--c-rgb), 0.62) !important;
-    box-shadow: 0 3px 9px rgba(var(--c-rgb), 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   .crys-ico svg {
     width: 20px !important;
@@ -587,9 +577,7 @@
   .crys-tile.focused {
     transform: translateY(-1px);
     border-color: var(--hb-orange, var(--acc, rgb(var(--c-rgb)))) !important;
-    box-shadow:
-      0 0 0 2.5px rgba(234, 88, 12, 0.28),
-      0 6px 15px -3px rgba(15, 23, 42, 0.18) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
   .crys-badge {
     cursor: pointer;
@@ -622,7 +610,7 @@
   }
   .unified-hub-hdr .brand-title { font-size: 13.5px !important; font-weight: 800 !important; letter-spacing: -0.01em !important; }
   .unified-hub-hdr .brand-tag {
-    font-size: 10.5px !important; font-weight: 600 !important; padding: 2px 8px !important; border-radius: 999px !important;
+    font-size:11.5px !important; font-weight: 600 !important; padding: 2px 8px !important; border-radius: 999px !important;
     background: rgba(22, 163, 74, 0.10) !important; color: var(--rf) !important; border: 1px solid rgba(22, 163, 74, 0.30) !important;
   }
   .unified-hub-hdr .btn-chip {
@@ -630,7 +618,7 @@
     background: var(--card) !important; color: var(--txt) !important; border: 1px solid var(--bdr-strong) !important;
   }
   .unified-hub-hdr .btn-chip.primary-accent {
-    background: #0284c7 !important; color: #ffffff !important; border-color: #0284c7 !important; font-weight: 700 !important;
+    background: #0369a1 !important; color: #ffffff !important; border-color: #0369a1 !important; font-weight: 700 !important;
   }
   .tools-menu-wrap { position: relative; display: inline-flex; }
   .tools-dropdown {
@@ -726,6 +714,562 @@
   };
 </script>
 
+<style id="mlrs-impeccable-v18-twin">
+/* [MLRS_IMPECCABLE_V18_OPERATE_DESIGN_SYSTEM] */
+:root, :host {
+  --mlrs-font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --mlrs-font-mono: "IBM Plex Mono", "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --mlrs-primary: #0369a1;
+  --mlrs-primary-hover: #075985;
+  --mlrs-ink: #0f172a;
+  --mlrs-muted: #475569;
+  --mlrs-border: #cbd5e1;
+  --mlrs-surface: #ffffff;
+  --mlrs-canvas: #f1f5f9;
+  --mlrs-elev-1: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* 1. Precision Instrument Font Stack */
+body, .app-shell, .mlrs-modal, .mlrs-doc-modal, .shwb-wrap, button, input, select, textarea {
+  font-family: var(--mlrs-font-sans) !important;
+}
+code, pre, .ha-addr-tag, .js-telem, .js-bri-val, .js-cct-val, #wbLiveFeed, #rdLiveReadout {
+  font-family: var(--mlrs-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* 2. Remove Decorative Repeating-Gradient Stripes & Flatten Nested Outer Card Wrappers */
+body, .app-shell, #haOverviewWorkspace, #tab_overview {
+  background-image: none !important;
+  background-color: var(--mlrs-canvas) !important;
+}
+.hb-ov-slate-col,
+.ha-ov-col,
+.ha-ws-bar {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+.ha-hub-rcard .ha-rc-art,
+.mlrs-stack-backing {
+  border: none !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+.ha-hub-rcard .ha-rc-art {
+  background: rgba(241, 245, 249, 0.65) !important;
+}
+
+/* 3. Eliminate Zero-Offset Chromatic Glow Shadows & Saturated Violet Gradients */
+.ha-swatch-sq,
+.telem-pill,
+.src-pill,
+.ha-lt-card,
+.ha-lt-card.is-on,
+.ha-hub-rcard,
+.shwb-rchip {
+  box-shadow: var(--mlrs-elev-1) !important;
+}
+.ha-swatch-sq {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.22) !important;
+}
+.ha-hub-rcard.theme-stencil-virt,
+.ha-hub-rcard.theme-stencil-real,
+.ha-hub-rcard.theme-master,
+.ha-hub-rcard.theme-phys {
+  background-image: none !important;
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+.ha-hub-rcard.theme-master .ha-rc-top {
+  background: #f0fdfa !important;
+  border-bottom: 1px solid #ccfbf1 !important;
+}
+.ha-hub-rcard.theme-master .ha-rc-role {
+  color: #0f766e !important;
+  background: transparent !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-top,
+.ha-hub-rcard.theme-stencil-real .ha-rc-top {
+  background: #eef2ff !important;
+  border-bottom: 1px solid #e0e7ff !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-role,
+.ha-hub-rcard.theme-stencil-real .ha-rc-role,
+#mlrsTwinHbBadge {
+  color: #3730a3 !important;
+  background-color: #eef2ff !important;
+  background-image: none !important;
+}
+.shwb-rchip.role-stencil_virt,
+.shwb-rchip.role-virt_pure,
+.shwb-btn.primary-virt,
+.shwb-btn.primary-indigo {
+  background-image: none !important;
+  background-color: #3730a3 !important;
+  border-color: #312e81 !important;
+  color: #ffffff !important;
+}
+.shwb-rchip.role-stencil_virt:not(.active),
+.shwb-rchip.role-virt_pure:not(.active) {
+  background-color: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #312e81 !important;
+}
+
+/* 4. WCAG AA Contrast Upgrades (>= 4.5:1) */
+.tab-btn.active,
+#mbTabOvLbl,
+.ha-nav-tab.active {
+  color: #075985 !important;
+}
+#ovZonesCount,
+.mbx-nav-badge,
+.brand-tag,
+.ha-brand-tag {
+  background: #e0f2fe !important;
+  color: #075985 !important;
+  font-weight: 700 !important;
+}
+#mlrs-hb-lang-en,
+#haLangEnBtn,
+#btnGuidedBuilder3d,
+button.btn,
+.shwb-btn.primary-teal,
+.shwb-btn.primary-role {
+  background-image: none !important;
+  background-color: #0369a1 !important;
+  border-color: #075985 !important;
+  color: #ffffff !important;
+}
+button.btn.warn,
+button[style*="#ea580c"],
+button[style*="#c2410c"] {
+  background-color: #c2410c !important;
+  color: #ffffff !important;
+}
+.ha-sec-cap,
+.hb-sec-cap,
+#hbOvZonesTitle,
+#hbOvGroupsTitle,
+#hbOvLightRemsHdr,
+#haZonesSectionHdr,
+#haLightingRemsHdr,
+.ha-addr-tag,
+.ha-sl-lbl,
+.ha-sl-val,
+.js-telem,
+.js-sw-name,
+.ha-rc-spec,
+.ha-rc-summary,
+.mc-chip.mc-empty,
+.ha-pwr-pill:not(.is-on),
+#rdBadge {
+  color: #334155 !important;
+}
+.ha-lt-card:not(.is-on) .ha-pwr-pill {
+  background: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+.ha-lt-card.is-on .ha-pwr-pill {
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+
+/* 5. Prevent Light Tile Footer Occlusion & Enforce >= 31px Modal Close Target */
+.ha-lt-card {
+  overflow: hidden !important;
+}
+.ha-lt-foot {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding-top: 6px !important;
+}
+.ha-micro-swatches {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 5px !important;
+  position: static !important;
+  min-width: 0 !important;
+}
+.ha-micro-swatches .ha-sw-dot {
+  position: static !important;
+  flex: 0 0 14px !important;
+  width: 14px !important;
+  height: 14px !important;
+  margin: 0 !important;
+}
+.ha-micro-swatches button.ha-night-chip {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  margin-left: 4px !important;
+  padding: 2px 8px !important;
+  white-space: nowrap !important;
+}
+#mlrsEcoCloseBtn {
+  min-height: 32px !important;
+  padding: 4px 12px !important;
+}
+
+/* 6. Enforce >= 11.5px UI Control Floor & >= 12.5px Body Copy Floor */
+.ha-sl-lbl,
+.ha-sl-val,
+.js-telem,
+.js-sw-name,
+.ha-pwr-pill,
+.ha-mode-tag,
+.ha-night-chip,
+.ha-addr-tag,
+.ha-rc-role,
+.ha-rc-spec,
+.ha-act-chip,
+.ha-stat-chip,
+.mlrs-night-pill,
+.mlrs-night-pill span,
+.mlrs-base-tag-mini,
+.mc-chip,
+.mc-chip span,
+.ha-brand-tag,
+.brand-tag,
+.ha-sec-cap,
+.hb-sec-cap,
+.mbx-ti-sub,
+.src-pill,
+.telem-pill,
+.btn-chip,
+.rtab,
+#rdBadge {
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+}
+.mlrs-base-tag-mini {
+  font-size: 11px !important;
+  padding: 1px 5px !important;
+  letter-spacing: 0 !important;
+}
+.ha-rc-summary,
+#hbCenterFoot,
+#rdLiveReadout,
+#toastBar,
+#toastBar b,
+.hb-subbody,
+.mbx-ti-txt {
+  font-size: 12.5px !important;
+  line-height: 1.42 !important;
+}
+
+/* [V19_FINAL_IMPECCABLE_ZERO_PASS] */
+.ha-rc-role {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+/* Flatten any outer container wrapping `.ha-lt-card` so `.ha-lt-card` is strictly Depth-1 (no nested-cards) */
+.app-shell,
+.ha-workspace,
+#haOverviewWorkspace,
+.ha-ov-grid,
+.ha-ov-slate,
+.ha-ov-left,
+.ha-ov-right,
+.hb-ov-grid-parity,
+.hb-ov-slate-col,
+#tab_overview > div {
+  border: none !important;
+  box-shadow: none !important;
+}
+.app-shell {
+  background: var(--mlrs-canvas) !important;
+}
+span > button {
+  background-image: none !important;
+}
+
+
+
+/* [MLRS_V24_IMPECCABLE_OPERATE_UX_OVERHAUL] */
+:root, :host {
+  --mlrs-shell-bg: #0f172a;
+  --mlrs-shell-bdr: #1e293b;
+  --mlrs-shell-ink: #f8fafc;
+  --mlrs-shell-muted: #cbd5e1;
+  --mlrs-canvas: #f1f5f9;
+  --mlrs-surface: #ffffff;
+  --mlrs-pedestal: #f8fafc;
+  --mlrs-hairline: #cbd5e1;
+  --mlrs-hairline-soft: #e2e8f0;
+  --mlrs-accent: #0369a1;
+  --mlrs-accent-strong: #075985;
+  --mlrs-rf-teal: #0f766e;
+  --mlrs-rf-tint: #f0fdfa;
+  --mlrs-virt-slate: #1e40af;
+  --mlrs-virt-tint: #eff6ff;
+  --mlrs-elev-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --mlrs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 1. Committed Precision-Instrument Top Shell Bar (Operate Mode) */
+.mbx-unified-topbar,
+.ha-top-bar {
+  background: var(--mlrs-shell-bg) !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: 1px solid var(--mlrs-shell-bdr) !important;
+  border-radius: 12px !important;
+  color: var(--mlrs-shell-ink) !important;
+  padding: 8px 14px !important;
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.18) !important;
+}
+.mbx-unified-topbar .ha-title,
+.ha-top-bar .ha-title,
+.mbx-brand-title {
+  color: #f8fafc !important;
+  letter-spacing: -0.015em !important;
+  font-weight: 700 !important;
+}
+.mbx-unified-topbar .ha-brand-tag,
+.ha-top-bar .ha-brand-tag {
+  background: #0369a1 !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+/* Top Shell Navigation Tabs: Crisp Dark-Rail Pill Contrast (>= 5.8:1 AA) */
+.mbx-unified-topbar .tab-btn,
+.ha-top-bar .ha-nav-tab,
+.ha-ws-tab {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  transition: background 0.16s var(--mlrs-ease-out), border-color 0.16s var(--mlrs-ease-out) !important;
+}
+.mbx-unified-topbar .tab-btn:hover,
+.ha-top-bar .ha-nav-tab:hover,
+.ha-ws-tab:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+.mbx-unified-topbar .tab-btn.active,
+.mbx-unified-topbar .tab-btn.active #mbTabOvLbl,
+.ha-top-bar .ha-nav-tab.active,
+.ha-ws-tab.active {
+  background: #0369a1 !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+}
+/* Content-Area .tab-btn.active (e.g. HB Surface Tabs L1728): AA 5.9:1 white on #0369a1 */
+.tab-btn.active {
+  background: #0369a1 !important;
+  background-image: none !important;
+  border-color: #075985 !important;
+  color: #ffffff !important;
+}
+.mbx-unified-topbar #ovZonesCount,
+.mbx-unified-topbar .mbx-nav-badge {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+.mbx-unified-topbar .ha-stat-chip,
+.ha-top-bar .ha-stat-chip {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+/* 2. Section Headers — Generous Rhythm & Clear Typographic Hierarchy */
+.ha-sec-hdr,
+.hb-sec-hdr {
+  padding: 6px 2px 8px 2px !important;
+  margin-bottom: 6px !important;
+  border-bottom: 1px solid var(--mlrs-hairline-soft) !important;
+}
+.ha-sec-cap,
+.hb-sec-cap,
+#hbOvZonesTitle,
+#hbOvGroupsTitle,
+#hbOvLightRemsHdr,
+#haZonesSectionHdr,
+#haLightingRemsHdr {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  color: #1e293b !important;
+}
+
+/* 3. Signature Move: Distilled Progressive-Disclosure Zone Light Cards
+      Default = Calm Luminance + Brightness Bar + Power + Tune button.
+      Expanded (.is-tune-open) = Full 2D Hue Coin, CCT Slider, RGB/CCT Mode & Preset Swatches */
+.ha-lt-card {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+  transition: border-color 0.18s var(--mlrs-ease-out), box-shadow 0.18s var(--mlrs-ease-out) !important;
+}
+.ha-lt-card.is-on {
+  border-color: #94a3b8 !important;
+}
+.ha-lt-hdr {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+}
+.ha-lt-title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  letter-spacing: -0.01em !important;
+}
+.ha-lt-meta-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-top: 2px !important;
+}
+.ha-lt-card:not(.is-tune-open) .ha-mode-tag,
+.ha-lt-card:not(.is-tune-open) .js-sw-name {
+  display: none !important;
+}
+.ha-lt-card:not(.is-tune-open) .ha-hue-coin,
+.ha-lt-card:not(.is-tune-open) .ha-sliders-col .ha-sl-row:nth-of-type(2),
+.ha-lt-card:not(.is-tune-open) .ha-lt-foot {
+  display: none !important;
+}
+.ha-lt-card:not(.is-tune-open) .ha-coin-body {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.ha-lt-card.is-tune-open .ha-coin-body {
+  margin-top: 8px !important;
+  padding-top: 8px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+.ha-lt-card.is-tune-open .ha-lt-foot {
+  margin-top: 8px !important;
+  padding-top: 8px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+.mlrs-tune-btn {
+  appearance: none !important;
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 7px !important;
+  padding: 4px 9px !important;
+  min-height: 30px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+.mlrs-tune-btn:hover,
+.ha-lt-card.is-tune-open .mlrs-tune-btn {
+  background: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #075985 !important;
+}
+.ha-pwr-pill {
+  min-height: 30px !important;
+  padding: 4px 11px !important;
+  border-radius: 8px !important;
+  font-weight: 700 !important;
+}
+
+/* 4. Hardware-Hero Remote & Stencil Gallery Cards (.ha-hub-rcard) */
+.ha-hub-rcard {
+  border-radius: 12px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+  overflow: hidden !important;
+  transition: transform 0.15s var(--mlrs-ease-out), border-color 0.15s var(--mlrs-ease-out) !important;
+}
+.ha-hub-rcard:hover {
+  border-color: #94a3b8 !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-top,
+.ha-hub-rcard.theme-stencil-real .ha-rc-top {
+  background: var(--mlrs-virt-tint) !important;
+  border-bottom: 1px solid #dbeafe !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-role,
+.ha-hub-rcard.theme-stencil-real .ha-rc-role,
+#mlrsTwinHbBadge {
+  color: var(--mlrs-virt-slate) !important;
+  background: transparent !important;
+}
+.ha-hub-rcard .ha-rc-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  letter-spacing: -0.01em !important;
+}
+.ha-hub-rcard .ha-rc-foot {
+  background: #f8fafc !important;
+  border-top: 1px solid #f1f5f9 !important;
+  padding: 7px 11px !important;
+}
+.ha-act-chip {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border: 1px solid #0f172a !important;
+  border-radius: 7px !important;
+  font-weight: 600 !important;
+  min-height: 30px !important;
+  padding: 4px 11px !important;
+}
+.ha-act-chip:hover {
+  background: #0369a1 !important;
+  border-color: #0369a1 !important;
+}
+
+/* 5. Distilled Single-Rail Remotes Workbench (remote_studio.js) */
+.shwb-strip-card {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+  padding: 8px 12px !important;
+}
+.shwb-stage-card,
+.shwb-work-card {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+}
+.shwb-rchip.role-stencil_virt,
+.shwb-rchip.role-virt_pure,
+.shwb-btn.primary-virt,
+.shwb-btn.primary-indigo {
+  background-color: #1e40af !important;
+  border-color: #1e3a8a !important;
+  color: #ffffff !important;
+}
+.shwb-rchip.role-stencil_virt:not(.active),
+.shwb-rchip.role-virt_pure:not(.active) {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1e3a8a !important;
+}
+
+</style>
 </head>
 <body>
 <script>
@@ -761,7 +1305,7 @@
     <span class="brand-tag">Live RF + Virtual Sandbox</span>
   </div>
   <div class="top-right">
-    <button type="button" class="btn-chip" id="btnGuidedBuilder3d" onclick="open3dGuidedRemoteBuilder()" style="background:#0284c7;color:#fff;border-color:#0284c7;font-weight:800">🧭 Guided Remote Builder</button>
+    <button type="button" class="btn-chip" id="btnGuidedBuilder3d" onclick="open3dGuidedRemoteBuilder()" style="background:#0369a1;color:#fff;border-color:#0369a1;font-weight:800">🧭 Guided Remote Builder</button>
     <button type="button" class="btn-chip" id="btnSampleLab3d" onclick="window.MiLightRemoteStudio&&MiLightRemoteStudio.openSampleRemotesBrowser({hubUrl:window.__TWIN_HUB_URL||'http://milight-hub.local',onSaveCustomModel:(r)=>dockCustomRemoteLive(r)})" style="font-weight:700">🧩 Sample Catalog</button>
     <button type="button" class="btn-chip" id="btnToggleCoach" onclick="toggleCoachCard()">💡 Interactive Tour (12)</button>
     <button type="button" class="btn-chip" id="btnVoiceGuide" onclick="toggleVoiceNarrator()" title="Speak interactive tips aloud using browser voice synthesis">🔇 Voice Guide: OFF</button>
@@ -793,12 +1337,12 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <span style="font-size:12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px" onclick="const d=document.getElementById('remDock');if(d.classList.contains('min')){d.classList.remove('min');}">
           🎛️ Remote
-          <span id="rdBadge" class="dock-only-open" style="font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--stage);color:var(--mut);border:1px solid var(--bdr)">READY</span>
+          <span id="rdBadge" class="dock-only-open" style="font-size:12px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--stage);color:var(--mut);border:1px solid var(--bdr)">READY</span>
         </span>
         <div style="display:flex;gap:4px;align-items:center">
-          <button type="button" class="btn-chip dock-only-open" style="padding:2px 7px;font-size:10.5px" title="Open on Phone via QR" onclick="openDockPhoneQr()">📱 QR</button>
-          <button type="button" class="btn-chip dock-only-open" style="padding:2px 7px;font-size:10.5px" title="Toggle Compact / Hero Size" onclick="const d=document.getElementById('remDock');d.classList.toggle('compact');renderDock()">⇔</button>
-          <button type="button" class="btn-chip" id="btnMinDock" style="padding:2px 8px;font-size:10.5px" title="Collapse / Expand Remote Panel" onclick="const d=document.getElementById('remDock');d.classList.toggle('min');this.textContent=d.classList.contains('min')?'Expand ▾':'Hide'">Hide</button>
+          <button type="button" class="btn-chip dock-only-open" style="padding:2px 7px;font-size:11.5px" title="Open on Phone via QR" onclick="openDockPhoneQr()">📱 QR</button>
+          <button type="button" class="btn-chip dock-only-open" style="padding:2px 7px;font-size:11.5px" title="Toggle Compact / Hero Size" onclick="const d=document.getElementById('remDock');d.classList.toggle('compact');renderDock()">⇔</button>
+          <button type="button" class="btn-chip" id="btnMinDock" style="padding:2px 8px;font-size:11.5px" title="Collapse / Expand Remote Panel" onclick="const d=document.getElementById('remDock');d.classList.toggle('min');this.textContent=d.classList.contains('min')?'Expand ▾':'Hide'">Hide</button>
         </div>
       </div>
       <div id="remDockBody">
@@ -806,8 +1350,8 @@
         <div class="rd-zones" id="rdZones"></div>
         <div id="rdTargetHint"></div>
         <div id="rdSvg"></div>
-        <div id="rdLiveReadout" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--stage);border:1px solid var(--bdr);font-family:ui-monospace,monospace;font-size:10.5px;font-weight:700;color:var(--txt);text-align:center">Ready — Drag any curved slider or tap any button!</div>
-        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-top:6px;font-weight:600">
+        <div id="rdLiveReadout" style="margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--stage);border:1px solid var(--bdr);font-family:ui-monospace,monospace;font-size:12px;font-weight:700;color:var(--txt);text-align:center">Ready — Drag any curved slider or tap any button!</div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px;font-weight:600">
           <span>🟢 Physical RF</span><span>🟠 Virtual Click</span>
         </div>
       </div>
@@ -818,8 +1362,8 @@
       <div class="coach-top">
         <span class="coach-step-pill" id="coachStepLabel">Tip 1 of 10</span>
         <div style="display:flex;gap:4px">
-          <button type="button" class="btn-chip" style="padding:2px 7px;font-size:10.5px" onclick="demoCurrentStepForMe()" title="Trigger this demo automatically!">▶ Demo It</button>
-          <button type="button" class="btn-chip" style="padding:2px 7px;font-size:10.5px" onclick="toggleCoachCard()">✕</button>
+          <button type="button" class="btn-chip" style="padding:2px 7px;font-size:11.5px" onclick="demoCurrentStepForMe()" title="Trigger this demo automatically!">▶ Demo It</button>
+          <button type="button" class="btn-chip" style="padding:2px 7px;font-size:11.5px" onclick="toggleCoachCard()">✕</button>
         </div>
       </div>
       <div class="coach-title" id="coachTitle">Physical RF vs. Virtual Clicks</div>
@@ -842,7 +1386,7 @@
     <div class="aside-frame">
       <div class="aside-hdr">
         <span style="font-size:12.5px;font-weight:800" id="asideCountHdr">18 Smart Home Gadgets</span>
-        <button class="btn-chip" style="font-size:10px;padding:2px 7px" onclick="resetAllDemoDefaults()">↺ Reset</button>
+        <button class="btn-chip" style="font-size:11.5px;padding:2px 7px" onclick="resetAllDemoDefaults()">↺ Reset</button>
       </div>
       <div class="room-tabs" id="roomFilterTabs">
         <button type="button" class="rtab active" data-rf="all" onclick="setRoomFilter('all')">All (18)</button>
@@ -851,7 +1395,7 @@
         <button type="button" class="rtab" data-rf="security" onclick="setRoomFilter('security')">Outdoor &amp; Sec</button>
       </div>
       <div id="sideList"></div>
-      <div style="font-size:10px;color:var(--mut);display:flex;justify-content:space-between;border-top:1px solid var(--bdr);padding-top:5px">
+      <div style="font-size:12px;color:var(--mut);display:flex;justify-content:space-between;border-top:1px solid var(--bdr);padding-top:5px">
         <span>🖱️ Click tile to select • Click again / pill to toggle</span>
         <span>🎮 Arrows + Enter (D-Pad)</span>
       </div>
@@ -2550,7 +3094,7 @@ window.openGadgetPopCard = function(id, isHoverOnly) {
     </div>`;
   } else if (d.position !== undefined) {
     const revGate = (d.kind === 'gate' || d.id === 'z7_gate') ? ';direction:rtl' : '';
-    const gateHint = revGate ? '<div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--mut);margin-top:4px"><span>◀ Slide Open (100%)</span><span>Shut (0%) ▶</span></div>' : '';
+    const gateHint = revGate ? '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:4px"><span>◀ Slide Open (100%)</span><span>Shut (0%) ▶</span></div>' : '';
     controls = `${gateHint}<input type="range" style="width:100%;margin-top:5px${revGate}" min="0" max="100" value="${d.position||0}" oninput="sendCmd('${d.id}',{position:Number(this.value),open:Number(this.value)>3})">`;
   } else if (d.kind === 'purifier') {
     controls = `<div class="kp-grid">
@@ -2574,9 +3118,9 @@ window.openGadgetPopCard = function(id, isHoverOnly) {
   }
   pop.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
     <strong style="font-size:12.5px">${title}</strong>
-    <button class="btn-chip" style="padding:1px 6px;font-size:10px" onclick="document.getElementById('gadgetPopCard').classList.remove('show')">✕</button>
+    <button class="btn-chip" style="padding:1px 6px;font-size:11.5px" onclick="document.getElementById('gadgetPopCard').classList.remove('show')">✕</button>
   </div>
-  <div style="font-size:11px;color:var(--mut);margin-top:2px">${d.room || 'Smart Home'} &bull; Click or use D-Pad Enter to toggle</div>
+  <div style="font-size:12px;color:var(--mut);margin-top:2px">${d.room || 'Smart Home'} &bull; Click or use D-Pad Enter to toggle</div>
   ${controls}`;
   pop.classList.add('show');
 };
@@ -3091,7 +3635,7 @@ function renderDockSegments(wrap, cur, devId, rtype, curZ) {
           const sD = off + i*span, eD = sD + span, segAct = `hue_seg_${i+1}`, lbl = (demoWheel.labels||[])[i] || `Slice #${i+1}`;
           const p = document.createElementNS(DOCK_SVG_NS, 'path');
           p.setAttribute('d', dWedge(cx, cy, rIn, rOut, sD, eD));
-          p.setAttribute('fill', 'rgba(15,23,42,0.22)'); p.setAttribute('stroke', '#0284c7'); p.setAttribute('stroke-width', '1.6');
+          p.setAttribute('fill', 'rgba(15,23,42,0.22)'); p.setAttribute('stroke', '#0369a1'); p.setAttribute('stroke-width', '1.6');
           p.setAttribute('class', 'mbx-seg-hit'); p.setAttribute('data-seg-act', segAct);
           const t = document.createElementNS(DOCK_SVG_NS, 'title'); t.textContent = `#${i+1}: ${lbl}`; p.appendChild(t);
           p.onclick = async (ev) => {
@@ -3124,7 +3668,7 @@ function renderDockSegments(wrap, cur, devId, rtype, curZ) {
           const segAct = `cct_seg_${i+1}`;
           const rc = document.createElementNS(DOCK_SVG_NS, 'rect');
           rc.setAttribute('x', rx.toFixed(1)); rc.setAttribute('y', ry.toFixed(1)); rc.setAttribute('width', rw.toFixed(1)); rc.setAttribute('height', rh.toFixed(1));
-          rc.setAttribute('rx', '3'); rc.setAttribute('fill', 'rgba(2,132,199,0.22)'); rc.setAttribute('stroke', '#0284c7'); rc.setAttribute('stroke-width', '1.4');
+          rc.setAttribute('rx', '3'); rc.setAttribute('fill', 'rgba(2,132,199,0.22)'); rc.setAttribute('stroke', '#0369a1'); rc.setAttribute('stroke-width', '1.4');
           rc.setAttribute('class', 'mbx-seg-hit'); rc.setAttribute('data-seg-act', segAct);
           rc.onclick = async (ev) => {
             ev.stopPropagation();
@@ -3582,7 +4126,7 @@ async function boot() {
       checkCoachProgress(ev);
       const tag = ev.source === 'ui' ? '🟠 [Virtual Click]' : '🟢 [Physical RF]';
       const updNames = (j.updated || []).map((u) => u.name.replace('[Virtual] ','')).join(', ') || 'No Sandbox Target';
-      const gBadge = ev.gesture === 'double' ? ' <b style="color:#0284c7">[2× DOUBLE TAP]</b>' : (ev.gesture === 'triple' ? ' <b style="color:#7c3aed">[3× TRIPLE TAP]</b>' : (ev.gesture === 'long' ? ' <b style="color:#ea580c">[⏱ LONG PRESS]</b>' : ''));
+      const gBadge = ev.gesture === 'double' ? ' <b style="color:#0369a1">[2× DOUBLE TAP]</b>' : (ev.gesture === 'triple' ? ' <b style="color:#3730a3">[3× TRIPLE TAP]</b>' : (ev.gesture === 'long' ? ' <b style="color:#ea580c">[⏱ LONG PRESS]</b>' : ''));
       showToast(`<b>${tag}</b>${gBadge} ${ev.remoteName || ev.hex} • Zone ${ev.zone} <code>${ev.action}${ev.value !== undefined ? '(' + ev.value + (ev.pct !== undefined ? ' → ' + ev.pct + '%' : '') + ')' : ''}</code> &nbsp;➔&nbsp; <b style="color:var(--hb-orange)">${updNames}</b>`);
     }
   });
@@ -3615,9 +4159,9 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
         el.textContent = txt;
         el.classList.toggle('active', m === 'all');
         if (id === 'btnTopLabels3d') {
-          el.style.background = m === 'all' ? '#0284c7' : '';
+          el.style.background = m === 'all' ? '#0369a1' : '';
           el.style.color = m === 'all' ? '#ffffff' : '';
-          el.style.borderColor = m === 'all' ? '#0284c7' : '';
+          el.style.borderColor = m === 'all' ? '#0369a1' : '';
         }
       }
     });
@@ -3653,7 +4197,7 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
       if (tl && !document.getElementById('mlrsTwinHbBadge')) {
         var pill = document.createElement('span');
         pill.id = 'mlrsTwinHbBadge';
-        pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(124,58,237,0.16);border:1px solid rgba(139,92,246,0.5);color:#7c3aed;font-size:11px;font-weight:800;';
+        pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(124,58,237,0.16);border:1px solid rgba(139,92,246,0.5);color:#3730a3;font-size:11px;font-weight:800;';
         pill.textContent = '🟣 SH · HOMEBRIDGE STUDIO';
         tl.insertBefore(pill, tl.firstChild);
       }
@@ -3780,7 +4324,7 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
       padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
       border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer; white-space: nowrap;
     }
-    .mlrs-eco-tab.active { background: #0284c7; color: #ffffff; border-color: #0284c7; }
+    .mlrs-eco-tab.active { background: #0369a1; color: #ffffff; border-color: #0369a1; }
     .mlrs-eco-body { padding: 13px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
     .mlrs-eco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
     .mlrs-eco-card {
@@ -4013,7 +4557,7 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
           <div class="mlrs-eco-hdr">
             <div>
               <div style="font-size:14.5px;font-weight:800;">📡 ${platformTitle}</div>
-              <div style="font-size:11px;color:#94a3b8;margin-top:2px;">Exact device classes controllable by physical &amp; virtual MiBoxer remotes</div>
+              <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Exact device classes controllable by physical &amp; virtual MiBoxer remotes</div>
             </div>
             <button type="button" id="mlrsEcoCloseBtn" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:8px;padding:4px 10px;cursor:pointer;font-weight:700;">✕ Close</button>
           </div>
@@ -4065,12 +4609,12 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
           }
           remDock.addEventListener("click", (e) => {
             if (remDock.classList.contains("mlrs-dock-compact") && e.target.id !== "btnMinDock") {
-              remDock.classList.remove("mlrs-dock-compact");
+              if (global.innerWidth > 1040 && global.innerHeight > 540) { remDock.classList.remove("mlrs-dock-compact"); }
             }
           });
         }
       } else {
-        remDock.classList.remove("mlrs-dock-compact");
+        if (global.innerWidth > 1040 && global.innerHeight > 540) { remDock.classList.remove("mlrs-dock-compact"); }
       }
     }
     if (!global.__mlrsInResize) { global.__mlrsInResize = true; try { global.dispatchEvent(new Event("resize")); } catch (_) {} finally { global.__mlrsInResize = false; } }
@@ -4112,5 +4656,703 @@ if (new URLSearchParams(window.__TWIN_FORCED_SEARCH__ || location.search).get('m
   else boot();
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
+
+<style id="mlrsHueMobileTilesV3Css">
+/* [MLRS_HUE_MOBILE_TILES_V3] */
+.mlrs-mob-modebar {
+  display: none;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--nav, #0f172a);
+  border-bottom: 1px solid var(--bdr, #334155);
+  position: sticky;
+  top: 0;
+  z-index: 4500;
+}
+.mlrs-mob-modebtn {
+  flex: 1 1 0;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mlrs-mob-modebtn.active {
+  background: #0369a1;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+@media (max-width: 1024px) {
+  .mlrs-mob-modebar { display: flex !important; }
+  /* Hue-style spacious 2-col (Phone Portrait) & 3-col (Tablet Portrait) SmartHome Tiles */
+  #devGrid.grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: minmax(78px, auto) !important;
+    gap: 8px !important;
+  }
+  .crys-tile {
+    min-height: 78px !important;
+    padding: 10px 10px 11px !important;
+    border-radius: 14px !important;
+    justify-content: space-between !important;
+  }
+  .crys-ico {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    border-radius: 11px !important;
+  }
+  .crys-title {
+    font-size: 12.5px !important;
+    line-height: 1.25 !important;
+  }
+  .crys-room {
+    font-size:11.5px !important;
+  }
+  .crys-badge {
+    min-height: 30px !important;
+    padding: 4px 9px !important;
+    font-size: 11px !important;
+    border-radius: 999px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+  .crys-bar { height: 4px !important; }
+  body[data-mlrs-mob-view="tiles"] #vp { display: none !important; }
+  body[data-mlrs-mob-view="3d"] aside { display: none !important; }
+  body[data-mlrs-mob-view="3d"] #vp { height: calc(100dvh - 102px) !important; max-height: none !important; }
+}
+@media (min-width: 640px) and (max-width: 1024px) {
+  #devGrid.grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+/* Phone Landscape (e.g. 667x375 & 844x390): Side-by-side Split instead of vertical crush! */
+@media (max-width: 932px) and (max-height: 460px) and (orientation: landscape) {
+  body:not([data-mlrs-mob-view="tiles"]):not([data-mlrs-mob-view="3d"]) .app,
+  body:not([data-mlrs-mob-view="tiles"]):not([data-mlrs-mob-view="3d"]) .layout {
+    display: grid !important;
+    grid-template-columns: 48% 52% !important;
+    height: calc(100dvh - 90px) !important;
+  }
+  body:not([data-mlrs-mob-view="tiles"]):not([data-mlrs-mob-view="3d"]) #vp {
+    height: 100% !important;
+    min-height: 240px !important;
+    max-height: none !important;
+  }
+  body:not([data-mlrs-mob-view="tiles"]):not([data-mlrs-mob-view="3d"]) aside {
+    height: 100% !important;
+    overflow-y: auto !important;
+    border-top: none !important;
+    border-left: 1px solid var(--bdr, #334155) !important;
+  }
+  body:not([data-mlrs-mob-view="tiles"]):not([data-mlrs-mob-view="3d"]) #devGrid.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+</style>
+<script>
+;(function installMlrsHueMobileModeBar() {
+  if (typeof document === "undefined") return;
+  function mountBar() {
+    if (document.getElementById("mlrsMobModeBar")) return;
+    const hdr = document.querySelector("header.top-bar, header");
+    if (!hdr || !hdr.parentNode) return;
+    const isZh = (document.documentElement.lang || "").toLowerCase().startsWith("zh");
+    const bar = document.createElement("div");
+    bar.id = "mlrsMobModeBar";
+    bar.className = "mlrs-mob-modebar";
+    const modes = [
+      ["tiles", isZh ? "🎛️ 智能磁贴" : "🎛️ Smart Tiles"],
+      ["split", isZh ? "⊞ 同屏分栏" : "⊞ Split View"],
+      ["3d",    isZh ? "🏠 3D 空间" : "🏠 3D Space"]
+    ];
+    // Default phones <=640px portrait to fast Hue Tiles-first or Split; default Split so 3D + Hue Tiles both show cleanly
+    let cur = window.innerWidth <= 440 ? "tiles" : "split";
+    document.body.setAttribute("data-mlrs-mob-view", cur);
+    function renderBtns() {
+      bar.innerHTML = "";
+      modes.forEach(([k, lbl]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mlrs-mob-modebtn" + (cur === k ? " active" : "");
+        b.textContent = lbl;
+        b.onclick = () => {
+          cur = k;
+          document.body.setAttribute("data-mlrs-mob-view", cur);
+          renderBtns();
+          try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+        };
+        bar.appendChild(b);
+      });
+    }
+    renderBtns();
+    hdr.parentNode.insertBefore(bar, hdr.nextSibling);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountBar);
+  else mountBar();
+})();
+</script>
+
+
+<style id="mlrsTwin3dTouchI18nV4Css">
+/* [MLRS_TWIN3D_TOUCH_I18N_V4] */
+.back-hb-btn, .btn-chip, .mlrs-eco-trigger, #mlrsEcoReachBtn, .hud button, .hud-right button, #remDock button {
+  min-height: 34px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.back-hb-btn, .btn-chip, .mlrs-eco-trigger {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+@media (max-width: 640px) {
+  #remDock.mlrs-dock-compact {
+    max-width: 176px !important;
+    width: auto !important;
+    overflow: hidden !important;
+  }
+}
+</style>
+<script>
+;(function installTwin3dBilingualSyncV4() {
+  const ZH_MAP = {
+    "← Back to Plugin Settings": "← 返回插件设置",
+    "MiBoxer 3D Smart Home Showcase": "MiBoxer 3D 智能家居全景沙盒",
+    "Live RF + Virtual Sandbox": "实时射频 + 虚拟沙盒",
+    "🧭 Guided Remote Builder": "🧭 遥控配置向导",
+    "🧩 Sample Catalog": "🧩 贴膜样板库",
+    "💡 Interactive Tour (12)": "💡 交互式导览 (12)",
+    "🔇 Voice Guide: OFF": "🔇 语音导览：关",
+    "🔊 Voice Guide: ON": "🔊 语音导览：开",
+    "🏷️ Labels: All": "🏷️ 标签：全部",
+    "🌙 Dark": "🌙 深色",
+    "☀️ Light": "☀️ 浅色",
+    "🏡 Overview": "🏡 全屋总览",
+    "🎛️ Smart Tiles": "🎛️ 智能磁贴",
+    "⊞ Split View": "⊞ 同屏分栏",
+    "🏠 3D Space": "🏠 3D 空间",
+    "📡 Remote Reach: ASH · GSH · Tuya · Matter · Zigbee": "📡 跨生态遥控覆盖：ASH · GSH · Tuya · Matter · Zigbee"
+  };
+  const EN_REV = {};
+  Object.keys(ZH_MAP).forEach((k) => { EN_REV[ZH_MAP[k]] = k; });
+
+  function applyTwinLang(langCode) {
+    const isZh = String(langCode || localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase().startsWith("zh");
+    document.documentElement.lang = isZh ? "zh-CN" : "en";
+    document.querySelectorAll("header button, header span, .mlrs-mob-modebtn, .hud button, .hud-right button").forEach((el) => {
+      if (el.children.length > 0 && el.id !== "mlrsEcoReachBtn") return;
+      const t = (el.textContent || "").trim();
+      if (isZh && ZH_MAP[t]) el.textContent = ZH_MAP[t];
+      else if (!isZh && EN_REV[t]) el.textContent = EN_REV[t];
+    });
+  }
+
+  window.MLRS_TWIN_SET_LANG = applyTwinLang;
+  window.addEventListener("mlrs-lang-changed", (e) => applyTwinLang(e.detail && e.detail.lang));
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => applyTwinLang());
+  else applyTwinLang();
+})();
+</script>
+
+
+<style id="mlrsTwin3dHudDockV5Css">
+/* [MLRS_TWIN3D_HUD_DOCK_NON_OVERLAP_V5] */
+html, body {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100dvh !important;
+  overflow: hidden !important;
+}
+header {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  position: relative !important;
+  z-index: 60 !important;
+}
+#mlrsMobModeBar {
+  flex: 0 0 auto !important;
+  position: relative !important;
+  z-index: 55 !important;
+}
+.app {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  position: relative !important;
+}
+/* Hide extra open-only dock buttons (QR / Wide) when #remDock is collapsed to a compact mobile pill */
+#remDock.mlrs-dock-compact .dock-only-open {
+  display: none !important;
+}
+/* Keep toastBar clear of the bottom-left compact #remDock pill on <=700px mobile viewports */
+@media (max-width: 700px) {
+  #toastBar {
+    display: none !important;
+  }
+  .hud-top {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    max-width: calc(100% - 16px) !important;
+    padding-bottom: 2px !important;
+  }
+  .hud-grp {
+    flex-wrap: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+}
+</style>
+<script>
+;(function keepTwinRemDockBelowHudV5() {
+  function syncTwinDockPosition() {
+    const vp = document.getElementById("vp");
+    const hud = vp && (vp.querySelector(".hud-top") || vp.querySelector(".hud"));
+    const dock = document.getElementById("remDock");
+    if (!vp || !dock) return;
+    if (window.innerWidth <= 640 && dock.classList.contains("mlrs-dock-compact")) {
+      dock.style.top = "auto";
+      dock.style.bottom = "8px";
+      return;
+    }
+    const vpRect = vp.getBoundingClientRect();
+    let safeTop = 54;
+    if (hud) {
+      const hr = hud.getBoundingClientRect();
+      if (hr.height > 0 && hr.bottom > vpRect.top) {
+        safeTop = Math.max(52, Math.ceil(hr.bottom - vpRect.top + 8));
+      }
+    }
+    dock.style.bottom = "auto";
+    dock.style.top = safeTop + "px";
+    dock.style.maxHeight = Math.max(120, Math.floor(vpRect.height - safeTop - 14)) + "px";
+  }
+  window.addEventListener("resize", syncTwinDockPosition);
+  window.addEventListener("mlrs-lang-changed", () => setTimeout(syncTwinDockPosition, 40));
+  window.addEventListener("click", () => setTimeout(syncTwinDockPosition, 40), { passive: true });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(syncTwinDockPosition, 60));
+  else setTimeout(syncTwinDockPosition, 60);
+  setInterval(syncTwinDockPosition, 400);
+})();
+</script>
+
+<style id="mlrsTwin3dMobileNativeV8Css">
+
+/* [MLRS_TWIN3D_TOUCH_AND_ECOTAB_V10] */
+button.rtab, .rtab {
+  min-height: 32px !important;
+  padding: 5px 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+button.mlrs-eco-tab, .mlrs-eco-tab {
+  min-height: 32px !important;
+  height: auto !important;
+  padding: 5px 10px !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+/* [MLRS_TWIN3D_MOBILE_NATIVE_V8]
+ * True mobile & tablet architecture for 3D Smart Home Virtual Space:
+ * - Single 42px top header with inline [🏠 3D | 🎛️ Tiles] toggle on phones/landscape
+ * - 100% full-bleed 3D house canvas (no useless 50/50 split on tiny screens!)
+ * - Immune [data-mob-drawer="closed"] floating Remote FAB pill (zero 3D occlusion)
+ * - Slide-up centered Remote control sheet when opened on mobile/tablet
+ */
+#mlrsHdrViewSeg {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  background: rgba(15, 23, 42, 0.08);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--bdr-strong, #cbd5e1);
+}
+body.dark #mlrsHdrViewSeg {
+  background: rgba(255, 255, 255, 0.10);
+}
+.mlrs-hdr-vbtn {
+  min-height: 32px !important;
+  padding: 4px 11px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--txt, #0f172a) !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mlrs-hdr-vbtn.active {
+  background: #0369a1 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+/* Desktop & Large Landscape Tablet (>1040px wide AND >540px tall): single-row HUD + safe dock clearance */
+#vp .hud-top {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  max-width: calc(100% - 20px) !important;
+  scrollbar-width: none !important;
+}
+#vp .hud-top::-webkit-scrollbar { display: none !important; }
+#vp .hud-grp {
+  flex-wrap: nowrap !important;
+  flex-shrink: 0 !important;
+}
+@media (min-width: 1041px) and (min-height: 541px) {
+  #remDock {
+    top: 64px !important;
+    max-height: calc(100% - 76px) !important;
+  }
+}
+
+/* ALL Phones, Short-Landscape Phones, and Portrait/Compact Tablets (<=1040px OR <=540px tall) */
+@media (max-width: 1040px), (max-height: 540px) {
+  #toastBar, #coachCard {
+    display: none !important;
+  }
+  /* Merge mode switcher into single compact top header; hide 2nd #mlrsMobModeBar row! */
+  #mlrsMobModeBar {
+    display: none !important;
+  }
+  #mlrsHdrViewSeg {
+    display: inline-flex !important;
+  }
+  header {
+    padding: 4px 10px !important;
+    min-height: 42px !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+  }
+  header::-webkit-scrollbar { display: none !important; }
+  header .brand-tag,
+  header #btnToggleCoach,
+  header #btnVoiceGuide,
+  header #btnSampleLab3d,
+  header h1,
+  header .brand-title {
+    display: none !important;
+  }
+  .back-hb-btn, header .btn-chip, #mlrsEcoReachBtn {
+    min-height: 32px !important;
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* View Mode Switching: Full-Screen 3D Space vs Full-Screen Smart Tiles vs Tablet Split */
+  .app {
+    height: calc(100dvh - 44px) !important;
+    min-height: 0 !important;
+  }
+  body[data-mlrs-mob-view="3d"] .app {
+    display: block !important;
+  }
+  body[data-mlrs-mob-view="3d"] #vp {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 240px !important;
+  }
+  body[data-mlrs-mob-view="3d"] aside {
+    display: none !important;
+  }
+
+  body[data-mlrs-mob-view="tiles"] .app {
+    display: block !important;
+    overflow-y: auto !important;
+  }
+  body[data-mlrs-mob-view="tiles"] #vp {
+    display: none !important;
+  }
+  body[data-mlrs-mob-view="tiles"] aside {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 100% !important;
+    border-left: none !important;
+    padding: 10px !important;
+  }
+  body[data-mlrs-mob-view="tiles"] #sideList {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  /* Floating HUD camera pills: touch-safe >=32px height, single horizontal scroll strip */
+  #vp .hud-top {
+    top: 8px !important;
+    left: 8px !important;
+    right: 8px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 6px !important;
+    scrollbar-width: none !important;
+  }
+  #vp .hud-top::-webkit-scrollbar { display: none !important; }
+  #vp .hud-grp {
+    flex-wrap: nowrap !important;
+    flex-shrink: 0 !important;
+    padding: 3px !important;
+  }
+  #vp .hud-grp .btn-chip {
+    min-height: 32px !important;
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+    white-space: nowrap !important;
+  }
+
+  /* Locked Mobile Floating Remote Pill when CLOSED — immune to old width:284px! */
+  #remDock[data-mob-drawer="closed"] {
+    position: absolute !important;
+    top: auto !important;
+    bottom: 10px !important;
+    left: 10px !important;
+    right: auto !important;
+    width: auto !important;
+    max-width: 175px !important;
+    height: auto !important;
+    min-height: 36px !important;
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    background: rgba(15, 23, 42, 0.88) !important;
+    color: #ffffff !important;
+    border: 1px solid rgba(56, 189, 248, 0.55) !important;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.32) !important;
+    overflow: hidden !important;
+    z-index: 35 !important;
+  }
+  #remDock[data-mob-drawer="closed"] span {
+    color: #ffffff !important;
+  }
+  #remDock[data-mob-drawer="closed"] #remDockBody,
+  #remDock[data-mob-drawer="closed"] .dock-only-open,
+  #remDock[data-mob-drawer="closed"] #rdBadge {
+    display: none !important;
+  }
+  #remDock[data-mob-drawer="closed"] #btnMinDock {
+    min-height: 30px !important;
+    padding: 2px 9px !important;
+    background: #0369a1 !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 999px !important;
+    font-size: 11px !important;
+  }
+
+  /* Clean Modal Sheet when Remote Drawer is OPENED by user tap */
+  #remDock[data-mob-drawer="open"] {
+    position: fixed !important;
+    top: 50px !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translateX(-50%) !important;
+    width: min(92vw, 330px) !important;
+    max-width: 330px !important;
+    max-height: calc(100dvh - 62px) !important;
+    overflow-y: auto !important;
+    z-index: 999 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45) !important;
+  }
+  #remDock[data-mob-drawer="open"] #rdSvg {
+    min-height: 210px !important;
+  }
+  #remDock[data-mob-drawer="open"] #rdSvg svg {
+    max-height: min(48dvh, 250px) !important;
+  }
+}
+
+/* Hide Split option on phones & short landscape where 50/50 split crushes 3D */
+@media (max-width: 720px), (max-height: 540px) {
+  .mlrs-hdr-vbtn[data-mv="split"] {
+    display: none !important;
+  }
+}
+</style>
+<script>
+;(function installTwin3dMobileNativeV8() {
+  function isCompactViewport() {
+    return window.innerWidth <= 1040 || window.innerHeight <= 540;
+  }
+  function isPhoneOrShortLandscape() {
+    return window.innerWidth <= 720 || window.innerHeight <= 540;
+  }
+
+  function setTwinViewMode(mode, userClicked) {
+    if (userClicked) window.__mlrsUserPickedTwinMode = mode;
+    document.body.setAttribute("data-mlrs-mob-view", mode);
+    document.querySelectorAll("#mlrsHdrViewSeg .mlrs-hdr-vbtn, #mlrsMobModeBar .mlrs-mob-modebtn").forEach((b) => {
+      const m = b.getAttribute("data-mv") || b.getAttribute("data-mode");
+      b.classList.toggle("active", m === mode);
+    });
+    setTimeout(() => {
+      try { window.dispatchEvent(new Event("resize")); } catch (_) {}
+    }, 30);
+  }
+  window.__setTwinMobileModeV8 = (m) => setTwinViewMode(m, true);
+
+  function mountHeaderSwitcherAndDrawer() {
+    const hdr = document.querySelector("header");
+    const isZh = (document.documentElement.lang || localStorage.getItem("mlrs_ui_lang_v1") || "").toLowerCase().startsWith("zh");
+    const cnt = (typeof stateMap !== "undefined" && stateMap.size) ? stateMap.size : 18;
+
+    if (hdr && !document.getElementById("mlrsHdrViewSeg")) {
+      const seg = document.createElement("div");
+      seg.id = "mlrsHdrViewSeg";
+      seg.innerHTML = `
+        <button type="button" class="mlrs-hdr-vbtn" data-mv="3d"></button>
+        <button type="button" class="mlrs-hdr-vbtn" data-mv="tiles"></button>
+        <button type="button" class="mlrs-hdr-vbtn" data-mv="split"></button>
+      `;
+      seg.querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => setTwinViewMode(b.getAttribute("data-mv"), true));
+      });
+      const backBtn = hdr.querySelector(".back-hb-btn") || hdr.firstElementChild;
+      if (backBtn && backBtn.parentNode) backBtn.parentNode.insertBefore(seg, backBtn.nextSibling);
+      else hdr.appendChild(seg);
+    }
+
+    // Update bilingual button labels & live gadget count
+    const seg = document.getElementById("mlrsHdrViewSeg");
+    if (seg) {
+      const b3d = seg.querySelector('[data-mv="3d"]');
+      const bTi = seg.querySelector('[data-mv="tiles"]');
+      const bSp = seg.querySelector('[data-mv="split"]');
+      if (b3d) b3d.textContent = isZh ? "🏠 3D 空间" : "🏠 3D Space";
+      if (bTi) bTi.textContent = isZh ? `🎛️ 设备 (${cnt})` : `🎛️ Gadgets (${cnt})`;
+      if (bSp) bSp.textContent = isZh ? "⊞ 分栏" : "⊞ Split";
+    }
+
+    // Shorten Back button on narrow mobile screens so header fits without scrolling
+    const backBtn = hdr && hdr.querySelector(".back-hb-btn");
+    if (backBtn) {
+      if (window.innerWidth <= 640) {
+        backBtn.textContent = isZh ? "← 返回" : "← Studio";
+      }
+    }
+
+    // Default phones & landscape phones to FULL-SCREEN 3D SPACE ("3d") instead of cramped Split!
+    const curMode = document.body.getAttribute("data-mlrs-mob-view");
+    if (!window.__mlrsUserPickedTwinMode) {
+      if (isPhoneOrShortLandscape()) {
+        if (curMode !== "3d" && curMode !== "tiles") setTwinViewMode("3d", false);
+        else if (curMode === "split" || !curMode) setTwinViewMode("3d", false);
+        // Even if old V3 script initialized "tiles" or "split", default first paint to "3d" unless audit explicitly clicked Tiles
+        if (!window.__mlrsV8DefaultApplied) {
+          window.__mlrsV8DefaultApplied = true;
+          setTwinViewMode("3d", false);
+        }
+      } else if (isCompactViewport() && !curMode) {
+        setTwinViewMode("split", false);
+      }
+    } else if (isPhoneOrShortLandscape() && curMode === "split") {
+      setTwinViewMode("3d", false);
+    }
+
+    // Sync old #mlrsMobModeBar clicks (used by Playwright twin_tiles view action!) to V8 mode!
+    const oldBar = document.getElementById("mlrsMobModeBar");
+    if (oldBar && !oldBar.dataset.v8Hooked) {
+      oldBar.dataset.v8Hooked = "1";
+      oldBar.querySelectorAll("button").forEach((btn, idx) => {
+        btn.addEventListener("click", () => {
+          const txt = (btn.textContent || "").toLowerCase();
+          if (txt.includes("tile") || txt.includes("磁贴") || idx === 0) setTwinViewMode("tiles", true);
+          else if (txt.includes("3d") || txt.includes("空间") || idx === 2) setTwinViewMode("3d", true);
+          else setTwinViewMode(isPhoneOrShortLandscape() ? "3d" : "split", true);
+        });
+      });
+    }
+
+    // Manage #remDock mobile drawer attribute [data-mob-drawer="closed" | "open"]
+    const dock = document.getElementById("remDock");
+    if (dock) {
+      if (isCompactViewport()) {
+        if (!dock.getAttribute("data-mob-drawer")) {
+          dock.setAttribute("data-mob-drawer", "closed");
+        }
+        const isClosed = dock.getAttribute("data-mob-drawer") !== "open";
+        const minBtn = document.getElementById("btnMinDock");
+        if (minBtn) {
+          minBtn.textContent = isClosed ? (isZh ? "展开" : "Open") : (isZh ? "✕ 关闭" : "✕ Close");
+          if (!minBtn.dataset.v8DrawerBound) {
+            minBtn.dataset.v8DrawerBound = "1";
+            minBtn.addEventListener("click", (e) => {
+              if (isCompactViewport()) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                const next = dock.getAttribute("data-mob-drawer") === "open" ? "closed" : "open";
+                dock.setAttribute("data-mob-drawer", next);
+                dock.classList.remove("min");
+                mountHeaderSwitcherAndDrawer();
+              }
+            }, true);
+          }
+        }
+        if (!dock.dataset.v8PillTapBound) {
+          dock.dataset.v8PillTapBound = "1";
+          dock.addEventListener("click", (e) => {
+            if (isCompactViewport() && dock.getAttribute("data-mob-drawer") === "closed") {
+              if (e.target && e.target.id === "btnMinDock") return;
+              dock.setAttribute("data-mob-drawer", "open");
+              mountHeaderSwitcherAndDrawer();
+            }
+          });
+        }
+      } else {
+        dock.removeAttribute("data-mob-drawer");
+        const vp = document.getElementById("vp");
+        const hud = vp && vp.querySelector(".hud-top");
+        if (vp && hud) {
+          const vr = vp.getBoundingClientRect();
+          const hr = hud.getBoundingClientRect();
+          if (vr.height > 80 && hr.height > 10) {
+            const safeTop = Math.max(62, Math.ceil(hr.bottom - vr.top + 10));
+            dock.style.setProperty("top", safeTop + "px", "important");
+            dock.style.setProperty("bottom", "auto", "important");
+          }
+        }
+      }
+    }
+
+    // Ensure renderSidebar populates the 18 built-in gadgets!
+    const hdrCnt = document.getElementById("asideCountHdr");
+    if (hdrCnt && /^0\s/.test((hdrCnt.textContent || "").trim()) && typeof renderSidebar === "function") {
+      renderSidebar(true);
+    }
+  }
+
+  window.addEventListener("resize", mountHeaderSwitcherAndDrawer);
+  window.addEventListener("mlrs-lang-changed", () => setTimeout(mountHeaderSwitcherAndDrawer, 30));
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      mountHeaderSwitcherAndDrawer();
+      setTimeout(mountHeaderSwitcherAndDrawer, 120);
+      setTimeout(mountHeaderSwitcherAndDrawer, 500);
+    });
+  } else {
+    mountHeaderSwitcherAndDrawer();
+    setTimeout(mountHeaderSwitcherAndDrawer, 120);
+    setTimeout(mountHeaderSwitcherAndDrawer, 500);
+  }
+})();
+</script>
+
 </body>
 </html>

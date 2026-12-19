@@ -1423,6 +1423,24 @@ class SmartHomeTwinEngine extends EventEmitter {
         }
         res.writeHead(404); res.end('Not found'); return;
       }
+      // [MLRS_STATIC_MODELS_ROUTE_V1] Serve /models/*.glb, GLTFLoader.js, SkeletonUtils.js & manifest.json
+      if (req.method === 'GET' && (new URL(req.url || '/', 'http://localhost').pathname).startsWith('/models/')) {
+        const relName = path.basename((new URL(req.url || '/', 'http://localhost').pathname));
+        const modPath = path.join(__dirname, 'models', relName);
+        if (fs.existsSync(modPath) && fs.statSync(modPath).isFile()) {
+          const ext = path.extname(relName).toLowerCase();
+          const ctype = ext === '.glb' ? 'model/gltf-binary'
+                      : ext === '.json' ? 'application/json; charset=utf-8'
+                      : 'application/javascript; charset=utf-8';
+          res.writeHead(200, {
+            'Content-Type': ctype,
+            'Access-Control-Allow-Origin': '*',
+            'Cache-Control': 'public, max-age=3600'
+          });
+          fs.createReadStream(modPath).pipe(res);
+          return;
+        }
+      }
       if (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js' || u.pathname === '/three.min.js') {
         const fp = path.join(__dirname, '..', 'homebridge-ui', 'public', u.pathname.slice(1));
         fs.readFile(fp, (err, buf) => { if (err) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'Content-Type': 'application/javascript' }); res.end(buf); });

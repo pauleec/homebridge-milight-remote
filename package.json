@@ -1,6 +1,6 @@
 {
   "name": "@you-automate/homebridge-milight-studio",
-  "version": "2.2.1",
+  "version": "2.2.4",
   "description": "MiBoxer Studio Hub \u2014 Unified 2.4GHz Lighting Zones, Capacitive Remote Studio & 3D Smart Home Twin for ESP32 MiLight Hub",
   "main": "index.js",
   "keywords": [
