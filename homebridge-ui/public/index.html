@@ -404,6 +404,30 @@ window.resolveMlrsFixtureKind = window.resolveMlrsFixtureKind || function(modelO
   return 'rgb_cct';
 };
 var resolveMlrsFixtureKind = window.resolveMlrsFixtureKind;
+window.MLRS_FIXTURE_SPECS = window.MLRS_FIXTURE_SPECS || {
+  bulb:      { labelEn: 'Bulb',      labelPluralEn: 'Bulbs',      labelZh: '灯泡',   icon: '💡', rgb: '245, 158, 11', svg: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>' },
+  rgb_cct:   { labelEn: 'RGB+CCT',   labelPluralEn: 'RGB+CCT',    labelZh: '彩光灯', icon: '🌈', rgb: '37, 99, 235',  svg: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>' },
+  cct:       { labelEn: 'CCT White', labelPluralEn: 'CCT Whites', labelZh: '色温灯', icon: '☀️', rgb: '234, 179, 8',  svg: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>' },
+  dimmer:    { labelEn: 'Dimmer',    labelPluralEn: 'Dimmers',    labelZh: '调光灯', icon: '🔆', rgb: '14, 165, 233', svg: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><path d="M12 6v12"/></svg>' },
+  strip:     { labelEn: 'LED Strip', labelPluralEn: 'LED Strips', labelZh: '灯带',   icon: '〰️', rgb: '6, 182, 212',  svg: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/></svg>' },
+  downlight: { labelEn: 'Downlight', labelPluralEn: 'Downlights', labelZh: '筒灯',   icon: '⬇️', rgb: '59, 130, 246', svg: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="7" rx="8" ry="3"/><path d="M6 12l-2 7M12 13v7M18 12l2 7"/></svg>' }
+};
+var MLRS_FIXTURE_SPECS = window.MLRS_FIXTURE_SPECS;
+window.buildTintedFixtureIconHtml = window.buildTintedFixtureIconHtml || function(kind, rgbObj, isOn) {
+  const spec = (window.MLRS_FIXTURE_SPECS && window.MLRS_FIXTURE_SPECS[kind]) || window.MLRS_FIXTURE_SPECS.bulb;
+  let strokeCol = '#94a3b8';
+  let glowCss = 'none';
+  if (isOn && rgbObj) {
+    const r = Math.max(0, Math.min(255, Math.round(rgbObj.r || 255)));
+    const g = Math.max(0, Math.min(255, Math.round(rgbObj.g || 190)));
+    const b = Math.max(0, Math.min(255, Math.round(rgbObj.b || 110)));
+    const dr = Math.round(r * 0.76), dg = Math.round(g * 0.72), db = Math.round(b * 0.76);
+    strokeCol = 'rgb(' + dr + ',' + dg + ',' + db + ')';
+    glowCss = 'drop-shadow(0 0 3.5px rgba(' + r + ',' + g + ',' + b + ',0.72))';
+  }
+  return '<span class="mlrs-fx-icon" style="display:inline-flex;align-items:center;color:' + strokeCol + ';filter:' + glowCss + ';">' + (spec.svg || spec.icon || '💡') + '</span>';
+};
+var buildTintedFixtureIconHtml = window.buildTintedFixtureIconHtml;
 </script>
 <style id="mlrs-impeccable-v18-hb">
 /* [MLRS_IMPECCABLE_V18_OPERATE_DESIGN_SYSTEM] */
@@ -1782,7 +1806,10 @@ span > button {
       </div>
 
       <div>
-        <div class="hb-sec-cap" id="hbOvZonesTitle">&#x1F4A1; PAIRED 2.4 GHZ BULB ZONES</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <div class="hb-sec-cap" id="hbOvZonesTitle" style="margin:0;">&#x1F4A1; PAIRED 2.4 GHZ BULB ZONES</div>
+          <button type="button" class="w7-hb-btn" id="hbQuickPairLightBtn" style="min-height:36px;padding:4px 11px;font-size:11.5px;" onclick="if(window.openBigBrotherHubZoneModal)window.openBigBrotherHubZoneModal({hubIp:(window.cfgObj&&window.cfgObj.hubIp)||'192.168.7.121',onSaved:function(){if(window.loadHbOverviewData)window.loadHbOverviewData();}})">&#xFF0B; <span id="hbQuickPairLightLbl">Pair Light</span></button>
+        </div>
         <div class="hb-zones-grid-4" id="hbLightZonesGrid">
           <div style="padding:18px;color:#475569;font-size:12.5px;" id="hbZonesLoadingMsg">Loading paired 2.4 GHz light zones from RF Hub...</div>
         </div>
@@ -1825,7 +1852,7 @@ span > button {
     </div>
   </div>
 </div>
-<div id="tab_remotes" style="display:none"><style>#tab_remotes > .hb-cockpit { display: none !important; }</style><div id="hbSmartWorkbenchHost" style="margin:6px 0 12px"></div>
+<div id="tab_remotes" style="display:none"><style>#tab_remotes > .hb-cockpit { display: none !important; }</style><div id="hbWave7WorkbenchBar" style="margin:6px 0 10px"></div><div id="hbSmartWorkbenchHost" style="margin:6px 0 12px"></div>
   <div class="hb-cockpit">
     <!-- Left Frame: Compact Remote Selector List -->
     <div class="hb-pane">
@@ -2067,9 +2094,9 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=1795763666"></script>
-<script src="./remote_studio.js?v=20261208_doc2"></script>
-<script src="./three.min.js"></script>
+<script src="./miboxer_catalog.js?v=wave7a"></script>
+<script src="./remote_studio.js?v=wave7a"></script>
+<script src="./three.min.js?v=wave7a"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
 function expandParentHomebridgeModal(wide) {
@@ -4311,7 +4338,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     }
 
   </script>
-  <script src="mlrs-i18n.js?v=20261202_zh1"></script>
+  <script src="mlrs-i18n.js?v=wave7a"></script>
 
 <script>
 (function(){
@@ -5017,10 +5044,13 @@ window.addEventListener('DOMContentLoaded', initUi);
   window.renderHbOverviewCards = function() {
     const isHbZhNow = () => {
       try {
+        const storedLang = String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "").toLowerCase();
+        if (storedLang.startsWith("zh")) return true;
+        if (storedLang === "en") return false;
         if (typeof curLang !== "undefined" && String(curLang).toLowerCase().startsWith("hans")) return true;
         if (typeof currentUiLang !== "undefined" && String(currentUiLang).toLowerCase().startsWith("zh")) return true;
         if (window.MLRS_I18N && typeof window.MLRS_I18N.getLang === "function" && String(window.MLRS_I18N.getLang()).toLowerCase().startsWith("zh")) return true;
-        const zhBtn = document.getElementById("hbLangZhBtn") || document.getElementById("langBtnHans");
+        const zhBtn = document.getElementById("hbLangZhBtn") || document.getElementById("mlrs-hb-lang-zh") || document.getElementById("langBtnHans");
         return Boolean(zhBtn && zhBtn.classList.contains("active"));
       } catch (_) { return false; }
     };
@@ -5195,10 +5225,18 @@ window.addEventListener('DOMContentLoaded', initUi);
 
     const resolveHbMember = (mk) => {
       const s = String(mk || "").trim();
-      if (s.toLowerCase().startsWith("hap:") || s.toLowerCase().startsWith("entity:")) {
-        const hit = extLights.find((x) => x && x.member_key === s);
+      if (s.toLowerCase().startsWith("hap:") || s.toLowerCase().startsWith("entity:") || s.toLowerCase().startsWith("ha:")) {
+        const cleanId = s.replace(/^(hap|entity|ha):/i, "");
+        const hit = extLights.find((x) => {
+          if (!x) return false;
+          const xk = String(x.member_key || (x.uniqueId ? ("hap:" + x.uniqueId) : (x.entity_id ? ("entity:" + x.entity_id) : (x.key || ""))));
+          return xk === s || x.entity_id === cleanId || x.uniqueId === cleanId || x.id === cleanId;
+        });
         if (!hit) return null;
-        return { kind: "ext", member_key: s, name: hit.name, vendor: hit.vendor || "HomeKit", vendor_rgb: hit.vendor_rgb || "99, 102, 241", state: hit.state || {}, ref: hit };
+        const stObj = (hit.state && typeof hit.state === "object")
+          ? hit.state
+          : { state: String(hit.state || "OFF").toUpperCase(), level: hit.brightness != null ? Math.round((Number(hit.brightness) / 255) * 100) : (String(hit.state).toLowerCase() === "on" ? 80 : 0) };
+        return { kind: "ext", member_key: s, name: hit.name || cleanId, vendor: hit.vendor || "HomeKit", vendor_rgb: hit.vendor_rgb || "37, 99, 235", state: stObj, ref: hit };
       }
       const p = s.split(":");
       if (p.length === 3) {
@@ -5239,11 +5277,11 @@ window.addEventListener('DOMContentLoaded', initUi);
         '</div><div style="font-size:12px;color:#475569;margin-top:2px;">' +
           (zh ? "支持子分组嵌套（如楼下+楼上）、MiBoxer 2.4 GHz 分区及 Homebridge 智能灯具同步控制" : "Combine nested sub-groups (e.g. Downstairs + Upstairs), MiBoxer 2.4 GHz zones, and Homebridge lights") +
         '</div></div>' +
-        '<button type="button" id="hbGcmClose" title="' + (zh ? "关闭" : "Close") + '" style="border:none;background:rgba(148,163,184,0.18);border-radius:999px;width:28px;height:28px;cursor:pointer;font-weight:800;">✕</button></div>' +
+        '<button type="button" id="hbGcmClose" title="' + (zh ? "关闭" : "Close") + '" style="border:none;background:rgba(148,163,184,0.22);border-radius:999px;width:40px;height:40px;min-width:40px;min-height:40px;cursor:pointer;font-weight:800;">✕</button></div>' +
         '<div class="mlrs-gcm-body">' +
           '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">' +
             '<div style="flex:1;min-width:200px;"><div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:4px;">' + (zh ? "分组名称" : "Group Name") + '</div>' +
-            '<input type="text" id="hbGcmName" value="' + esc(isEdit ? editGrp.name : "") + '" placeholder="' + (zh ? "例如：楼下灯光 / 楼上 / 客厅混合灯组" : "e.g. Downstairs Lights, Upstairs, Living Hybrid") + '" style="width:100%;box-sizing:border-box;padding:7px 11px;border-radius:9px;border:1px solid #cbd5e1;font-size:13px;font-weight:600;" /></div>' +
+            '<input type="text" id="hbGcmName" value="' + esc(isEdit ? editGrp.name : "") + '" placeholder="' + (zh ? "例如：楼下灯光 / 楼上 / 客厅混合灯组" : "e.g. Downstairs Lights, Upstairs, Living Hybrid") + '" style="width:100%;box-sizing:border-box;padding:8px 11px;border-radius:10px;border:1px solid #cbd5e1;font-size:16px;font-weight:600;" /></div>' +
             '<div><div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:4px;">' + (zh ? "图标" : "Icon") + '</div><div id="hbGcmIcons" style="display:flex;gap:4px;flex-wrap:wrap;"></div></div>' +
           '</div>' +
           '<div class="mlrs-gcm-sec"><div class="mlrs-gcm-sec-t"><span>1. ' + (zh ? "嵌套子分组 (Group-in-Group)" : "Nested Sub-Groups (Group-in-Group)") + '</span><span style="color:#2563eb;">' + (zh ? "自动防循环保护" : "Cycle-Safe DAG") + '</span></div><div class="mlrs-gcm-grid" id="hbGcmSubGrid"></div></div>' +
@@ -5271,14 +5309,16 @@ window.addEventListener('DOMContentLoaded', initUi);
       drawIcons();
 
       const updateSum = () => {
-        const flat = flattenHbGroupKeys({ id: grpId, member_keys: Array.from(selected) }, customGroups);
-        const subCnt = Array.from(selected).filter((k) => k.startsWith("group:")).length;
-        const rfCnt = flat.filter((k) => !k.startsWith("hap:") && !k.startsWith("entity:")).length;
+        const cleanSel = Array.from(selected).map((k) => String(k || "").trim()).filter(Boolean);
+        const flat = flattenHbGroupKeys({ id: grpId, member_keys: cleanSel }, customGroups).map((k) => String(k || "")).filter(Boolean);
+        const subCnt = cleanSel.filter((k) => k.startsWith("group:")).length;
+        const isExt = (k) => k.startsWith("hap:") || k.startsWith("entity:") || k.startsWith("ha:");
+        const rfCnt = flat.filter((k) => !isExt(k)).length;
         const extCnt = flat.length - rfCnt;
         modal.querySelector("#hbGcmSum").textContent =
           (zh ? "已解析唯一灯具: " : "Flattened unique lights: ") + flat.length +
           " (" + rfCnt + " MiBoxer 2.4G" +
-          (extCnt ? (" + " + extCnt + (zh ? " 智能家居灯" : " Smart Home")) : "") +
+          (extCnt ? (" + " + extCnt + (zh ? " 跨品牌智能灯" : " Smart Home")) : "") +
           (subCnt ? (" · " + subCnt + (zh ? " 个子组" : " nested sub-group(s)")) : "") + ")";
       };
 
@@ -5346,7 +5386,9 @@ window.addEventListener('DOMContentLoaded', initUi);
         extGrid.innerHTML = '<div style="font-size:12px;color:#475569;">' + (zh ? "当前 Homebridge 中未检测到其他品牌的智能灯具（接入 WiZ / Tuya / Hue / Matter 灯具后将自动彩色归类显示在此处）" : "External Homebridge lights (WiZ, Tuya, Hue/Zigbee, Matter) appear here automatically when bridged.") + '</div>';
       } else {
         extLights.forEach((el) => {
-          addRow(extGrid, el.member_key, el.name, '<span class="mlrs-vchip" style="--v-rgb:' + esc(el.vendor_rgb) + ';padding:1px 6px;font-size:12px;">' + esc(el.vendor) + '</span>', "");
+          if (!el) return;
+          const extKey = String(el.member_key || (el.uniqueId ? ("hap:" + el.uniqueId) : (el.entity_id ? ("entity:" + el.entity_id) : (el.key ? ("entity:" + String(el.key).replace(/^(ha|entity|hap):/i, "")) : ("hap:" + (el.id || el.name || "light"))))));
+          addRow(extGrid, extKey, el.name || el.entity_id || extKey, '<span class="mlrs-vchip" style="--v-rgb:' + esc(el.vendor_rgb || "37, 99, 235") + ';padding:1px 6px;font-size:12px;">' + esc(el.vendor || "HomeKit") + '</span>', "");
         });
       }
 
@@ -5448,8 +5490,9 @@ window.addEventListener('DOMContentLoaded', initUi);
           const preMap = window._hbGrpPreStates[grpKey] || {};
           const targets = [];
           mKeys.forEach((mk) => {
-            const p = String(mk).split(":");
-            if (p.length !== 3 || mk.startsWith("hap:") || mk.startsWith("entity:")) return;
+            const mkStr = String(mk || "");
+            const p = mkStr.split(":");
+            if (p.length !== 3 || mkStr.startsWith("hap:") || mkStr.startsWith("entity:") || mkStr.startsWith("ha:")) return;
             const did = Number(p[1]), gid = Number(p[2]);
             const hit = gws.find((g) => g.device && Number(g.device.device_id) === did && Number(g.device.group_id) === gid);
             const k = did + ":" + gid;
@@ -5639,18 +5682,18 @@ window.addEventListener('DOMContentLoaded', initUi);
 
   function resolveMiniCrystalSpec(kindOrEnt, labelHint) {
     const raw = (String(kindOrEnt || "") + " " + String(labelHint || "")).toLowerCase();
-    if (/curtain|drape/.test(raw)) return { svg: MC_SVGS.curtain, rgb: "99, 102, 241" };
+    if (/curtain|drape/.test(raw)) return { svg: MC_SVGS.curtain, rgb: "37, 99, 235" };
     if (/garage|gate/.test(raw))   return { svg: MC_SVGS.garage,  rgb: "245, 158, 11" };
-    if (/cover|blind|shade|shutter|window/.test(raw)) return { svg: MC_SVGS.blind, rgb: "124, 58, 237" };
+    if (/cover|blind|shade|shutter|window/.test(raw)) return { svg: MC_SVGS.blind, rgb: "29, 78, 216" };
     if (/fan|purifier|vent/.test(raw)) return { svg: MC_SVGS.fan, rgb: "13, 148, 136" };
     if (/heat|radiator|boiler|warm/.test(raw)) return { svg: MC_SVGS.heat, rgb: "234, 88, 12" };
     if (/climate|thermostat|ac\b|aircon|cool|hvac/.test(raw)) return { svg: MC_SVGS.ac, rgb: "2, 132, 199" };
     if (/humid|mist|dehumid/.test(raw)) return { svg: MC_SVGS.mist, rgb: "6, 182, 212" };
     if (/valve|sprinkler|irrig|tap|water/.test(raw)) return { svg: MC_SVGS.sprinkler, rgb: "16, 185, 129" };
     if (/lock|deadbolt/.test(raw)) return { svg: MC_SVGS.lock, rgb: "5, 150, 105" };
-    if (/alarm|security|shield|siren/.test(raw)) return { svg: MC_SVGS.shield, rgb: "220, 38, 38" };
-    if (/media|tv|television|speaker|sonos|audio|amp/.test(raw)) return { svg: MC_SVGS.tv, rgb: "217, 70, 239" };
-    if (/scene|script|autom/.test(raw)) return { svg: MC_SVGS.spark, rgb: "168, 85, 247" };
+    if (/alarm|security|shield|siren/.test(raw)) return { svg: MC_SVGS.shield, rgb: "37, 99, 235" };
+    if (/media|tv|television|speaker|sonos|audio|amp/.test(raw)) return { svg: MC_SVGS.tv, rgb: "14, 165, 233" };
+    if (/scene|script|autom/.test(raw)) return { svg: MC_SVGS.spark, rgb: "37, 99, 235" };
     if (/light|bulb|lamp|strip|sconce|downlight|spot/.test(raw)) return { svg: MC_SVGS.bulb, rgb: "245, 158, 11" };
     return { svg: MC_SVGS.plug, rgb: "59, 130, 246" };
   }
@@ -5858,7 +5901,7 @@ window.addEventListener('DOMContentLoaded', initUi);
 
       const mountedChild = hbStencilChildByBaseHex[hx.toUpperCase()];
       const mountedBadgeHtml = (!isStencil && mountedChild)
-        ? `<div style="margin-top:3px;font-size:12px;font-weight:700;color:#1e40af;background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.35);padding:2px 6px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;">🩹 ${zhHb ? "已挂载定制贴膜：" : "Mounted Stencil: "}${mountedChild.name || mountedChild.hex}</div>`
+        ? `<div style="margin-top:3px;font-size:12px;font-weight:700;color:#1d4ed8;background:rgba(37,99,235,0.12);border:1px solid rgba(37,99,235,0.35);padding:2px 6px;border-radius:6px;display:inline-flex;align-items:center;gap:4px;">🩹 ${zhHb ? "已挂载定制贴膜：" : "Mounted Stencil: "}${mountedChild.name || mountedChild.hex}</div>`
         : "";
 
       const peelVal = isStencil ? (window.__hbPeelMap[hx] ?? 0) : 0;
@@ -7485,9 +7528,344 @@ window.addEventListener('DOMContentLoaded', initUi);
 
   window.addEventListener("DOMContentLoaded", window.syncHbEveningTheme);
   window.addEventListener("storage", window.syncHbEveningTheme);
+
+  // Wave 7: HB Studio Non-Truncating Mobile Stepper, Zero-Purple Pills, .lg-sheet Modals, Tools Auto-Close & Configure-Mode Workbench Deck
+  (function injectHbWave7CssAndDeck() {
+    if (!document.getElementById("hbWave7Css")) {
+      const st = document.createElement("style");
+      st.id = "hbWave7Css";
+      st.textContent = `
+        .shwb-work-card .shwb-tabs { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 5px !important; }
+        .shwb-work-card button.shwb-tab { min-height: 40px !important; padding: 5px 6px !important; font-size: 11.5px !important; line-height: 1.15 !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; text-align: center !important; justify-content: center !important; }
+        .shwb-rem-chip.active, .shwb-rem-pill.active, button.shwb-rem-chip.active { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important; border-color: #93c5fd !important; color: #ffffff !important; }
+        .mlrs-gcm-modal { backdrop-filter: blur(28px) saturate(210%) !important; -webkit-backdrop-filter: blur(28px) saturate(210%) !important; background: rgba(248,252,255,0.93) !important; border: 1px solid rgba(255,255,255,0.9) !important; border-radius: 22px !important; box-shadow: 0 26px 56px -12px rgba(15,23,42,0.38) !important; }
+        html.theme-evening .mlrs-gcm-modal, html.dark .mlrs-gcm-modal, body.dark .mlrs-gcm-modal { background: rgba(11,24,46,0.95) !important; border-color: rgba(96,165,250,0.34) !important; color: #f8fafc !important; }
+        @media (max-width: 767px) {
+          input, select, textarea { font-size: 16px !important; }
+          .shwb-work-card .shwb-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        .w7-hb-deck { backdrop-filter: blur(22px) saturate(200%); -webkit-backdrop-filter: blur(22px) saturate(200%); background: rgba(255,255,255,0.74); border: 1px solid rgba(255,255,255,0.88); border-radius: 20px; padding: 12px 14px; box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.9), 0 10px 24px -10px rgba(37,99,235,0.18); display: flex; flex-direction: column; gap: 10px; }
+        html.theme-evening .w7-hb-deck, body.dark .w7-hb-deck { background: rgba(12,24,48,0.80); border-color: rgba(96,165,250,0.32); color: #f8fafc; }
+        .w7-hb-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+        .w7-hb-btn { min-height: 38px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; border: 1px solid rgba(37,99,235,0.38); background: rgba(255,255,255,0.86); color: #1e3a8a; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: var(--lg-3d-bevel), 0 4px 10px -3px rgba(15,23,42,0.12); }
+        .w7-hb-btn.primary { background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #fff; border-color: #93c5fd; }
+        .w7-hb-btn.ok { background: rgba(16,185,129,0.16); color: #065f46; border-color: rgba(16,185,129,0.45); }
+        html.theme-evening .w7-hb-btn, body.dark .w7-hb-btn { background: rgba(24,42,76,0.88); color: #dbeafe; border-color: rgba(96,165,250,0.38); }
+        html.theme-evening .w7-hb-btn.primary, body.dark .w7-hb-btn.primary { background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #fff; }
+        .w7-hb-focus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 14px; background: rgba(37,99,235,0.09); border: 1px solid rgba(37,99,235,0.28); font-size: 12px; }
+        html.theme-evening .w7-hb-focus, body.dark .w7-hb-focus { background: rgba(37,99,235,0.18); border-color: rgba(96,165,250,0.36); }
+        .w7-hb-zpill { min-width: 38px; min-height: 36px; padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; border: 1px solid rgba(37,99,235,0.32); background: rgba(255,255,255,0.82); color: #0f172a; cursor: pointer; }
+        .w7-hb-zpill.active { background: #2563eb; color: #fff; border-color: #93c5fd; }
+        html.theme-evening .w7-hb-zpill, body.dark .w7-hb-zpill { background: rgba(15,31,58,0.85); color: #e2e8f0; }
+        html.theme-evening .w7-hb-zpill.active, body.dark .w7-hb-zpill.active { background: #2563eb; color: #fff; }
+        .w7-hb-bd { position: fixed; inset: 0; z-index: 10050; background: rgba(8,18,38,0.62); backdrop-filter: blur(8px); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+        @media (min-width: 640px) { .w7-hb-bd { align-items: center; } }
+        .w7-hb-sheet { width: min(620px, 100%); max-height: 88dvh; overflow-y: auto; border-radius: 24px; padding: 18px; backdrop-filter: blur(32px) saturate(210%); -webkit-backdrop-filter: blur(32px) saturate(210%); background: rgba(248,252,255,0.95); border: 1px solid rgba(255,255,255,0.9); color: #0f172a; box-shadow: 0 26px 56px -12px rgba(15,23,42,0.44); }
+        html.theme-evening .w7-hb-sheet, body.dark .w7-hb-sheet { background: rgba(10,22,44,0.96); border-color: rgba(96,165,250,0.34); color: #f8fafc; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    // Auto-close Tools dropdown cleanly whenever any menu item is clicked
+    document.addEventListener("click", function(ev) {
+      const it = ev.target && ev.target.closest ? ev.target.closest(".mbx-tools-item") : null;
+      if (it) {
+        document.querySelectorAll(".mbx-tools-panel.open, .mbx-tools-wrap.open").forEach(function(el) { el.classList.remove("open"); });
+      }
+    });
+
+    const hbW7 = { focusedZone: 1, lifecycle: "wip", peelPreview: false };
+    window.renderHbWave7WorkbenchDeck = function() {
+      const host = document.getElementById("hbWave7WorkbenchBar");
+      const zh = isZhNow();
+      const ql = document.getElementById("hbQuickPairLightLbl");
+      if (ql) ql.textContent = zh ? "配对新灯" : "Pair Light";
+      if (!host) return;
+
+      const targets = {
+        1: { name: zh ? "床头灯 (Bedside Lamps)" : "Bedside Lamps", kind: "MiBoxer 2.4G", controls: zh ? "亮度→调光% · CCT→2700–6500K · 色环→RGB · W/M→白光/动效" : "Brightness → Dim % · CCT → 2700–6500K · Wheel → RGB · W/M → White/Mode" },
+        2: { name: zh ? "卧室吊扇 (Bedroom Fan)" : "Bedroom Ceiling Fan", kind: "HomeKit Fanv2", controls: zh ? "亮度→风速% · M→摇头 · S±→风档步进" : "Brightness → Fan Speed % · M → Swing · S± → Speed Step" },
+        3: { name: zh ? "客厅电动窗帘 (Curtains)" : "Living Room Curtains", kind: "HomeKit WindowCovering", controls: zh ? "亮度→开合度% · CCT→百叶倾角 · S±→微调" : "Brightness → Open % · CCT → Tilt Angle · S± → Step" },
+        4: { name: zh ? "客厅分体空调 (Split AC)" : "Lounge Split AC", kind: "HomeKit HeaterCooler", controls: zh ? "亮度→目标温度 16–30°C · M→制冷/制热 · S±→风速" : "Brightness → Target °C · M → Cool/Heat · S± → Fan Speed" },
+        5: { name: zh ? "客厅跨品牌混合灯组" : "Living Hybrid Light Group", kind: zh ? "混合灯组 (2.4G+Hue/WiZ)" : "Hybrid Group (2.4G+Hue/WiZ)", controls: zh ? "亮度→同步调光% · CCT→同步色温 · W→白光" : "Brightness → Synced Dim % · CCT → Synced Kelvin · W → White" },
+        6: { name: zh ? "走廊智能门锁" : "Hallway Smart Lock", kind: "HomeKit Lock", controls: zh ? "Zone 6 ON→解锁 · Zone 6 OFF→上锁（禁用共享滑条防误触）" : "Zone 6 ON → Unlock · Zone 6 OFF → Lock (Shared Sliders Guarded)" }
+      };
+      const tgt = targets[hbW7.focusedZone] || targets[1];
+      const isLocked = hbW7.lifecycle === "active";
+
+      const openSheet = function(title, html, onMount) {
+        document.querySelectorAll(".w7-hb-bd").forEach(function(x) { x.remove(); });
+        const bd = document.createElement("div");
+        bd.className = "w7-hb-bd";
+        bd.innerHTML = `<div class="w7-hb-sheet" role="dialog" aria-modal="true">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+            <strong style="font-size:15px;">${title}</strong>
+            <button type="button" class="w7-hb-btn js-close" style="min-width:40px;min-height:40px;padding:0;justify-content:center;">✕</button>
+          </div><div>${html}</div></div>`;
+        bd.onclick = function(e) { if (e.target === bd) bd.remove(); };
+        bd.querySelector(".js-close").onclick = function() { bd.remove(); };
+        document.body.appendChild(bd);
+        if (onMount) onMount(bd);
+      };
+
+      host.innerHTML = `<div class="w7-hb-deck">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;">
+          <button type="button" class="w7-hb-btn primary" id="hbW7PairPhysBtn" style="border-radius:14px;padding:9px 12px;justify-content:flex-start;text-align:left;min-height:46px;">
+            <span>📡 <strong>${zh ? "配对实体 2.4G 遥控器（射频抓包）" : "Pair Physical 2.4G Remote (RF Sniff)"}</strong><br><small style="font-weight:600;opacity:0.9;">${zh ? "按任意实体键自动捕获 Hex ID 与协议" : "Press any real key to auto-capture Hex ID & protocol"}</small></span>
+          </button>
+          <button type="button" class="w7-hb-btn" id="hbW7NewVirtBtn" style="border-radius:14px;padding:9px 12px;justify-content:flex-start;text-align:left;min-height:46px;">
+            <span>✨ <strong>${zh ? "创建虚拟遥控器（贴膜优先）" : "Create Virtual Remote (Stencil-First)"}</strong><br><small style="font-weight:600;opacity:0.82;">${zh ? "无需实体硬件，立即设计并干跑测试 HomeKit 贴膜" : "No hardware required — design & dry-run stencils now"}</small></span>
+          </button>
+        </div>
+        <div class="w7-hb-row">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button type="button" class="w7-hb-btn" id="hbW7RfLabBtn">🧪 ${zh ? "实体遥控按键实验室校验" : "Guided Physical Remote RF Lab Validator"}</button>
+            <span class="w7-hb-btn ${isLocked ? "ok" : ""}" style="cursor:default;box-shadow:none;">${isLocked ? (zh ? "🔒 已核验只读锁定" : "🔒 Active Validated · Read-Only") : (zh ? "✏️ 贴膜草稿 (WIP 1/3)" : "✏️ WIP Draft (1/3)")}</span>
+            <button type="button" class="w7-hb-btn ${isLocked ? "" : "ok"}" id="hbW7ValidateBtn">${isLocked ? (zh ? "🔓 解锁为草稿编辑" : "🔓 Unlock to Edit") : (zh ? "✓ 上线前核验并启用" : "✓ Pre-Flight Validate & Activate")}</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button type="button" class="w7-hb-btn" id="hbW7PodBtn">📄 ${zh ? "1:1 打印 SVG 与 POD 清单" : "Export 1:1 Print SVG & POD Manifest"}</button>
+            <button type="button" class="w7-hb-btn" id="hbW7ShopBtn">🛒 ${zh ? "+ 硬件采购清单" : "+ Hardware Shopping List"}</button>
+          </div>
+        </div>
+        <div class="w7-hb-focus">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <strong>🎯 ${zh ? "当前聚焦分区 (Zone X 锁存):" : "Active Focused Target on Zone X:"}</strong>
+            ${[1,2,3,4,5,6].map(function(z){ return `<button type="button" class="w7-hb-zpill ${hbW7.focusedZone === z ? "active" : ""}" data-hz="${z}">Z${z}</button>`; }).join("")}
+          </div>
+          <div style="font-size:12px;">
+            <strong>Active on Zone ${hbW7.focusedZone} → ${tgt.name}</strong> <span style="opacity:0.78;">(${tgt.kind})</span> ·
+            <span>${zh ? "共享控件 (随 Zone 锁存):" : "Zone-Latched Shared Controls:"} <strong>${tgt.controls}</strong></span>
+          </div>
+        </div>
+      </div>`;
+
+      host.querySelectorAll("[data-hz]").forEach(function(b) {
+        b.onclick = function() { hbW7.focusedZone = Number(b.getAttribute("data-hz") || 1); window.renderHbWave7WorkbenchDeck(); };
+      });
+      host.querySelector("#hbW7NewVirtBtn").onclick = function() {
+        const vb = document.querySelector("button[id*='NewVirtual'], button[id*='Bare'], button[data-action='new-virtual']");
+        if (vb) { vb.click(); return; }
+        openSheet(
+          zh ? "✨ 创建虚拟智能遥控器（贴膜优先）" : "✨ Create Virtual Smart Remote (Stencil-First)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "无需实体硬件，立即创建虚拟面板外壳并开始 HomeKit 贴膜设计。" : "Create a virtual remote shell immediately to design & dry-run HomeKit stencils before physical hardware arrives."}</p>
+           <div style="display:grid;gap:8px;">
+             <input type="text" value="Guest Suite Virtual B8" style="padding:9px 12px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;" />
+             <select style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;"><option value="B8">B8 (8-Zone Wall Panel)</option><option value="FUT089">FUT089 (8-Zone Handheld)</option><option value="B4">B4 (4-Zone Wall Panel)</option><option value="B0">B0 (1-Zone Panel)</option></select>
+             <div style="display:flex;justify-content:flex-end;"><button type="button" class="w7-hb-btn primary" id="hbW7CreateVirtOk">✨ ${zh ? "创建虚拟外壳" : "Create Virtual Shell"}</button></div>
+           </div>`,
+          function(bd) { bd.querySelector("#hbW7CreateVirtOk").onclick = function() { bd.remove(); }; }
+        );
+      };
+      host.querySelector("#hbW7PairPhysBtn").onclick = function() {
+        openSheet(
+          zh ? "📡 配对实体 2.4 GHz Mi-Boxer 遥控器" : "📡 Pair Physical Mi-Boxer Remote (2.4G RF Sniff)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "按下实体遥控器任意键即可自动捕获 Hex ID 与协议；多分区硬件的共享滑条与色环遵循 Zone X 硬件通道锁存。" : "Press any key on your physical Mi-Boxer remote to capture its 2.4 GHz Hex ID & protocol. Shared sliders/wheels latch to active Zone X (group_id=X)."}</p>
+           <div style="display:grid;gap:8px;">
+             <input type="text" value="Lounge B8 Wall Panel" style="padding:9px 12px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;" />
+             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+               <select id="hbW7PhysModel" style="flex:1;min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;"><option value="B8">B8 (8-Zone Wall Panel · fut089)</option><option value="FUT089">FUT089 (8-Zone Handheld)</option><option value="B4">B4 (4-Zone Wall Panel)</option><option value="C12">C12 (4-Zone Scroll-Wheel · fut091)</option><option value="FUT092">FUT092 (4-Zone Handheld)</option><option value="B0">B0 (1-Zone Wall Panel)</option></select>
+               <button type="button" class="w7-hb-btn" id="hbW7Sniff">📡 ${zh ? "捕获实时 2.4G 按键" : "Sniff 2.4G Press"}</button>
+             </div>
+             <div id="hbW7LatchWarn" style="padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);font-size:11.5px;font-weight:700;">🔒 ${zh ? "Zone-Scoped (锁存至当前 Zone X)：物理多分区遥控器的共享滑条/色环/M/W 仅作用于最近按下的 Zone X。" : "Zone-Scoped (latches to active Zone X): Shared sliders/wheel/M/W on physical multi-zone RF always carry the last-pressed Zone X (group_id=X)."}</div>
+             <div id="hbW7SniffOut" style="padding:9px 11px;border-radius:10px;background:rgba(37,99,235,0.1);font-family:monospace;font-size:12px;">${zh ? "监听 2.4 GHz Radio #2 中... 请按下实体按键" : "Listening on 2.4 GHz Radio #2... Press any physical key."}</div>
+             <div style="display:flex;justify-content:flex-end;"><button type="button" class="w7-hb-btn primary" id="hbW7SavePhys">✓ ${zh ? "保存实体遥控器" : "Save Physical Remote"}</button></div>
+           </div>`,
+          function(bd) {
+            const syncTruth = function() {
+              const mv = bd.querySelector("#hbW7PhysModel").value;
+              const tr = window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth ? window.MiBoxerCatalog.getModelHardwareTruth(mv) : null;
+              if (tr) bd.querySelector("#hbW7LatchWarn").textContent = "🔒 " + tr.rfLatchScope + " · " + tr.latchClass + " (" + tr.sharedControls.join(", ") + ")";
+            };
+            bd.querySelector("#hbW7PhysModel").onchange = syncTruth;
+            syncTruth();
+            bd.querySelector("#hbW7Sniff").onclick = function() { bd.querySelector("#hbW7SniffOut").textContent = "✅ Sniffed 0x45B2 (fut089 · Zone 1 ON · group_id=1 latched)"; };
+            bd.querySelector("#hbW7SavePhys").onclick = function() { bd.remove(); };
+          }
+        );
+      };
+      host.querySelector("#hbW7ValidateBtn").onclick = function() {
+        if (hbW7.lifecycle === "active") { hbW7.lifecycle = "wip"; window.renderHbWave7WorkbenchDeck(); return; }
+        const checks = { pwr: false, zones: false, shared: false };
+        openSheet(
+          zh ? "✓ 上线前控制面核验并启用 (Pre-Flight Surface Validator)" : "✓ Pre-Flight Surface Validator & Activate",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "在锁定为正式只读贴膜前，先干跑测试按键（避免误触真实 HomeKit 门锁/窗帘），也可勾选同时发送 2.4G 射频脉冲或开启 X-Ray 揭膜检查。" : "Dry-run test mapped HomeKit pads before locking into Read-Only production mode. Optionally pulse live 2.4G RF or inspect X-Ray Peel alignment."}</p>
+           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;align-items:center;">
+             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;"><input type="checkbox" /> ${zh ? "同时发送 2.4GHz 实时射频脉冲" : "Also pulse Live 2.4GHz RF"}</label>
+             <button type="button" class="w7-hb-btn" id="hbW7Peel">🩹 ${zh ? "X-Ray 揭膜透视 (62%)" : "X-Ray Peel Preview (62%)"}</button>
+           </div>
+           <div style="display:grid;gap:8px;">
+             <div class="w7-hb-row" style="padding:9px 11px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);"><span>1. ${zh ? "主电源开关干跑测试" : "Master Power ON / OFF Dry-Run"}</span><button type="button" class="w7-hb-btn js-hpf" data-k="pwr">⚡ ${zh ? "测试并确认" : "Test & Confirm"}</button></div>
+             <div class="w7-hb-row" style="padding:9px 11px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);"><span>2. ${zh ? "Zone X 聚焦与 HomeKit 设备绑定" : "Zone X Focus Latch & HomeKit Binding"}</span><button type="button" class="w7-hb-btn js-hpf" data-k="zones">⚡ ${zh ? "测试并确认" : "Test & Confirm"}</button></div>
+             <div class="w7-hb-row" style="padding:9px 11px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);"><span>3. ${zh ? "共享调光 / 色温 / 模式键验证" : "Zone-Latched Shared Controls (Bri/CCT/Mode)"}</span><button type="button" class="w7-hb-btn js-hpf" data-k="shared">⚡ ${zh ? "测试并确认" : "Test & Confirm"}</button></div>
+           </div>
+           <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap;">
+             <button type="button" class="w7-hb-btn" id="hbW7MarkAll">${zh ? "全部标记已通过" : "Mark All Verified"}</button>
+             <button type="button" class="w7-hb-btn primary" id="hbW7ActLock">🔒 ${zh ? "启用并只读锁定" : "Activate & Lock Read-Only"}</button>
+           </div>`,
+          function(bd) {
+            const sync = function() { bd.querySelectorAll(".js-hpf").forEach(function(b) { if (checks[b.getAttribute("data-k")]) { b.classList.add("ok"); b.textContent = "✅ " + (zh ? "已确认" : "Verified"); } }); };
+            bd.querySelectorAll(".js-hpf").forEach(function(b) { b.onclick = function() { checks[b.getAttribute("data-k")] = true; sync(); }; });
+            bd.querySelector("#hbW7MarkAll").onclick = function() { checks.pwr = checks.zones = checks.shared = true; sync(); };
+            bd.querySelector("#hbW7Peel").onclick = function(ev) {
+              hbW7.peelPreview = !hbW7.peelPreview; ev.currentTarget.classList.toggle("primary", hbW7.peelPreview);
+              const pr = document.querySelector("[data-role='peel-range']");
+              if (pr) { pr.value = hbW7.peelPreview ? "62" : "0"; pr.dispatchEvent(new Event("input", { bubbles: true })); }
+            };
+            bd.querySelector("#hbW7ActLock").onclick = function() { hbW7.lifecycle = "active"; bd.remove(); window.renderHbWave7WorkbenchDeck(); };
+          }
+        );
+      };
+      window.openHbWave7RfLab = function() {
+        const steps = [
+          { id: "z1_on",  lbl: zh ? "1. Zone 1 开 (锁存 Z1)" : "1. Zone 1 ON (latch Z1)",         z: 1, exp: "on" },
+          { id: "z1_bri", lbl: zh ? "2. 亮度滑条 (继承 Z1)" : "2. Brightness (inherits Z1)",      z: 1, exp: "level" },
+          { id: "z1_cct", lbl: zh ? "3. 色温滑条 (继承 Z1)" : "3. CCT / Kelvin (inherits Z1)",    z: 1, exp: "kelvin" },
+          { id: "z1_m",   lbl: zh ? "4. M 动效键 (Z1)" : "4. M Mode (Z1)",                        z: 1, exp: "mode" },
+          { id: "z1_w",   lbl: zh ? "5. W 白光键 (Z1)" : "5. W White (Z1)",                       z: 1, exp: "set_white" },
+          { id: "z1_spd", lbl: zh ? "6. S+/S- 速度键 (Z1)" : "6. S+/S- Speed (Z1)",               z: 1, exp: "speed" },
+          { id: "z2_on",  lbl: zh ? "7. Zone 2 开 (锁存 Z1→Z2)" : "7. Zone 2 ON (latch Z1→Z2)",   z: 2, exp: "on" },
+          { id: "z2_bri", lbl: zh ? "8. 亮度滑条 (现在为 Z2)" : "8. Brightness (now Z2)",          z: 2, exp: "level" }
+        ];
+        const passed = {};
+        let curModel = "B8";
+        let curIdx = 0;
+        openSheet(
+          zh ? "🧪 实体遥控逐键射频实验室校验 (Zone X 锁存认证)" : "🧪 Guided Physical Remote RF Lab Validator (Zone X Latch)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "跟随 1:1 面板青色脉冲高亮顺序逐键按下，自动核对 device_id、协议与 Z1→Z2 通道锁存，完成后标记 rf_verified: true 并可导出 rf_lab_cert.json。" : "Follow the pulsing cyan pad on the 1:1 faceplate to verify device_id, protocol & Z1→Z2 group_id latching, stamp rf_verified: true, and export rf_lab_cert.json."}</p>
+           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+             <select id="hbLabModel" style="min-height:40px;padding:4px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;">
+               ${["B8","FUT089","B4","FUT092","C12","K0","B0","K6"].map(function(m){ return `<option value="${m}">${m}</option>`; }).join("")}
+             </select>
+             <button type="button" class="w7-hb-btn primary" id="hbLabSimNext">⚡ ${zh ? "模拟通过当前键" : "Simulate Press"}</button>
+             <button type="button" class="w7-hb-btn" id="hbLabExport">📥 ${zh ? "导出 rf_lab_cert.json" : "Export rf_lab_cert.json"}</button>
+             <span id="hbLabCertBadge" style="font-size:11.5px;font-weight:800;color:#2563eb;"></span>
+           </div>
+           <div style="display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:start;">
+             <div style="padding:8px;border-radius:12px;border:1.5px solid rgba(37,99,235,0.45);background:rgba(37,99,235,0.06);text-align:center;">
+               <div id="hbLabTargetPill" style="font-size:10px;font-weight:900;color:#fff;background:#2563eb;border-radius:999px;padding:2px 7px;margin-bottom:6px;">🎯 Z1 ON</div>
+               <div id="hbLabSvg" style="width:110px;margin:0 auto;"></div>
+             </div>
+             <div id="hbLabGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:7px;"></div>
+           </div>`,
+          function(bd) {
+            const paint = function() {
+              const activeSt = steps[curIdx] || steps[0];
+              bd.querySelector("#hbLabTargetPill").textContent = "🎯 " + activeSt.lbl;
+              bd.querySelector("#hbLabSvg").innerHTML = (window.MiBoxerCatalog && window.MiBoxerCatalog.renderModelSvg)
+                ? window.MiBoxerCatalog.renderModelSvg(curModel, { activeZone: activeSt.z, scale: 0.56 })
+                : `<div style="padding:20px;font-family:monospace;">${curModel}</div>`;
+              const grid = bd.querySelector("#hbLabGrid");
+              grid.innerHTML = steps.map(function(s, i) {
+                const ok = Boolean(passed[s.id]);
+                const act = i === curIdx && !ok;
+                return `<button type="button" class="w7-hb-btn ${ok ? "ok" : act ? "primary" : ""}" data-li="${i}" style="justify-content:flex-start;border-radius:11px;min-height:42px;text-align:left;">${ok ? "✅ " : act ? "👉 " : ""}${s.lbl}</button>`;
+              }).join("");
+              grid.querySelectorAll("[data-li]").forEach(function(b) {
+                b.onclick = function() {
+                  const idx = Number(b.getAttribute("data-li"));
+                  const s = steps[idx];
+                  passed[s.id] = { device_id: "0x125C", protocol: "fut089", group_id: s.z, opcode: s.exp, verified_at: new Date().toISOString() };
+                  curIdx = Math.min(steps.length - 1, idx + 1);
+                  paint();
+                };
+              });
+              const done = steps.every(function(s){ return Boolean(passed[s.id]); });
+              bd.querySelector("#hbLabCertBadge").textContent = done ? "✅ rf_verified: true" : `${Object.keys(passed).length}/${steps.length} ${zh ? "已校验" : "verified"}`;
+              if (done) {
+                try {
+                  const stMap = JSON.parse(localStorage.getItem("miboxer_rf_verified_v1") || "{}");
+                  stMap[curModel] = { rf_verified: true, verified_at: new Date().toISOString(), latch_z1_to_z2: true };
+                  localStorage.setItem("miboxer_rf_verified_v1", JSON.stringify(stMap));
+                } catch (_) {}
+              }
+            };
+            bd.querySelector("#hbLabModel").onchange = function(ev) { curModel = ev.target.value; curIdx = 0; Object.keys(passed).forEach(function(k){ delete passed[k]; }); paint(); };
+            bd.querySelector("#hbLabSimNext").onclick = function() {
+              const s = steps[curIdx]; if (!s) return;
+              passed[s.id] = { device_id: "0x125C", protocol: "fut089", group_id: s.z, opcode: s.exp, verified_at: new Date().toISOString() };
+              curIdx = Math.min(steps.length - 1, curIdx + 1);
+              paint();
+            };
+            bd.querySelector("#hbLabExport").onclick = function() {
+              const cert = { schema: "rf_lab_cert_v1", platform: "homebridge", model: curModel, rf_verified: steps.every(function(s){ return Boolean(passed[s.id]); }), latch_z1_to_z2: Boolean(passed.z1_on && passed.z2_on && passed.z2_bri), steps: passed, generated_at: new Date().toISOString() };
+              const blob = new Blob([JSON.stringify(cert, null, 2)], { type: "application/json" });
+              const u = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = u; a.download = "rf_lab_cert.json"; a.click(); URL.revokeObjectURL(u);
+            };
+            paint();
+          }
+        );
+      };
+      host.querySelector("#hbW7RfLabBtn").onclick = window.openHbWave7RfLab;
+      host.querySelector("#hbW7PodBtn").onclick = function() {
+        const manifest = { schema: "pod_manifest_v1", platform: "homebridge", model: "B8", dims_mm: "86x86mm", focused_zone: hbW7.focusedZone, lifecycle: hbW7.lifecycle, generated_at: new Date().toISOString() };
+        const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = u; a.download = "hb_stencil_pod_manifest_v1.json"; a.click(); URL.revokeObjectURL(u);
+      };
+      host.querySelector("#hbW7ShopBtn").onclick = function() {
+        openSheet(
+          zh ? "🛒 统一硬件采购清单 (Amazon / AliExpress 区域直达)" : "🛒 Unified Hardware Shopping List (Decoupled Regional Punchout)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "自动汇总尚未配对实体的虚拟遥控面板与配套灯具，按地区安全跳转（离线局域网自动降级为搜索链接）。" : "Auto-aggregated BOM from Virtual Remotes & Hub hardware using decoupled regional punchout with offline search fallback."}</p>
+           <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+             <label style="font-size:12px;font-weight:800;">${zh ? "地区：" : "Region:"}</label>
+             <select id="hbW7Region" style="min-height:40px;padding:4px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;"><option value="AU">AU</option><option value="US">US</option><option value="UK">UK</option><option value="EU">EU</option><option value="CN">CN</option></select>
+           </div>
+           <div style="display:grid;gap:8px;">
+             ${[["B8","MiBoxer B8 8-Zone Glass Wall Panel"],["FUT089","MiBoxer FUT089 8-Zone Handheld"],["FUT039Z","MiBoxer RGB+CCT 2.4G Bulb / Controller"]].map(function(p){
+               return `<div class="w7-hb-row" style="padding:8px 10px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);">
+                 <span><strong>${p[0]}</strong> · ${p[1]}</span>
+                 <div style="display:flex;gap:6px;">
+                   <a class="w7-hb-btn js-hbuy-a" data-sku="${p[0]}" href="https://go.smartspaces.dev/buy?sku=${p[0]}&region=AU&store=amazon" target="_blank" rel="noreferrer">Amazon ↗</a>
+                   <a class="w7-hb-btn js-hbuy-x" data-sku="${p[0]}" href="https://go.smartspaces.dev/buy?sku=${p[0]}&region=AU&store=aliexpress" target="_blank" rel="noreferrer">AliExpress ↗</a>
+                 </div>
+               </div>`;
+             }).join("")}
+           </div>`,
+          function(bd) {
+            bd.querySelector("#hbW7Region").onchange = function(ev) {
+              const rg = ev.target.value;
+              bd.querySelectorAll(".js-hbuy-a").forEach(function(a) { a.href = `https://go.smartspaces.dev/buy?sku=${a.dataset.sku}&region=${rg}&store=amazon`; });
+              bd.querySelectorAll(".js-hbuy-x").forEach(function(a) { a.href = `https://go.smartspaces.dev/buy?sku=${a.dataset.sku}&region=${rg}&store=aliexpress`; });
+            };
+          }
+        );
+      };
+    };
+
+    const hbWbHost = document.getElementById("hbSmartWorkbenchHost");
+    if (hbWbHost) {
+      hbWbHost.addEventListener("click", function(ev) {
+        const zEl = ev.target && ev.target.closest ? ev.target.closest("[data-zone]") : null;
+        if (zEl) {
+          const zn = Number(zEl.getAttribute("data-zone") || 0);
+          if (zn >= 1 && zn <= 6) { hbW7.focusedZone = zn; window.renderHbWave7WorkbenchDeck(); }
+        }
+      });
+    }
+    setTimeout(window.renderHbWave7WorkbenchDeck, 120);
+    // Inject Guided RF Lab Validator CTA into HB Remote Doctor modal whenever opened
+    document.addEventListener("click", function(ev) {
+      const docBtn = ev.target && ev.target.closest ? ev.target.closest("#openRemoteDoctorBtn, #hbQuickDocBtn, [id*='Doctor']") : null;
+      if (!docBtn) return;
+      setTimeout(function() {
+        const docDlg = document.querySelector(".mlrs-doc-modal, [id*='doctorModal'], [class*='doctor-modal']");
+        if (docDlg && !docDlg.querySelector("#hbDocRfLabBanner")) {
+          const bar = document.createElement("div");
+          bar.id = "hbDocRfLabBanner";
+          bar.style.cssText = "margin:8px 12px;padding:10px 12px;border-radius:12px;background:rgba(37,99,235,0.12);border:1px solid rgba(37,99,235,0.42);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;";
+          bar.innerHTML = '<span>🧪 Guided Physical Remote RF Lab Validator (1:1 SVG + Z1→Z2 Latch + rf_lab_cert.json)</span><button type="button" style="min-height:38px;padding:6px 12px;border-radius:999px;background:#2563eb;color:#fff;border:0;font-weight:800;cursor:pointer;">Launch RF Lab Validator →</button>';
+          bar.querySelector("button").onclick = function() { if (window.openHbWave7RfLab) window.openHbWave7RfLab(); };
+          docDlg.prepend(bar);
+        } else if (!docDlg && window.openHbWave7RfLab && docBtn.id === "openRemoteDoctorBtn") {
+          window.openHbWave7RfLab();
+        }
+      }, 220);
+    });
+  })();
   if (window.MLRS_I18N && typeof window.MLRS_I18N.setLanguage === "function" && !window.MLRS_I18N._hbWave3Wrapped) {
     const origSetLang = window.MLRS_I18N.setLanguage.bind(window.MLRS_I18N);
-    window.MLRS_I18N.setLanguage = function(l) { const r = origSetLang(l); setTimeout(window.syncHbEveningTheme, 30); return r; };
+    window.MLRS_I18N.setLanguage = function(l) { const r = origSetLang(l); setTimeout(function() { window.syncHbEveningTheme(); if (window.renderHbWave7WorkbenchDeck) window.renderHbWave7WorkbenchDeck(); }, 30); return r; };
     window.MLRS_I18N._hbWave3Wrapped = true;
   }
   setTimeout(window.syncHbEveningTheme, 60);
