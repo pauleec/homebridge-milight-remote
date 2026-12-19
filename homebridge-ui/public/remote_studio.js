@@ -1,3 +1,148 @@
+// [MLRS_QR_IDLE_SOCKET_GUARD_V1]
+// Closes persistent SSE streams & pauses background GET polls 5s after mobile screen lock (visibilitychange)
+// so idle QR guest phones in pockets do not starve the ESP32's 6-8 lwIP socket pool. Stateless POST taps fire immediately.
+;(function installMlrsQrIdleSocketGuard(global) {
+  if (!global || global.__mlrsSocketGuard || typeof document === "undefined") return;
+  const SLEEP_DELAY_MS = 5000;
+  let sleepTimer = null;
+  const trackedES = new Set();
+
+  const state = {
+    sleeping: false,
+    hiddenSince: 0,
+    closedStreams: 0,
+    suppressedPolls: 0,
+    wakeCount: 0
+  };
+
+  // 1. Track EventSource instances so we can cleanly close on sleep & reopen on wake
+  if (typeof global.EventSource === "function" && !global.EventSource.__mlrsWrapped) {
+    const NativeES = global.EventSource;
+    function ManagedEventSource(url, dict) {
+      const entry = { url, dict, es: null, listeners: [], closedByUser: false };
+      function connect() {
+        if (entry.closedByUser) return;
+        const inst = new NativeES(url, dict);
+        entry.es = inst;
+        entry.listeners.forEach(([type, fn, opts]) => inst.addEventListener(type, fn, opts));
+        inst.onmessage = entry.onmessage || null;
+        inst.onerror   = entry.onerror || null;
+        inst.onopen    = entry.onopen || null;
+      }
+      connect();
+      entry.reconnect = connect;
+      trackedES.add(entry);
+
+      return {
+        get readyState() { return entry.es ? entry.es.readyState : 2; },
+        get url() { return url; },
+        set onmessage(fn) { entry.onmessage = fn; if (entry.es) entry.es.onmessage = fn; },
+        get onmessage() { return entry.onmessage; },
+        set onerror(fn) { entry.onerror = fn; if (entry.es) entry.es.onerror = fn; },
+        get onerror() { return entry.onerror; },
+        set onopen(fn) { entry.onopen = fn; if (entry.es) entry.es.onopen = fn; },
+        get onopen() { return entry.onopen; },
+        addEventListener(type, fn, opts) {
+          entry.listeners.push([type, fn, opts]);
+          if (entry.es) entry.es.addEventListener(type, fn, opts);
+        },
+        removeEventListener(type, fn, opts) {
+          entry.listeners = entry.listeners.filter(x => !(x[0] === type && x[1] === fn));
+          if (entry.es) entry.es.removeEventListener(type, fn, opts);
+        },
+        close() {
+          entry.closedByUser = true;
+          trackedES.delete(entry);
+          if (entry.es) entry.es.close();
+        }
+      };
+    }
+    ManagedEventSource.__mlrsWrapped = true;
+    ManagedEventSource.CONNECTING = 0;
+    ManagedEventSource.OPEN = 1;
+    ManagedEventSource.CLOSED = 2;
+    global.EventSource = ManagedEventSource;
+  }
+
+  // 2. Wrap global.fetch: NEVER block POST/PUT/DELETE commands; short-circuit background GET state polls while sleeping
+  if (typeof global.fetch === "function" && !global.fetch.__mlrsWrapped) {
+    const nativeFetch = global.fetch.bind(global);
+    const POLL_RE = /\/(?:settings|gateways|remotes|studio\/remotes|about|overview_data|hub_dashboard|milight_remote_studio\/state)(?:\?|$)/i;
+    const wrappedFetch = function(input, init) {
+      const method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+      if (method !== "GET" && method !== "HEAD") {
+        // Stateless command tap -> wake immediately and pass straight through!
+        if (state.sleeping) wakeUp("command_post");
+        return nativeFetch(input, init);
+      }
+      const urlStr = typeof input === "string" ? input : String((input && input.url) || "");
+      if (state.sleeping && POLL_RE.test(urlStr)) {
+        state.suppressedPolls++;
+        return Promise.resolve(new Response(JSON.stringify({ _mlrs_sleeping: true }), {
+          status: 202,
+          headers: { "Content-Type": "application/json" }
+        }));
+      }
+      return nativeFetch(input, init);
+    };
+    wrappedFetch.__mlrsWrapped = true;
+    global.fetch = wrappedFetch;
+  }
+
+  function enterSleep() {
+    if (state.sleeping || document.visibilityState === "visible") return;
+    state.sleeping = true;
+    trackedES.forEach((entry) => {
+      if (entry.es && entry.es.readyState !== 2) {
+        try { entry.es.close(); state.closedStreams++; } catch (_) {}
+        entry.es = null;
+      }
+    });
+    try { global.dispatchEvent(new CustomEvent("mlrs:socket-sleep")); } catch (_) {}
+  }
+
+  function wakeUp(reason) {
+    if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
+    if (!state.sleeping) return;
+    state.sleeping = false;
+    state.hiddenSince = 0;
+    state.wakeCount++;
+    // Stagger SSE reconnects (100-350ms) so waking phones do not stampede ESP32 sockets
+    const jitter = 100 + Math.floor(Math.random() * 250);
+    setTimeout(() => {
+      if (state.sleeping) return;
+      trackedES.forEach((entry) => {
+        if (!entry.closedByUser && !entry.es) {
+          try { entry.reconnect(); } catch (_) {}
+        }
+      });
+      try { global.dispatchEvent(new CustomEvent("mlrs:socket-wake", { detail: { reason } })); } catch (_) {}
+    }, jitter);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      state.hiddenSince = Date.now();
+      if (sleepTimer) clearTimeout(sleepTimer);
+      sleepTimer = setTimeout(enterSleep, SLEEP_DELAY_MS);
+    } else {
+      wakeUp("visibility_visible");
+    }
+  }, { passive: true });
+
+  global.addEventListener("pagehide", () => {
+    if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
+    state.hiddenSince = Date.now();
+    enterSleep();
+  }, { passive: true });
+
+  global.addEventListener("pageshow", () => wakeUp("pageshow"), { passive: true });
+  global.addEventListener("pointerdown", () => { if (state.sleeping) wakeUp("pointerdown"); }, { passive: true });
+  global.addEventListener("touchstart", () => { if (state.sleeping) wakeUp("touchstart"); }, { passive: true });
+
+  global.__mlrsSocketGuard = state;
+})(typeof window !== "undefined" ? window : globalThis);
+
 /* === MIBOXER_KINETIC_TILES_AND_GESTURE_FX_START === */
 (function initMiBoxerKineticTiles(global) {
   if (global.MiBoxerKineticTiles) return;
@@ -72,12 +217,12 @@
     .mbx-kin-cct { animation: mbxCctShift 3.2s ease-in-out infinite; }
     .mbx-kin-chv-up { animation: mbxChevronUp 1.3s ease-in-out infinite; }
     .mbx-kin-chv-dn { animation: mbxChevronDn 1.3s ease-in-out infinite; }
-    .shwb-slot-row.mbx-slot-ping { animation: mbxSlotFlash 0.75s ease-out; border-color: #0284c7 !important; }
+    .shwb-slot-row.mbx-slot-ping { animation: mbxSlotFlash 0.75s ease-out; border-color: #0369a1 !important; }
 
     /* Clean Studio Ocean-Teal Theme Override for Hybrid Remotes (eliminates heavy Homebridge-orange flood!) */
     .shwb-wrap button.shwb-rchip.role-hybrid { background: #f0fdfa !important; border: 1.5px solid #2dd4bf !important; color: #115e59 !important; }
     .shwb-rchip.role-hybrid .shwb-rdot { background: #0d9488 !important; }
-    .shwb-wrap button.shwb-rchip.role-hybrid.active { background: linear-gradient(135deg, #0284c7, #0d9488) !important; border: 2px solid #0f766e !important; color: #ffffff !important; box-shadow: 0 4px 12px rgba(13,148,136,0.28) !important; }
+    .shwb-wrap button.shwb-rchip.role-hybrid.active { background: linear-gradient(135deg, #0369a1, #0d9488) !important; border: 2px solid #0f766e !important; color: #ffffff !important; box-shadow: 0 4px 12px rgba(13,148,136,0.28) !important; }
     .shwb-kbadge.role-hybrid { background: #f0fdfa !important; color: #0f766e !important; border-color: #5eead4 !important; }
 
     /* === CRYSTAL_3D_SURFACE_POLISH_V1 === */
@@ -124,8 +269,8 @@
     }
     .shwb-wrap button.shwb-rchip.role-virt_pure,
     .shwb-wrap button.shwb-rchip.role-stencil_virt {
-      background: radial-gradient(130% 130% at 10% 10%, rgba(168,85,247,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;
-      border: 1px solid rgba(168,85,247,0.38) !important;
+      background: radial-gradient(130% 130% at 10% 10%, rgba(30, 64, 175,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;
+      border: 1px solid rgba(30, 64, 175,0.38) !important;
       color: #6b21a8 !important;
     }
     .shwb-wrap button.shwb-rchip.role-zone_master {
@@ -141,7 +286,7 @@
     .shwb-wrap button.shwb-rchip.role-phys_relay.active {
       background:
         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),
-        linear-gradient(135deg, #0284c7 0%, #0d9488 100%) !important;
+        linear-gradient(135deg, #0369a1 0%, #0d9488 100%) !important;
       border: 1px solid rgba(125,211,252,0.65) !important;
       border-bottom: 2px solid #0f5257 !important;
       color: #ffffff !important;
@@ -155,12 +300,12 @@
     .shwb-wrap button.shwb-rchip.role-stencil_phys.active {
       background:
         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),
-        linear-gradient(135deg, #6366f1 0%, #9333ea 100%) !important;
+        linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%) !important;
       border: 1px solid rgba(216,180,254,0.65) !important;
       border-bottom: 2px solid #4c1d95 !important;
       color: #ffffff !important;
       box-shadow:
-        0 8px 20px -5px rgba(124,58,237,0.40),
+        0 8px 20px -5px rgba(30, 64, 175,0.40),
         inset 0 1px 1px rgba(255,255,255,0.48) !important;
     }
 
@@ -183,7 +328,7 @@
       background:
         radial-gradient(130% 140% at 10% 0%, rgba(14,165,233,0.20) 0%, rgba(20,184,166,0.08) 60%, rgba(255,255,255,0.96) 100%) !important;
       border: 1.5px solid rgba(14,165,233,0.62) !important;
-      border-bottom: 2.5px solid #0284c7 !important;
+      border-bottom: 2.5px solid #0369a1 !important;
       color: #0f172a !important;
       box-shadow:
         0 6px 16px -4px rgba(2,132,199,0.22),
@@ -212,8 +357,8 @@
       border-color: rgba(14,165,233,0.52) !important;
     }
     .shwb-slot-row.mapped-virt {
-      background: radial-gradient(130% 130% at 6% 10%, rgba(217,70,239,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;
-      border-color: rgba(217,70,239,0.48) !important;
+      background: radial-gradient(130% 130% at 6% 10%, rgba(30, 64, 175,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;
+      border-color: rgba(30, 64, 175,0.48) !important;
     }
 
     /* 5. Buttons ('Map Control', 'Edit Stencil', '+ New Virtual Remote', Zone Pills): Translucent Crystal Bevel! */
@@ -250,7 +395,7 @@
     }
     .shwb-slot-row button.shwb-btn.primary-role:hover:not(:disabled) {
       background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;
-      border-color: #0284c7 !important;
+      border-color: #0369a1 !important;
       color: #ffffff !important;
       box-shadow:
         0 5px 14px -3px rgba(14,165,233,0.38),
@@ -262,7 +407,7 @@
     .shwb-wrap button.shwb-btn.primary-teal, .shwb-wrap button.shwb-btn.primary-indigo {
       background:
         radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0) 50%),
-        linear-gradient(180deg, #14b8a6 0%, #0284c7 100%) !important;
+        linear-gradient(180deg, #14b8a6 0%, #0369a1 100%) !important;
       border: 1px solid rgba(125,211,252,0.55) !important;
       border-bottom: 2px solid #075985 !important;
       color: #ffffff !important;
@@ -289,7 +434,7 @@
       font-weight: 800 !important;
     }
     .shwb-wrap button.shwb-zpill.active {
-      background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%) !important;
+      background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%) !important;
       border-color: #0369a1 !important;
       border-bottom: 2px solid #075985 !important;
       color: #ffffff !important;
@@ -478,7 +623,7 @@
           '<path d="M19.8 16.5A9 9 0 0 1 12 21" stroke="#10b981" stroke-width="3.2" stroke-linecap="round"/>' +
           '<path d="M12 21a9 9 0 0 1-7.8-4.5" stroke="#06b6d4" stroke-width="3.2" stroke-linecap="round"/>' +
           '<path d="M4.2 16.5a9 9 0 0 1 0-9" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round"/>' +
-          '<path d="M4.2 7.5A9 9 0 0 1 12 3" stroke="#d946ef" stroke-width="3.2" stroke-linecap="round"/></g>' +
+          '<path d="M4.2 7.5A9 9 0 0 1 12 3" stroke="#1e40af" stroke-width="3.2" stroke-linecap="round"/></g>' +
           '<circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.22"/></svg>';
       case "cct_wave":
         return '<svg class="mbx-kin-cct" viewBox="0 0 24 24" fill="none">' +
@@ -539,7 +684,7 @@
     const arc = document.createElementNS(SVG_NS, "circle");
     arc.setAttribute("r", "14");
     arc.setAttribute("fill", "none");
-    arc.setAttribute("stroke", "#0284c7");
+    arc.setAttribute("stroke", "#0369a1");
     arc.setAttribute("stroke-width", "3");
     arc.setAttribute("stroke-linecap", "round");
     arc.setAttribute("stroke-dasharray", "88");
@@ -568,9 +713,9 @@
 
     const cfgMap = {
       single_tap: { rings: 1, colors: ["#06b6d4"], badge: "1\u00d7" },
-      double_tap: { rings: 2, colors: ["#d946ef", "#06b6d4"], badge: "2\u00d7 DOUBLE" },
-      triple_tap: { rings: 3, colors: ["#a855f7", "#ec4899", "#10b981"], badge: "3\u00d7 TRIPLE \u2728" },
-      long_hold:  { rings: 2, colors: ["#0284c7", "#7c3aed"], badge: "HOLD \u26a1" }
+      double_tap: { rings: 2, colors: ["#1e40af", "#06b6d4"], badge: "2\u00d7 DOUBLE" },
+      triple_tap: { rings: 3, colors: ["#1e40af", "#ec4899", "#10b981"], badge: "3\u00d7 TRIPLE \u2728" },
+      long_hold:  { rings: 2, colors: ["#0369a1", "#1e3a8a"], badge: "HOLD \u26a1" }
     };
     const spec = cfgMap[gesture] || cfgMap.single_tap;
 
@@ -904,7 +1049,7 @@
       b.setAttribute('data-lang-code', code);
       const active = currentLang === code;
       b.style.cssText = 'border:none;cursor:pointer;padding:5px 9px;font-size:11px;font-weight:800;transition:all 0.15s;' +
-        (active ? 'background:#0284c7;color:#ffffff;' : 'background:transparent;color:inherit;opacity:0.82;');
+        (active ? 'background:#0369a1;color:#ffffff;' : 'background:transparent;color:inherit;opacity:0.82;');
       b.textContent = label;
       b.onclick = (ev) => {
         ev.preventDefault();
@@ -922,7 +1067,7 @@
     if (!rootNode || !rootNode.querySelectorAll) return;
     rootNode.querySelectorAll('[data-mlrs-lang-sw="1"] [data-lang-code]').forEach((b) => {
       const active = b.getAttribute('data-lang-code') === currentLang;
-      b.style.background = active ? '#0284c7' : 'transparent';
+      b.style.background = active ? '#0369a1' : 'transparent';
       b.style.color = active ? '#ffffff' : 'inherit';
       b.style.opacity = active ? '1' : '0.82';
     });
@@ -1036,12 +1181,12 @@
         --mlrs-accent: #f59e0b !important;
       }
       :root[data-mlrs-tier="hb"] {
-        --mlrs-primary: #7c3aed !important;
-        --mlrs-primary-hover: #6d28d9 !important;
-        --mlrs-accent: #8b5cf6 !important;
+        --mlrs-primary: #1e3a8a !important;
+        --mlrs-primary-hover: #172554 !important;
+        --mlrs-accent: #1e40af !important;
       }
       :root[data-mlrs-tier="ha"] {
-        --mlrs-primary: #0284c7 !important;
+        --mlrs-primary: #0369a1 !important;
         --mlrs-primary-hover: #0369a1 !important;
         --mlrs-accent: #06b6d4 !important;
       }
@@ -1397,7 +1542,7 @@
       .mlrs-modal-backdrop {
         --mlrs-bg: #ffffff; --mlrs-fg: #0f172a; --mlrs-muted: #f8fafc; --mlrs-muted-fg: #64748b;
         --mlrs-border: #e2e8f0; --mlrs-input-bg: #ffffff; --mlrs-primary: #0f172a; --mlrs-primary-fg: #ffffff;
-        --mlrs-hover: #f1f5f9; --mlrs-ring: #0284c7;
+        --mlrs-hover: #f1f5f9; --mlrs-ring: #0369a1;
         position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(2px);
         display: flex; align-items: center; justify-content: center; padding: 14px;
         font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, var(--mdc-typography-font-family, Roboto, Noto, system-ui, -apple-system, sans-serif))); color: var(--mlrs-fg);
@@ -1471,7 +1616,7 @@
         transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease !important;
       }
       button.mlrs-wf-item:hover, .mlrs-wf-item:hover {
-        border-color: #0284c7 !important; background: #f0f9ff !important; filter: none !important;
+        border-color: #0369a1 !important; background: #f0f9ff !important; filter: none !important;
         box-shadow: 0 2px 6px rgba(2, 132, 199, 0.12) !important; transform: translateY(-1px) !important;
       }
       .mlrs-wf-ico {
@@ -1510,7 +1655,7 @@
       .mlrs-modal.mlrs-fullscreen { width: 100vw !important; max-width: 100vw !important; height: 100vh !important; border-radius: 0 !important; border: none !important; }
       .mlrs-peel-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; flex: 1; min-height: 0; user-select: none; }
       .mlrs-peel-bar { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 6px 10px; border-radius: 9px; border: 1px solid rgba(2,132,199,0.32); background: rgba(2,132,199,0.07); font-size: 11.5px; width: 100%; box-sizing: border-box; }
-      .mlrs-peel-btn { padding: 4px 10px; border-radius: 6px; border: 1px solid #0284c7; background: #0284c7; color: #fff; font-weight: 700; font-size: 11.5px; cursor: pointer; }
+      .mlrs-peel-btn { padding: 4px 10px; border-radius: 6px; border: 1px solid #0369a1; background: #0369a1; color: #fff; font-weight: 700; font-size: 11.5px; cursor: pointer; }
       .mlrs-peel-btn.peeled { background: #0f172a; border-color: #334155; }
       .mlrs-peel-stack { position: relative; display: inline-grid; place-items: center; padding: 6px; flex: 1; min-height: 0; }
       .mlrs-peel-under, .mlrs-peel-over { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; }
@@ -1529,15 +1674,15 @@
         margin: 0 0 10px 0 !important; font-size: 12.5px !important; line-height: 1.4 !important; box-sizing: border-box !important;
       }
       .mlrs-tour-left { display: flex !important; align-items: center !important; gap: 11px !important; flex: 1 !important; min-width: 240px !important; }
-      .mlrs-tour-icon { width: 34px !important; height: 34px !important; border-radius: 9px !important; background: #0284c7 !important; color: #fff !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 16px !important; flex-shrink: 0 !important; }
-      .mlrs-tour-step-badge { display: inline-flex !important; align-items: center !important; padding: 2px 8px !important; border-radius: 999px !important; background: rgba(2,132,199,0.16) !important; color: #0284c7 !important; font-weight: 800 !important; font-size: 10.5px !important; text-transform: uppercase !important; letter-spacing: 0.04em !important; margin-right: 7px !important; }
+      .mlrs-tour-icon { width: 34px !important; height: 34px !important; border-radius: 9px !important; background: #0369a1 !important; color: #fff !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 16px !important; flex-shrink: 0 !important; }
+      .mlrs-tour-step-badge { display: inline-flex !important; align-items: center !important; padding: 2px 8px !important; border-radius: 999px !important; background: rgba(2,132,199,0.16) !important; color: #0369a1 !important; font-weight: 800 !important; font-size: 10.5px !important; text-transform: uppercase !important; letter-spacing: 0.04em !important; margin-right: 7px !important; }
       .mlrs-tour-dots { display: inline-flex !important; gap: 4px !important; align-items: center !important; margin-left: 8px !important; vertical-align: middle !important; }
       .mlrs-tour-dot { width: 6px !important; height: 6px !important; border-radius: 999px !important; background: rgba(100,116,139,0.35) !important; }
-      .mlrs-tour-dot.on { width: 16px !important; background: #0284c7 !important; }
+      .mlrs-tour-dot.on { width: 16px !important; background: #0369a1 !important; }
       .mlrs-tour-nav { display: flex !important; align-items: center !important; gap: 6px !important; flex-wrap: wrap !important; }
       button.mlrs-tour-btn { padding: 5px 11px !important; border-radius: 7px !important; border: 1px solid rgba(100,116,139,0.38) !important; background: #ffffff !important; color: #0f172a !important; font-weight: 700 !important; font-size: 11.5px !important; cursor: pointer !important; }
-      button.mlrs-tour-btn.demo { background: #0284c7 !important; border-color: #0284c7 !important; color: #ffffff !important; }
-      button.mlrs-tour-reopen { display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 5px 12px !important; border-radius: 999px !important; border: 1px solid rgba(2,132,199,0.45) !important; background: rgba(2,132,199,0.10) !important; color: #0284c7 !important; font-weight: 700 !important; font-size: 11.5px !important; cursor: pointer !important; }
+      button.mlrs-tour-btn.demo { background: #0369a1 !important; border-color: #0369a1 !important; color: #ffffff !important; }
+      button.mlrs-tour-reopen { display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 5px 12px !important; border-radius: 999px !important; border: 1px solid rgba(2,132,199,0.45) !important; background: rgba(2,132,199,0.10) !important; color: #0369a1 !important; font-weight: 700 !important; font-size: 11.5px !important; cursor: pointer !important; }
 
       .mlrs-box-sub { padding: 9px 10px; border-radius: 8px; background: var(--mlrs-muted); border: 1px solid var(--mlrs-border); margin-bottom: 10px; }
     `;
@@ -1760,7 +1905,7 @@
       if (puckTimers[id]) { clearTimeout(puckTimers[id]); delete puckTimers[id]; }
 
       const isHold = Boolean(cOpts.isHold || /HOLD/i.test(String(labelText || '')));
-      const col = cOpts.color || (isRf ? '#16a34a' : (isHold ? '#7c3aed' : '#ea580c'));
+      const col = cOpts.color || (isRf ? '#16a34a' : (isHold ? '#1e3a8a' : '#ea580c'));
       const g = document.createElementNS(SVG_NS, 'g');
       g.setAttribute('data-puck-id', id);
 
@@ -1797,7 +1942,7 @@
       if (isHold) {
         halo.setAttribute('r', '12.5');
         halo.setAttribute('stroke-width', '2.2');
-        halo.setAttribute('fill', 'rgba(124, 58, 237, 0.28)');
+        halo.setAttribute('fill', 'rgba(30, 64, 175, 0.28)');
       }
       puckLayer.appendChild(g);
       const dur = cOpts.persist || opts.pinTouchPuck ? 0 : (cOpts.durationMs || 4500);
@@ -2153,7 +2298,7 @@
         const py = (sp && !Number.isNaN(sp.y) && sp.y !== 0) ? sp.y : (bb ? bb.y + bb.height / 2 : 0);
 
         if (window.MiBoxerKineticTiles) { window.MiBoxerKineticTiles.attachCapacitiveSliderFx(svgEl); window.MiBoxerKineticTiles.startHoldCharge(svgEl, px, py, 550); }
-        showFingerPuck(px, py, 'HOLD\u2026', false, 'ui_btn', { persist: true, color: '#0284c7' });
+        showFingerPuck(px, py, 'HOLD\u2026', false, 'ui_btn', { persist: true, color: '#0369a1' });
 
         holdTimer = setTimeout(() => {
           heldFired = true;
@@ -2499,9 +2644,9 @@
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>1:1 Capacitive Stencil — ${remoteName} (${model.id})</title>
       <style>
         @page { size: A4 portrait; margin: 12mm; }
-        body { font-family: Inter, system-ui, sans-serif; color: #0f172a; margin: 0; padding: 16px; background: #f8fafc; }
+        body { font-family:var(--mlrs-font-sans); color: #0f172a; margin: 0; padding: 16px; background: #f8fafc; }
         .no-print { background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; }
-        .no-print button { background: #0284c7; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+        .no-print button { background: #0369a1; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
         .sheet { background: #fff; border: 1px dashed #94a3b8; padding: 16mm; display: flex; flex-direction: column; align-items: center; gap: 10mm; }
         .crop-wrap { padding: 3mm; border: 0.25mm dashed #64748b; display: inline-block; }
         .ruler-row { display: flex; align-items: center; gap: 14px; border-top: 1px solid #cbd5e1; padding-top: 8mm; width: 100%; justify-content: center; font-size: 11px; }
@@ -2621,7 +2766,7 @@
         // Add subtle Expand/Collapse All bar at very top of each sidebar column
         const ctrlBar = document.createElement('div');
         ctrlBar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding:0 2px;font-size:10.5px;color:#64748b;font-weight:700';
-        ctrlBar.innerHTML = `<span>${sIdx === 0 ? 'Panel & Artwork Sections' : 'Selected Slot Inspector'}</span><div style="display:flex;gap:6px"><a href="#" data-act="exp" style="color:#0284c7;text-decoration:none">Expand All</a><span>·</span><a href="#" data-act="col" style="color:#64748b;text-decoration:none">Collapse</a></div>`;
+        ctrlBar.innerHTML = `<span>${sIdx === 0 ? 'Panel & Artwork Sections' : 'Selected Slot Inspector'}</span><div style="display:flex;gap:6px"><a href="#" data-act="exp" style="color:#0369a1;text-decoration:none">Expand All</a><span>·</span><a href="#" data-act="col" style="color:#64748b;text-decoration:none">Collapse</a></div>`;
 
         const groups = [];
         let curGrp = null;
@@ -2844,12 +2989,12 @@
               <div style="font-size:12px;color:var(--mlrs-muted-fg);margin-top:2px">Select a factory MiBOXER base remote on the left to inspect its original hardware alongside custom 1:1 mm stencil overlays.</div>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
-              <button type="button" class="mlrs-btn" id="mlrsCarouselOpenWipBtn" style="font-weight:700;border-color:#0284c7;color:#0284c7">\u{1F4C2} Saved Drafts (${loadWipDrafts().length})</button>
+              <button type="button" class="mlrs-btn" id="mlrsCarouselOpenWipBtn" style="font-weight:700;border-color:#0369a1;color:#0369a1">\u{1F4C2} Saved Drafts (${loadWipDrafts().length})</button>
               <button type="button" class="mlrs-btn" id="mlrsSampleCloseBtn">\u2715 Close</button>
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:minmax(290px, 360px) 1fr;flex:1;min-height:0;overflow:hidden">
+          <div class="mlrs-sample-split" style="display:grid;grid-template-columns:minmax(290px, 360px) minmax(0, 1fr);flex:1;min-height:0;overflow:hidden">
             <div class="mlrs-col" style="display:flex;flex-direction:column;gap:8px">
               <div class="mlrs-sec-title" style="margin:0">1. Factory Base Remotes (${filteredModels.length})</div>
               <div style="display:flex;gap:4px;flex-wrap:wrap">
@@ -2865,14 +3010,14 @@
                   const mTpls = Cat.getSamplePresetsForModel ? (Cat.getSamplePresetsForModel(m) || []) : [];
                   const tplCount = mTpls.length;
                   const miniSvg = renderFactorySvg(m, `sample_nav_${m.id}`, 'thumb', '38px', '38px');
-                  return `<button type="button" class="mlrs-wf-item" data-pick-base="${m.id}" style="display:flex;align-items:center;gap:10px;text-align:left;${isSel ? `border-color:#0284c7 !important;background:${selItemBg} !important;box-shadow:0 0 0 1px #0284c7` : ''}">
+                  return `<button type="button" class="mlrs-wf-item" data-pick-base="${m.id}" style="display:flex;align-items:center;gap:10px;text-align:left;${isSel ? `border-color:#0369a1 !important;background:${selItemBg} !important;box-shadow:0 0 0 1px #0369a1` : ''}">
                     <span style="width:44px;height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:8px;overflow:hidden;padding:2px">
                       ${miniSvg}
                     </span>
                     <span style="min-width:0;flex:1">
                       <span style="display:flex;align-items:center;justify-content:space-between;gap:6px">
                         <span style="font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.id} — ${m.name || m.id}</span>
-                        <span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;flex-shrink:0;background:${tplCount ? 'rgba(2,132,199,0.14)' : 'var(--mlrs-muted)'};color:${tplCount ? '#0284c7' : 'var(--mlrs-muted-fg)'}">${tplCount ? `${tplCount} stencil${tplCount > 1 ? 's' : ''}` : 'starter'}</span>
+                        <span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;flex-shrink:0;background:${tplCount ? 'rgba(2,132,199,0.14)' : 'var(--mlrs-muted)'};color:${tplCount ? '#0369a1' : 'var(--mlrs-muted-fg)'}">${tplCount ? `${tplCount} stencil${tplCount > 1 ? 's' : ''}` : 'starter'}</span>
                       </span>
                       <span style="display:block;font-size:10.5px;color:var(--mlrs-muted-fg);margin-top:2px">${d.width_mm}×${d.height_mm} mm • ${mCaps.join(' • ')}</span>
                     </span>
@@ -2881,22 +3026,22 @@
               </div>
             </div>
 
-            <div style="padding:14px 18px;overflow-y:auto;background:var(--mlrs-muted);display:flex;flex-direction:column;gap:14px">
-              <div class="mlrs-box-sub" style="background:var(--mlrs-bg);margin:0;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-left:4px solid #0284c7">
-                <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
+            <div class="mlrs-sample-right" style="padding:14px 18px;overflow-y:auto;min-width:0;background:var(--mlrs-muted);display:flex;flex-direction:column;gap:14px">
+              <div class="mlrs-box-sub mlrs-sample-hero" style="background:var(--mlrs-bg);margin:0;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;border-left:4px solid #0369a1">
+                <div class="mlrs-sample-hero-info" style="display:flex;align-items:flex-start;flex-wrap:wrap;gap:14px;min-width:0;flex:1 1 260px">
                   <div style="width:124px;height:124px;flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-radius:10px;padding:6px;overflow:hidden" title="Factory MiBOXER ${selectedModel.id} Hardware">
                     ${heroFactorySvg}
                   </div>
-                  <div style="min-width:200px;flex:1">
+                  <div class="mlrs-sample-hero-text" style="min-width:0;flex:1 1 180px">
                     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px">
-                      <span style="font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:rgba(2,132,199,0.14);color:#0284c7">Factory Base Hardware</span>
+                      <span style="font-size:10px;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:rgba(2,132,199,0.14);color:#0369a1">Factory Base Hardware</span>
                       <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--mlrs-muted);color:var(--mlrs-fg)">${rawTemplates.length ? `${rawTemplates.length} Linked Stencil Sample${rawTemplates.length > 1 ? 's' : ''}` : '1 Starter Layout'}</span>
                     </div>
                     <div style="font-size:16px;font-weight:800">${selectedModel.id} — ${selectedModel.name || selectedModel.id} <span style="font-weight:600;font-size:13px;color:var(--mlrs-muted-fg)">(${dims.width_mm}×${dims.height_mm} mm)</span></div>
                     <div style="font-size:11.5px;color:var(--mlrs-muted-fg);margin-top:4px">Capabilities: <b>${caps.join('</b>, <b>')}</b>. All custom stencils below fit 1:1 over the physical <b>${selectedModel.id}</b> hardware shown on the left.</div>
                   </div>
                 </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <div class="mlrs-sample-hero-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                   <button type="button" class="mlrs-btn" id="mlrsSampleStartBareBtn" style="padding:7px 13px;font-weight:700" title="Start from blank ${selectedModel.id} factory glass">\u{1F9FC} Start Blank ${selectedModel.id} Stencil &rarr;</button>
                 </div>
               </div>
@@ -2916,11 +3061,11 @@
                     touchZones: tpl.touch_zones,
                     activeZone: 1
                   });
-                  return `<div data-card-tpl="${idx}" style="cursor:pointer;background:var(--mlrs-bg);border:${isActCard ? '2px solid #0284c7' : '1px solid var(--mlrs-border)'};border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:${isActCard ? '0 4px 12px rgba(2,132,199,0.12)' : 'none'}">
+                  return `<div data-card-tpl="${idx}" style="cursor:pointer;background:var(--mlrs-bg);border:${isActCard ? '2px solid #0369a1' : '1px solid var(--mlrs-border)'};border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:${isActCard ? '0 4px 12px rgba(2,132,199,0.12)' : 'none'}">
                     <div>
                       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
                         <span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--mlrs-muted);color:var(--mlrs-muted-fg)">Fits Base: ${selectedModel.id}</span>
-                        ${isActCard ? `<span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:#0284c7;color:#fff">Selected on Stage</span>` : ''}
+                        ${isActCard ? `<span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:#0369a1;color:#fff">Selected on Stage</span>` : ''}
                       </div>
                       <div style="font-size:13px;font-weight:800">${tpl.name}</div>
                       <div style="font-size:11px;color:var(--mlrs-muted-fg);margin:2px 0 8px">${tpl.desc || 'Sample stencil template'}</div>
@@ -2946,19 +3091,19 @@
                 </div>
 
                 ${stageCompareMode === 'compare' ? `
-                  <div style="display:grid;grid-template-columns:minmax(220px, 1fr) auto minmax(260px, 1.25fr);align-items:center;gap:14px;background:var(--mlrs-muted);border-radius:10px;padding:14px">
+                  <div class="mlrs-sample-compare-grid" style="display:grid;grid-template-columns:minmax(200px, 1fr) auto minmax(220px, 1.25fr);align-items:center;gap:14px;background:var(--mlrs-muted);border-radius:10px;padding:14px">
                     <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
                       <span style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;padding:2px 9px;border-radius:999px;background:var(--mlrs-bg);border:1px solid var(--mlrs-border)">Factory Base: ${selectedModel.id}</span>
                       <div style="display:flex;align-items:center;justify-content:center;min-height:280px;width:100%">
                         ${stageFactorySvg}
                       </div>
                     </div>
-                    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;color:#0284c7;font-weight:800;font-size:12px;text-align:center">
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;color:#0369a1;font-weight:800;font-size:12px;text-align:center">
                       <span style="font-size:22px;line-height:1">➔</span>
                       <span>+ 1:1 Stencil</span>
                     </div>
                     <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
-                      <span style="font-size:10.5px;font-weight:800;padding:2px 10px;border-radius:999px;background:#0284c7;color:#fff">Interactive Stencil: ${activeTpl.name}</span>
+                      <span style="font-size:10.5px;font-weight:800;padding:2px 10px;border-radius:999px;background:#0369a1;color:#fff">Interactive Stencil: ${activeTpl.name}</span>
                       <div id="mlrsSampleStage" style="display:flex;align-items:center;justify-content:center;min-height:280px;width:100%"></div>
                     </div>
                   </div>
@@ -3168,7 +3313,7 @@
     const Cat = root.MiBoxerCatalog;
     if (!Cat || !Cat.getSamplePresetsForModel) return null;
     const map = {
-      'SAMPLE_K6_SUNFLOWER': { base: 'K6', idx: 2, name: 'K6 Sunflower Whole-Home & Garden' },
+      'SAMPLE_VR6_SUNFLOWER': { base: 'VR6', idx: 2, name: 'VR6 Virtual Sunflower Dial (Virtual Only)' },
       'SAMPLE_K6_WHOLEHOME': { base: 'K6', idx: 0, name: 'K6 Whole-Home Smart Dial' },
       'SAMPLE_K6_CARE':      { base: 'K6', idx: 1, name: 'K6 Accessible Care Dial' },
       'SAMPLE_B8_HYBRID':    { base: 'B8', idx: 0, name: 'B8 Hybrid Sliders Whole-House' },
@@ -3177,7 +3322,7 @@
       'SAMPLE_B4_APARTMENT': { base: 'B4', idx: 1, name: 'B4 Apartment Suite Panel' },
       'SAMPLE_B3_SLIDERS':   { base: 'B3', idx: 0, name: 'B3 Dual Linear Sliders' },
       '0XSK61':              { base: 'K6', idx: 0, name: 'K6 Whole-Home Smart Dial' },
-      '0XSK62':              { base: 'K6', idx: 2, name: 'K6 Sunflower Whole-Home & Garden' },
+      '0XSK62':              { base: 'VR6', idx: 2, name: 'VR6 Virtual Sunflower Dial (Virtual Only)' },
       '0XSK63':              { base: 'K6', idx: 1, name: 'K6 Accessible Care Dial' },
       '0XSB81':              { base: 'B8', idx: 0, name: 'B8 Hybrid Sliders Whole-House' },
       '0XSB82':              { base: 'B8', idx: 1, name: 'B8 8-Room Residence Master' },
@@ -3188,7 +3333,7 @@
       '0X3DB4':              { base: 'B4-B', idx: 1, name: '3D Hybrid Matte B4-B' },
       '0X3DB8':              { base: 'B8', idx: 0, name: '3D Estate 8-Room B8' },
       '0X8A10':              { base: 'K6', idx: 0, name: 'K6 Smart Rotary Dial' },
-      '0X8A12':              { base: 'K6', idx: 2, name: 'K6 Sunflower Whole-Home' }
+      '0X8A12':              { base: 'VR6', idx: 2, name: 'VR6 Virtual Sunflower Dial' }
     };
     const key = String(pubId || '').toUpperCase();
     let spec = map[key];
@@ -3424,7 +3569,7 @@
             </div>
 
             <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
-              <div style="background:#ffffff;padding:12px;border-radius:14px;border:2px solid #0284c7;box-shadow:0 8px 24px rgba(2,132,199,0.16)">
+              <div style="background:#ffffff;padding:12px;border-radius:14px;border:2px solid #0369a1;box-shadow:0 8px 24px rgba(2,132,199,0.16)">
                 <img src="${qrImgSrc}" alt="QR Code for ${pubEntry.name}" width="210" height="210" style="display:block;border-radius:6px"/>
               </div>
               <div style="font-size:12px;font-weight:700;color:#059669">✅ Ready for Phone / Tablet / Browser Fullscreen</div>
@@ -3692,7 +3837,7 @@
           </div>
 
           <div style="padding:16px 20px;overflow-y:auto;background:var(--mlrs-muted);flex:1;display:flex;flex-direction:column;gap:18px">
-            <div style="background:var(--mlrs-bg);border:1.5px solid #0284c7;border-radius:12px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div style="background:var(--mlrs-bg);border:1.5px solid #0369a1;border-radius:12px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
               <div>
                 <div style="font-size:13.5px;font-weight:800;color:var(--mlrs-fg)">\u{1F9E9} Starting a new stencil?</div>
                 <div style="font-size:11.5px;color:var(--mlrs-muted-fg)">Pick your base remote visually and choose a sample template or blank panel in the Remote Carousel.</div>
@@ -3743,7 +3888,7 @@
                         </div>
                         <div style="display:flex;gap:5px;flex-wrap:wrap">
                           <button type="button" class="mlrs-btn primary" data-wip-cont="${d.id}" style="flex:1.2;justify-content:center;font-size:11.5px;padding:5px 8px">\u270F\uFE0F Edit</button>
-                          <button type="button" class="mlrs-btn" data-wip-test="${d.id}" style="flex:1;justify-content:center;font-size:11.5px;padding:5px 8px;border-color:#7c3aed;color:#7c3aed;font-weight:700" title="Open directly in Single-Stencil Interactive Test Bench">\u{1F9EA} Test</button>
+                          <button type="button" class="mlrs-btn" data-wip-test="${d.id}" style="flex:1;justify-content:center;font-size:11.5px;padding:5px 8px;border-color:#1e3a8a;color:#1e3a8a;font-weight:700" title="Open directly in Single-Stencil Interactive Test Bench">\u{1F9EA} Test</button>
                           <button type="button" class="mlrs-btn" data-wip-dup="${d.id}" style="padding:5px 7px;font-size:11px" title="Duplicate / Fork WIP Draft">\u{1F4CB}</button>
                           <button type="button" class="mlrs-btn" data-wip-exp="${d.id}" style="padding:5px 7px;font-size:11px" title="Download portable .stencil.json">\u2B07\uFE0F</button>
                           <button type="button" class="mlrs-btn" data-wip-pub="${d.id}" style="padding:5px 7px;font-size:11px;border-color:#059669;color:#059669;font-weight:700" title="Publish Web Remote &amp; QR Code">\u{1F680}</button>
@@ -3777,7 +3922,7 @@
                         })
                       : '';
                     return `
-                      <div style="background:var(--mlrs-bg);border:1.5px solid #0284c7;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+                      <div style="background:var(--mlrs-bg);border:1.5px solid #0369a1;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
                         <div>
                           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
                             <span style="font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
@@ -4147,12 +4292,12 @@
               <div class="mlrs-pill-group" id="mlrsTourStepModeBar" style="background:var(--mlrs-muted);padding:3px;border-radius:10px;border:1px solid var(--mlrs-border)">
                 <button type="button" class="mlrs-btn" id="mlrsOpenSampleLabBtn" style="font-size:12px;font-weight:700" title="Go back to choose a different base remote or sample template">1. \u{1F9E9} Choose Remote (${baseModel.id})</button>
                 <button type="button" class="mlrs-btn ${mode === 'edit' ? 'active-tab' : ''}" id="mlrsModeEdit" style="font-size:12px;font-weight:800">2. \u270F\uFE0F Edit Stencil</button>
-                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="font-size:12px;font-weight:800;${mode === 'test' ? 'background:#7c3aed;border-color:#7c3aed;color:#fff;' : ''}">3. \u{1F9EA} Test Stencil</button>
+                <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" id="mlrsModeTest" style="font-size:12px;font-weight:800;${mode === 'test' ? 'background:#1e3a8a;border-color:#1e3a8a;color:#fff;' : ''}">3. \u{1F9EA} Test Stencil</button>
               </div>
               <span style="font-size:12px;color:var(--mlrs-muted-fg);font-weight:600">${dims.width_mm} &times; ${dims.height_mm} mm Glass Overlay</span>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
-              <span id="mlrsAutoSaveBadge" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0284c7'}">
+              <span id="mlrsAutoSaveBadge" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${lastAutoSaveShort ? '#dcfce7' : 'rgba(2,132,199,0.1)'};color:${lastAutoSaveShort ? '#166534' : '#0369a1'}">
                 ${lastAutoSaveShort ? `\u{1F7E2} Draft Auto-Saved ${lastAutoSaveShort}` : '\u{1F7E2} Draft Auto-Save On'}
               </span>
               <button type="button" class="mlrs-btn ${isFullscreen ? 'active-tab' : ''}" id="mlrsFullBtn">${isFullscreen ? '\u2750 Exit Fullscreen' : '\u2922 Fullscreen'}</button>
@@ -4213,7 +4358,7 @@
               <span style="color:#94a3b8">→</span>
               <button type="button" class="mlrs-btn ${mode === 'test' ? 'active-tab' : ''}" onclick="const b=this.closest('.mlrs-modal')?.querySelector('#mlrsFooterNextTestBtn, #mlrsModeTestBtn');if(b)b.click();" style="padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800">✅ 4. Test, QR &amp; Print</button>
             </div>
-            <div>${(draft && draft.virtual_only) ? '<span style="padding:2px 10px;border-radius:999px;background:#fae8ff;color:#a21caf;border:1px solid #e879f9;font-weight:800">🟣 VIRTUAL REMOTE ONLY</span>' : '<span style="padding:2px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-weight:800">🟢 2.4 GHz Physical Ready</span>'}</div>
+            <div>${(draft && draft.virtual_only) ? '<span style="padding:2px 10px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb;font-weight:800">🟣 VIRTUAL REMOTE ONLY</span>' : '<span style="padding:2px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-weight:800">🟢 2.4 GHz Physical Ready</span>'}</div>
           </div>
           <div class="mlrs-body">
             <!-- LEFT: Whole-Panel Style (2 Focused Tabs: Theme vs Artwork & Night Glow) -->
@@ -4225,7 +4370,7 @@
               </div>
               <div id="mlrsTourStepSplit" style="display:none">${panelSurfaces.length ? `
                 <div class="mlrs-sec-title">1. Segment Wheels &amp; Bars (Buttons or Sliders)</div>
-                <div style="background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border-left:3px solid var(--mlrs-primary);border-radius:6px;padding:7px 9px;margin-bottom:9px;font-size:11px;line-height:1.42;color:var(--mlrs-fg)">
+                <div style="background:var(--mlrs-muted);border:1px solid var(--mlrs-border);border:1px solid var(--mlrs-primary);border-radius:6px;padding:7px 9px;margin-bottom:9px;font-size:11px;line-height:1.42;color:var(--mlrs-fg)">
                   <b>💡 Segmented Slider Pro-Tips:</b> Any slice on a <b>360° Ring</b> or <b>Straight Bar</b> can act independently as a <b>Tap/Hold Button</b> <i>or</i> a <b>Variable Slider</b> with custom <b>X% → Y%</b> endpoints (e.g. <code>15–80%</code> night-safe dimmer, <code>100–0%</code> inverted blind drop, or two half-bars for Sheer &amp; Blockout).
                 </div>
                 <div class="mlrs-box-sub">
@@ -4281,7 +4426,7 @@
                   <input type="color" class="mlrs-input" id="mlrsBoundaryColor" style="height:32px;padding:2px" value="${draft.boundaryColor || '#94a3b8'}"/>
                 </div>
               </div>
-              </div><div data-left-pane="artwork" style="${leftPanelTab === 'artwork' ? '' : 'display:none'}"><div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0284c7">
+              </div><div data-left-pane="artwork" style="${leftPanelTab === 'artwork' ? '' : 'display:none'}"><div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0369a1">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
                   <label style="font-size:12px;font-weight:700;margin:0">🖼️ Custom Background Graphic</label>
                   <div style="display:flex;gap:4px">
@@ -4309,27 +4454,27 @@
                     </div>
                     <div>
                       <label style="font-size:10.5px;font-weight:600">Zoom (${draft.bgImage.scale ?? 100}%)</label>
-                      <input type="range" min="40" max="250" step="2" id="mlrsBgImgScale" value="${draft.bgImage.scale ?? 100}" style="width:100%;accent-color:#0284c7"/>
+                      <input type="range" min="40" max="250" step="2" id="mlrsBgImgScale" value="${draft.bgImage.scale ?? 100}" style="width:100%;accent-color:#0369a1"/>
                     </div>
                   </div>
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
                     <div>
                       <label style="font-size:10.5px;font-weight:600">Pan X (${draft.bgImage.x ?? 0}%)</label>
-                      <input type="range" min="-60" max="60" step="1" id="mlrsBgImgX" value="${draft.bgImage.x ?? 0}" style="width:100%;accent-color:#0284c7"/>
+                      <input type="range" min="-60" max="60" step="1" id="mlrsBgImgX" value="${draft.bgImage.x ?? 0}" style="width:100%;accent-color:#0369a1"/>
                     </div>
                     <div>
                       <label style="font-size:10.5px;font-weight:600">Pan Y (${draft.bgImage.y ?? 0}%)</label>
-                      <input type="range" min="-60" max="60" step="1" id="mlrsBgImgY" value="${draft.bgImage.y ?? 0}" style="width:100%;accent-color:#0284c7"/>
+                      <input type="range" min="-60" max="60" step="1" id="mlrsBgImgY" value="${draft.bgImage.y ?? 0}" style="width:100%;accent-color:#0369a1"/>
                     </div>
                   </div>
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
                     <div>
                       <label style="font-size:10.5px;font-weight:600" title="Opacity of the background artwork">Image Opacity (${draft.bgImage.opacity ?? 88}%)</label>
-                      <input type="range" min="10" max="100" step="2" id="mlrsBgImgOp" value="${draft.bgImage.opacity ?? 88}" style="width:100%;accent-color:#0284c7"/>
+                      <input type="range" min="10" max="100" step="2" id="mlrsBgImgOp" value="${draft.bgImage.opacity ?? 88}" style="width:100%;accent-color:#0369a1"/>
                     </div>
                     <div>
                       <label style="font-size:10.5px;font-weight:600" title="0% = transparent button outlines over photo; 100% = solid keycaps">Button Backing (${draft.bgImage.padAlpha ?? 72}%)</label>
-                      <input type="range" min="0" max="100" step="4" id="mlrsBgImgPadAlpha" value="${draft.bgImage.padAlpha ?? 72}" style="width:100%;accent-color:#0284c7"/>
+                      <input type="range" min="0" max="100" step="4" id="mlrsBgImgPadAlpha" value="${draft.bgImage.padAlpha ?? 72}" style="width:100%;accent-color:#0369a1"/>
                     </div>
                   </div>
                 ` : `<div style="font-size:10.5px;color:var(--mlrs-muted-fg);line-height:1.35">Upload any room photo, floorplan, wood/marble texture, or custom artwork and fit your translucent button overlays right onto it.</div>`}
@@ -4382,7 +4527,7 @@
             <div class="mlrs-stage-wrap ${luminousPreview ? 'mlrs-night-room' : ''}">
               <div style="margin-bottom:10px;font-size:12px;color:var(--mlrs-muted-fg);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:center">
                 <span>${mode === 'edit' ? '&#128070; <b>Design Mode:</b> Click any button, room rocker, or segmented wheel/bar slot to assign its icon &amp; function' : '&#129514; <b>Interactive Test:</b> Drag sliders, short-tap to step, or <b>Hold Mouse 0.6s</b> on any button for Long-Hold!'}</span>
-                ${mode === 'test' ? `<label style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--mlrs-bg);border:1px solid #0284c7;color:var(--mlrs-fg);font-size:11px;font-weight:700;cursor:pointer" title="Keeps the orange/purple finger-press reticle frozen on screen so you can take screenshots effortlessly!"><input type="checkbox" id="mlrsPinPuckChk" ${pinTouchPuck ? 'checked' : ''}/> &#128204; Pin Touch Reticle (Screenshot Hold)</label>` : ''}
+                ${mode === 'test' ? `<label style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--mlrs-bg);border:1px solid #0369a1;color:var(--mlrs-fg);font-size:11px;font-weight:700;cursor:pointer" title="Keeps the orange/purple finger-press reticle frozen on screen so you can take screenshots effortlessly!"><input type="checkbox" id="mlrsPinPuckChk" ${pinTouchPuck ? 'checked' : ''}/> &#128204; Pin Touch Reticle (Screenshot Hold)</label>` : ''}
               </div>
               ${mode === 'edit' ? (() => {
                 const slotList = countConfiguredStencilSlots(baseModel, draft, tz, Cat).keys;
@@ -4390,7 +4535,7 @@
                 const curLbl = (draft.pads && draft.pads[selectedPadKey] && draft.pads[selectedPadKey].label) || selectedPadKey;
                 return `<div style="display:inline-flex;align-items:center;gap:6px;background:var(--mlrs-bg);border:1px solid var(--mlrs-border);border-radius:999px;padding:3px 8px;margin-bottom:8px;box-shadow:0 1px 4px rgba(15,23,42,0.05)">
                   <button type="button" class="mlrs-btn" id="mlrsPrevSlotBtn" style="padding:2px 9px;font-size:11px;border-radius:999px">&larr; Prev</button>
-                  <span style="font-size:11.5px;font-weight:800;color:#0284c7;padding:0 6px">Slot ${curIdx + 1} of ${slotList.length || 1}: ${curLbl}</span>
+                  <span style="font-size:11.5px;font-weight:800;color:#0369a1;padding:0 6px">Slot ${curIdx + 1} of ${slotList.length || 1}: ${curLbl}</span>
                   <button type="button" class="mlrs-btn" id="mlrsNextSlotBtn" style="padding:2px 9px;font-size:11px;border-radius:999px">Next &rarr;</button>
                 </div>`;
               })() : ''}
@@ -4418,7 +4563,7 @@
             <div class="mlrs-col">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
                 <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--mlrs-muted-fg)">Selected Button / Bar</span>
-                <code style="padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:800;background:rgba(2,132,199,0.1);color:#0284c7">${selectedPadKey}</code>
+                <code style="padding:2px 7px;border-radius:5px;font-size:11.5px;font-weight:800;background:rgba(2,132,199,0.1);color:#0369a1">${selectedPadKey}</code>
               </div>
               <div style="display:grid;grid-template-columns:1.15fr 1.15fr 0.85fr;gap:4px;background:var(--mlrs-muted);padding:4px;border-radius:9px;margin-bottom:10px;border:1px solid var(--mlrs-border)">
                 <button type="button" class="mlrs-btn ${rightSlotTab === 'label' ? 'active-tab' : ''}" data-right-tab="label" style="justify-content:center;padding:6px 4px;font-size:11.5px;font-weight:700">\u{1F3F7}\uFE0F Label &amp; Icon</button>
@@ -4442,7 +4587,7 @@
                   const surfNice = isRing ? '360° Touch Ring' : targetSurf === 'sat_bar' ? 'Left Touch Bar' : targetSurf === 'bri_bar' ? 'Dimmer Bar' : 'Touch Strip';
                   const rawSlotKey = (surfSlot && surfSlot.key) || targetSurf;
                   if (!sc.enabled) {
-                    return `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid var(--mlrs-primary);background:rgba(2,132,199,0.05)">
+                    return `<div class="mlrs-box-sub" style="margin-bottom:10px;border:1px solid var(--mlrs-primary);background:rgba(2,132,199,0.05)">
                       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px">
                         <span style="font-size:11.5px;font-weight:800">🎛️ ${surfNice} — Single Continuous Slider</span>
                       </div>
@@ -4461,7 +4606,7 @@
                     const isSel = selectedPadKey === pk;
                     segTabs += `<button type="button" class="mlrs-btn ${isSel ? 'active-tab' : ''}" data-jump-pad="${pk}" style="padding:3px 8px;font-size:11px;font-weight:700">${si}: ${pLbl}</button>`;
                   }
-                  return `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0284c7;background:rgba(2,132,199,0.05)">
+                  return `<div class="mlrs-box-sub" style="margin-bottom:10px;border-left:3px solid #0369a1;background:rgba(2,132,199,0.05)">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap">
                       <span style="font-size:11.5px;font-weight:800">🎛️ ${surfNice} — Split Surface</span>
                       <div style="display:flex;align-items:center;gap:5px">
@@ -4565,7 +4710,7 @@
                     </div>`;
                   })()}
                   <div style="grid-column:1 / -1;margin-top:2px;padding-top:6px;border-top:1px dashed var(--mlrs-border)">
-                    <label style="display:block;margin-bottom:4px;font-size:11px;font-weight:700;color:#0284c7">Slider Visual Graphic Overlay (Wordless Scale)</label>
+                    <label style="display:block;margin-bottom:4px;font-size:11px;font-weight:700;color:#0369a1">Slider Visual Graphic Overlay (Wordless Scale)</label>
                     <select class="mlrs-select" id="mlrsSegGraphic" style="font-weight:600">
                       ${(() => {
                         const LIGHTING_KEYS = new Set(['none', 'brightness', 'saturation', 'cct', 'hue']);
@@ -4592,21 +4737,21 @@
                   const isB0Family = /^B0/i.test(String(baseModel.id || ''));
                   return `
               </div>
-                                    <div class="mlrs-box-sub" id="mlrsSmartCrystalBox" style="margin-bottom:10px;border-left:3px solid ${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#d946ef' : '#0284c7'};background:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? 'rgba(217,70,239,0.07)' : 'rgba(2,132,199,0.05)'};${(!opts || !opts.lightingOnly) ? '' : 'display:none'}">
+                                    <div class="mlrs-box-sub" id="mlrsSmartCrystalBox" style="margin-bottom:10px;border-left:3px solid ${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#1e40af' : '#0369a1'};background:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? 'rgba(30, 64, 175,0.07)' : 'rgba(2,132,199,0.05)'};${(!opts || !opts.lightingOnly) ? '' : 'display:none'}">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:5px">
-                      <label style="font-size:11.5px;font-weight:800;margin:0;color:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#c026d3' : '#0369a1'}">
+                      <label style="font-size:11.5px;font-weight:800;margin:0;color:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#1e40af' : '#0369a1'}">
                         💎 Smart Home Device &amp; Control Link
                       </label>
-                      ${(draft && draft.virtual_only) ? `<span style="font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:#fae8ff;color:#a21caf;border:1px solid #e879f9">🟣 VIRTUAL REMOTE ONLY</span>` : `<span style="font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #6ee7b7">🟢 2.4 GHz Physical Ready</span>`}
+                      ${(draft && draft.virtual_only) ? `<span style="font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb">🟣 VIRTUAL REMOTE ONLY</span>` : `<span style="font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #6ee7b7">🟢 2.4 GHz Physical Ready</span>`}
                     </div>
                     ${curPad.smartBind ? `
                       <div style="font-size:11px;padding:6px 8px;border-radius:7px;background:var(--mlrs-bg);border:1px solid var(--mlrs-border);margin-bottom:6px;line-height:1.4">
-                        <div style="font-weight:800;color:var(--mlrs-fg)">${curPad.smartBind.deviceName || curPad.smartBind.targetKey} <span style="font-size:9.5px;padding:1px 6px;border-radius:99px;background:rgba(2,132,199,0.12);color:#0284c7">${curPad.smartBind.sourceBadge || 'Smart'}</span></div>
-                        <div style="color:var(--mlrs-muted-fg);font-size:10.5px">${curPad.smartBind.summary || curPad.smartBind.controlLabel || ''} • <b style="color:${curPad.smartBind.gesture && curPad.smartBind.gesture !== 'single' ? '#c026d3' : 'inherit'}">${(curPad.smartBind.gesture || 'single').toUpperCase()}</b></div>
+                        <div style="font-weight:800;color:var(--mlrs-fg)">${curPad.smartBind.deviceName || curPad.smartBind.targetKey} <span style="font-size:9.5px;padding:1px 6px;border-radius:99px;background:rgba(2,132,199,0.12);color:#0369a1">${curPad.smartBind.sourceBadge || 'Smart'}</span></div>
+                        <div style="color:var(--mlrs-muted-fg);font-size:10.5px">${curPad.smartBind.summary || curPad.smartBind.controlLabel || ''} • <b style="color:${curPad.smartBind.gesture && curPad.smartBind.gesture !== 'single' ? '#1e40af' : 'inherit'}">${(curPad.smartBind.gesture || 'single').toUpperCase()}</b></div>
                       </div>
                     ` : `<div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-bottom:6px;line-height:1.35">Link <code>${selectedPadKey}</code> to any Smart Home device (HA, HB, Matter, Alexa SH, Google SH) with guided Slider, Step-Cycle, or Preset rules.</div>`}
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="mlrs-btn primary" id="mlrsOpenCrystalPickerBtn" style="flex:1;justify-content:center;font-size:11.5px;font-weight:800;background:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#c026d3' : '#0284c7'};border-color:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#a21caf' : '#0369a1'}">
+                      <button type="button" class="mlrs-btn primary" id="mlrsOpenCrystalPickerBtn" style="flex:1;justify-content:center;font-size:11.5px;font-weight:800;background:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#1e40af' : '#0369a1'};border-color:${(curPad.smartBind && curPad.smartBind.virtualOnly) ? '#1e3a8a' : '#0369a1'}">
                         ${curPad.smartBind ? '💎 Change Smart Device / Control…' : '💎 Pick Smart Device & Control…'}
                       </button>
                       ${curPad.smartBind ? `<button type="button" class="mlrs-btn danger-outline" id="mlrsClearCrystalBindBtn" style="padding:4px 9px;font-size:11px" title="Remove Smart Device binding from this slot">✕</button>` : ''}
@@ -4749,7 +4894,7 @@
                 </div>
 
                 ${iconTab === 'repo' ? `
-                  <div class="mlrs-box-sub" style="margin-bottom:6px;border-left:3px solid #7c3aed">
+                  <div class="mlrs-box-sub" style="margin-bottom:6px;border-left:3px solid #1e3a8a">
                     <div style="font-size:10.5px;color:var(--mlrs-muted-fg);margin-bottom:5px;line-height:1.35">
                       Search live open-source repositories (<b>Home Assistant MDI</b>, <b>Lucide</b>, <b>Tabler</b>, <b>Phosphor Bold/Fill</b>) &mdash; clicked icons embed offline into your stencil SVG!
                     </div>
@@ -4803,7 +4948,7 @@
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <div style="position:relative">
                 <button type="button" class="mlrs-btn ${(showExportDrawer || opts.initialWorkflow === 'export_pod') ? 'active-tab' : ''}" id="mlrsToggleExportDrawerBtn" style="font-weight:700">\u{1F5A8}\uFE0F Print, SVG &amp; QR Share \u25B4</button>
-                <div style="${(showExportDrawer || opts.initialWorkflow === 'export_pod') ? 'display:flex' : 'display:none'};position:absolute;bottom:calc(100% + 8px);left:0;background:var(--mlrs-bg);border:1.5px solid #0284c7;border-radius:12px;padding:10px;box-shadow:0 12px 32px rgba(15,23,42,0.22);flex-direction:column;gap:6px;min-width:240px;z-index:40">
+                <div style="${(showExportDrawer || opts.initialWorkflow === 'export_pod') ? 'display:flex' : 'display:none'};position:absolute;bottom:calc(100% + 8px);left:0;background:var(--mlrs-bg);border:1.5px solid #0369a1;border-radius:12px;padding:10px;box-shadow:0 12px 32px rgba(15,23,42,0.22);flex-direction:column;gap:6px;min-width:240px;z-index:40">
                   <button type="button" class="mlrs-btn" id="mlrsPrintBtn" style="justify-content:flex-start">\u{1F5A8}\uFE0F Print 1:1 Stencil Cut Sheet</button>
                   <button type="button" class="mlrs-btn" id="mlrsDlSvgBtn" style="justify-content:flex-start">\u2B07\uFE0F Download 1:1 Vector SVG</button>
                   <button type="button" class="mlrs-btn" id="mlrsDlPodBtn" style="justify-content:flex-start">\u{1F4E6} Download POD Order JSON</button>
@@ -4814,7 +4959,7 @@
             </div>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
               ${mode === 'edit'
-                ? `<button type="button" class="mlrs-btn" id="mlrsFooterNextTestBtn" style="padding:7px 14px;font-weight:800;border-color:#7c3aed;color:#7c3aed">Next: \u{1F9EA} Test Stencil &rarr;</button>`
+                ? `<button type="button" class="mlrs-btn" id="mlrsFooterNextTestBtn" style="padding:7px 14px;font-weight:800;border-color:#1e3a8a;color:#1e3a8a">Next: \u{1F9EA} Test Stencil &rarr;</button>`
                 : `<button type="button" class="mlrs-btn" id="mlrsFooterBackEditBtn" style="padding:7px 14px;font-weight:700">&larr; Back to Edit Stencil</button>`}
               <button type="button" class="mlrs-btn primary" id="mlrsDeployBtn" style="padding:8px 18px;font-weight:800;font-size:13px">${isEditingExistingCustom ? '\u2705 Save Updated Stencil' : '\u2705 Save &amp; Apply Stencil'}</button>
             </div>
@@ -4848,8 +4993,8 @@
             const b = backdrop.querySelector('#mlrsTestBanner');
             if (b) {
               b.textContent = lastTestReadout;
-              b.style.borderColor = testLiveTxEnabled ? '#059669' : '#7c3aed';
-              b.style.background = testLiveTxEnabled ? '#ecfdf5' : '#f5f3ff';
+              b.style.borderColor = testLiveTxEnabled ? '#059669' : '#1e3a8a';
+              b.style.background = testLiveTxEnabled ? '#ecfdf5' : '#eff6ff';
               b.style.color = testLiveTxEnabled ? '#065f46' : '#5b21b6';
             }
             updateSingleTestBenchDom();
@@ -4923,7 +5068,7 @@
         if (!benchEl) {
           benchEl = document.createElement('div');
           benchEl.id = 'mlrsSingleTestBench';
-          benchEl.style.cssText = 'margin-top:8px;width:100%;background:var(--mlrs-bg);border:1.5px solid #7c3aed;border-radius:10px;padding:9px 11px;box-shadow:0 3px 10px rgba(124,58,237,0.10);font-size:11.5px;';
+          benchEl.style.cssText = 'margin-top:8px;width:100%;background:var(--mlrs-bg);border:1.5px solid #1e3a8a;border-radius:10px;padding:9px 11px;box-shadow:0 3px 10px rgba(30, 64, 175,0.10);font-size:11.5px;';
           hostCol.appendChild(benchEl);
         }
         const slotStats = countConfiguredStencilSlots(baseModel, draft, tz, Cat);
@@ -4935,7 +5080,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:6px">
             <div style="font-weight:800;color:#5b21b6">\u{1F9EA} Single-Stencil Test Bench \u2014 Verified <b>${hitCount} / ${activeKeys.length}</b> Slots (${pct}%)</div>
             <div style="display:flex;gap:5px;align-items:center">
-              <button type="button" class="mlrs-btn" id="mlrsToggleLiveTxBtn" style="padding:2px 8px;font-size:10.5px;font-weight:800;${testLiveTxEnabled ? 'background:#059669;border-color:#059669;color:#fff;' : 'background:#f5f3ff;border-color:#7c3aed;color:#5b21b6;'}" title="Toggle between isolated dry-run testing and live RF / 3D stage command firing">
+              <button type="button" class="mlrs-btn" id="mlrsToggleLiveTxBtn" style="padding:2px 8px;font-size:10.5px;font-weight:800;${testLiveTxEnabled ? 'background:#059669;border-color:#059669;color:#fff;' : 'background:#eff6ff;border-color:#1e3a8a;color:#5b21b6;'}" title="Toggle between isolated dry-run testing and live RF / 3D stage command firing">
                 ${testLiveTxEnabled ? '\u{1F4E1} Live Hardware / 3D TX: ON' : '\u{1F512} Sandbox Dry-Run (Safe)'}
               </button>
               <button type="button" class="mlrs-btn" id="mlrsResetTestCovBtn" style="padding:2px 7px;font-size:10.5px">\u21BA Reset</button>
@@ -4943,7 +5088,7 @@
             </div>
           </div>
           <div style="height:5px;background:var(--mlrs-muted);border-radius:999px;overflow:hidden;margin-bottom:7px">
-            <div style="height:100%;width:${pct}%;background:${pct === 100 ? '#059669' : '#7c3aed'};transition:width .18s"></div>
+            <div style="height:100%;width:${pct}%;background:${pct === 100 ? '#059669' : '#1e3a8a'};transition:width .18s"></div>
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;max-height:66px;overflow-y:auto;margin-bottom:6px">
             ${activeKeys.map(k => {
@@ -6208,7 +6353,7 @@
               freshBtn.style.background = '#059669';
               freshBtn.style.color = '#ffffff';
               freshBtn.style.borderColor = '#059669';
-              setTimeout(() => { if (freshBtn.isConnected) { freshBtn.textContent = '📝 Save WIP Draft'; freshBtn.style.background = ''; freshBtn.style.color = '#0284c7'; freshBtn.style.borderColor = '#0284c7'; } }, 2400);
+              setTimeout(() => { if (freshBtn.isConnected) { freshBtn.textContent = '📝 Save WIP Draft'; freshBtn.style.background = ''; freshBtn.style.color = '#0369a1'; freshBtn.style.borderColor = '#0369a1'; } }, 2400);
             }
           } else {
             alert('Could not save draft locally: ' + res.error);
@@ -6551,9 +6696,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       <div class="mlrs-peel-wrap">
         <div class="mlrs-peel-bar">
           <button type="button" class="mlrs-peel-btn" data-role="peel-toggle">🩹 Peel Back Stencil</button>
-          <input type="range" min="0" max="100" value="${peelPct}" data-role="peel-range" style="width:105px;cursor:pointer;accent-color:#0284c7"/>
+          <input type="range" min="0" max="100" value="${peelPct}" data-role="peel-range" style="width:105px;cursor:pointer;accent-color:#0369a1"/>
           <span data-role="peel-lbl" style="font-weight:700;min-width:110px;text-align:left">Stencil On (0%)</span>
-          <span style="color:#0284c7;font-weight:700">${linkedTitle}</span>
+          <span style="color:#0369a1;font-weight:700">${linkedTitle}</span>
         </div>
         <div class="mlrs-peel-stack" data-role="peel-stack">
           <div class="mlrs-peel-under" data-role="under-stage"></div>
@@ -7323,7 +7468,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                   const chosenObj = selectedMap.get(d.entity_id) || d;
                   const prof = chosenObj.customProf || inferDeviceProfile(chosenObj);
                   const effKind = chosenObj.overrideKind || (prof.kind === 'slider_or_zone' ? 'slider' : prof.kind);
-                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 7px;margin-bottom:4px;border-radius:6px;background:var(--mlrs-bg);border:1px solid ${checked ? '#0284c7' : 'var(--mlrs-border)'}">
+                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 7px;margin-bottom:4px;border-radius:6px;background:var(--mlrs-bg);border:1px solid ${checked ? '#0369a1' : 'var(--mlrs-border)'}">
                     <label style="display:flex;align-items:center;gap:7px;cursor:pointer;min-width:0;flex:1;margin:0">
                       <input type="checkbox" data-wiz-chk="${d.entity_id.replace(/"/g, '&quot;')}" ${checked ? 'checked' : ''}/>
                       <span style="min-width:0;flex:1">
@@ -7370,7 +7515,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                     const svgHtml = Cat.renderCapacitiveStencilSvg(rc.model, {
                       size: 'large', uid: `wiz_rec_${rIdx}`, facia: rc.facia, touchZones: rc.tz, activeZone: 1
                     });
-                    return `<div style="background:var(--mlrs-bg);border:${rIdx === 0 ? '2px solid #0284c7' : '1px solid var(--mlrs-border)'};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 3px 10px rgba(15,23,42,0.06)">
+                    return `<div style="background:var(--mlrs-bg);border:${rIdx === 0 ? '2px solid #0369a1' : '1px solid var(--mlrs-border)'};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 3px 10px rgba(15,23,42,0.06)">
                       <div>
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
                           <span style="font-size:13.5px;font-weight:800">${rIdx === 0 ? '\uD83C\uDFC6 #1 Recommended: ' : '#' + (rIdx + 1) + ' '}${rc.model.id}</span>
@@ -7936,7 +8081,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         padding: 7px 9px; border-radius: 10px; border: 1.5px solid #e2e8f0; background: #ffffff;
         cursor: pointer; text-align: left; transition: all .14s;
       }
-      .mlrs-doc-live-ztile:hover { border-color: #0284c7; transform: translateY(-1px); box-shadow: 0 3px 8px rgba(2,132,199,0.12); }
+      .mlrs-doc-live-ztile:hover { border-color: #0369a1; transform: translateY(-1px); box-shadow: 0 3px 8px rgba(2,132,199,0.12); }
       .mlrs-doc-live-ztile.is-on { border-color: rgba(245, 158, 11, 0.55); box-shadow: 0 2px 8px rgba(245, 158, 11, 0.14); }
       .mlrs-doc-zswatch { width: 22px; height: 22px; border-radius: 7px; border: 1px solid rgba(15,23,42,0.18); flex-shrink: 0; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#0f172a; }
 
@@ -7955,31 +8100,31 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       .mlrs-doc-hdr { padding:13px 20px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#f8fafc; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
       .mlrs-doc-tabs { display:flex; gap:8px; padding:9px 20px; background:#f1f5f9; border-bottom:1px solid #e2e8f0; align-items:center; flex-wrap:wrap; }
       .mlrs-doc-tab { padding:7px 15px; border-radius:999px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:800; font-size:12.5px; cursor:pointer; }
-      .mlrs-doc-tab.active { background:#0284c7; color:#fff; border-color:#0284c7; box-shadow:0 3px 10px rgba(2,132,199,0.28); }
+      .mlrs-doc-tab.active { background:#0369a1; color:#fff; border-color:#0369a1; box-shadow:0 3px 10px rgba(2,132,199,0.28); }
       .mlrs-doc-body { padding:14px 18px; overflow-y:auto; flex:1; background:#f8fafc; display:flex; flex-direction:column; gap:12px; }
       .mlrs-dual-cockpit { display:grid; grid-template-columns: 68px minmax(280px, 1fr) 138px minmax(310px, 1.15fr); gap:0; min-height:540px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:16px; overflow:hidden; }
       @media (max-width: 980px) { .mlrs-dual-cockpit { grid-template-columns:1fr; min-height:auto; } }
       .mlrs-vrail { background:#f1f5f9; border-right:1px solid #e2e8f0; color:#0f172a; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:8px 4px; user-select:none; }
       .mlrs-vdot { width:54px; height:68px; border-radius:10px; background:#ffffff; border:1.5px solid #cbd5e1; color:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:3px 2px; gap:1px; font-size:9px; font-weight:700; cursor:pointer; transition:all .14s; box-shadow:0 1px 2px rgba(15,23,42,0.06); overflow:hidden; }
-      .mlrs-vdot.active { background:#eff6ff; border:2px solid #0284c7; color:#0369a1; box-shadow:0 0 0 3px rgba(2,132,199,0.18); transform:scale(1.03); }
+      .mlrs-vdot.active { background:#eff6ff; border:2px solid #0369a1; color:#0369a1; box-shadow:0 0 0 3px rgba(2,132,199,0.18); transform:scale(1.03); }
       .mlrs-stage-pane { background:#ffffff; border:1.5px solid #cbd5e1; border-radius:18px; padding:12px 14px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 4px 14px rgba(15,23,42,0.05); position:relative; }
       .mlrs-stage-pane.tgt-hw { border-color:#0ea5e9; background:linear-gradient(180deg,#f0f9ff 0%,#ffffff 26%); }
-      .mlrs-stage-pane.tgt-stencil { border-color:#8b5cf6; background:linear-gradient(180deg,#f5f3ff 0%,#ffffff 26%); }
+      .mlrs-stage-pane.tgt-stencil { border-color:#1e40af; background:linear-gradient(180deg,#eff6ff 0%,#ffffff 26%); }
       .mlrs-svg-host { flex:1; min-height:320px; max-height:430px; display:flex; align-items:center; justify-content:center; padding:6px; overflow:visible; }
       .mlrs-svg-host svg { max-height:395px !important; width:auto !important; max-width:100% !important; filter:drop-shadow(0 10px 20px rgba(15,23,42,0.14)); }
       .mlrs-bridge-col { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:8px; background:#f1f5f9; border:1px dashed #94a3b8; border-radius:16px; }
       .mlrs-hud-bar { background:linear-gradient(135deg,#0f172a,#1e293b); color:#f8fafc; border-radius:14px; padding:11px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border:1px solid #334155; }
       .mlrs-chip-list { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; max-height:78px; overflow-y:auto; }
       .mlrs-map-chip { padding:4px 9px; border-radius:8px; background:#f1f5f9; border:1px solid #cbd5e1; font-size:11.5px; font-weight:700; color:#1e293b; cursor:pointer; transition:all .12s; }
-      .mlrs-map-chip:hover, .mlrs-map-chip.hot { background:#0284c7; color:#fff; border-color:#0284c7; }
+      .mlrs-map-chip:hover, .mlrs-map-chip.hot { background:#0369a1; color:#fff; border-color:#0369a1; }
       .mlrs-btn { padding:7px 12px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-weight:700; font-size:12px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
       .mlrs-btn:hover { background:#f1f5f9; }
-      .mlrs-btn.primary { background:#0284c7; color:#fff; border-color:#0284c7; }
+      .mlrs-btn.primary { background:#0369a1; color:#fff; border-color:#0369a1; }
       .mlrs-btn.danger { background:#fee2e2; color:#b91c1c; border-color:#fca5a5; }
       .mlrs-btn.emerald { background:#059669; color:#fff; border-color:#059669; }
       .mlrs-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; }
       .mlrs-step-box { background:#fff; border:1px solid #cbd5e1; border-radius:14px; padding:15px; margin-bottom:12px; }
-      @keyframes mlrsPipePulse { 0% { transform:scale(1); color:#0284c7; } 50% { transform:scale(1.18); color:#10b981; } 100% { transform:scale(1); color:#0284c7; } }
+      @keyframes mlrsPipePulse { 0% { transform:scale(1); color:#0369a1; } 50% { transform:scale(1.18); color:#10b981; } 100% { transform:scale(1); color:#0369a1; } }
       .mlrs-pipe-hot { animation:mlrsPipePulse 0.55s ease; }
     `;
   }
@@ -8694,7 +8839,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             <div>
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <span style="font-size:18.5px;font-weight:900;">${tr('title')}</span>
-                <span class="mlrs-pill" style="background:#0284c7;color:#fff;">${surfaceBadge}</span>
+                <span class="mlrs-pill" style="background:#0369a1;color:#fff;">${surfaceBadge}</span>
               </div>
               <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">${tr('subtitle')}</div>
             </div>
@@ -8810,7 +8955,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           <div>
             <div style="font-size:10.5px;font-weight:900;color:#64748b;letter-spacing:.05em;">${tr('srcStageTitle')} • ${state.srcIdx + 1} OF ${g.pairs.length}</div>
             <div style="font-size:16px;font-weight:900;margin-top:2px;">${pair.rem.name || hx}</div>
-            <div style="font-family:monospace;font-size:12.5px;color:#0284c7;font-weight:800;">
+            <div style="font-family:monospace;font-size:12.5px;color:#0369a1;font-weight:800;">
               ${hx} • Hardware: ${pair.rem.cat_model} • ${pair.rem.num_zones || pair.rem.zones || 8} Zones (${pair.rem.remote_type || 'fut089'})
             </div>
           </div>
@@ -8835,7 +8980,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         <div class="mlrs-pill" style="background:${tgtCount ? '#dcfce7;color:#166534' : '#e2e8f0;color:#475569'};">
           ${tgtCount ? `${tgtCount} Active Target${tgtCount > 1 ? 's' : ''}` : 'Direct / Unlinked'}
         </div>
-        <div id="docBridgeArrow" style="font-size:30px;font-weight:900;color:${tgtCount ? '#0284c7' : '#94a3b8'};letter-spacing:-2px;">════▶</div>
+        <div id="docBridgeArrow" style="font-size:30px;font-weight:900;color:${tgtCount ? '#0369a1' : '#94a3b8'};letter-spacing:-2px;">════▶</div>
         <div style="font-size:11.5px;color:#475569;font-weight:700;line-height:1.35;">
           ${activeTgt ? activeTgt.badge : (hx === '0x125C' ? '⭐ Master Bulb Controller' : 'Stand-alone Mode')}
         </div>
@@ -9067,13 +9212,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         <div class="mlrs-step-box">
           <div style="font-weight:900;font-size:14.5px;margin-bottom:10px;">Step 2 — Choose Routing Role & Target for ${selHex} (${selRem.name})</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-bottom:12px;">
-            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'live' ? '#0284c7' : '#cbd5e1'};background:${state.role === 'live' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
+            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'live' ? '#0369a1' : '#cbd5e1'};background:${state.role === 'live' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
               <input type="radio" name="wizRole" value="live" ${state.role === 'live' ? 'checked' : ''}/> �� Hardware RF Lights Only (Offline-Safe C++ zone_bridges)
             </label>
-            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'both' ? '#0284c7' : '#cbd5e1'};background:${state.role === 'both' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
+            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'both' ? '#0369a1' : '#cbd5e1'};background:${state.role === 'both' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
               <input type="radio" name="wizRole" value="both" ${state.role === 'both' ? 'checked' : ''}/> ⚡ Both (Hardware RF Lights + Smart Home MQTT)
             </label>
-            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'smart' ? '#0284c7' : '#cbd5e1'};background:${state.role === 'smart' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
+            <label style="padding:10px;border-radius:10px;border:2px solid ${state.role === 'smart' ? '#0369a1' : '#cbd5e1'};background:${state.role === 'smart' ? '#f0f9ff' : '#fff'};cursor:pointer;font-weight:700;font-size:12.5px;">
               <input type="radio" name="wizRole" value="smart" ${state.role === 'smart' ? 'checked' : ''}/> 🏠 Smart Home / Custom Stencil Only (HA / Homebridge)
             </label>
           </div>
@@ -9137,7 +9282,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       }
       const existingBtn = rootNode.querySelector('[data-mlrs-doctor-btn="1"], #openRemoteDoctorBtn');
       if (existingBtn) {
-        existingBtn.textContent = tr('btnLabel');
+        if (!existingBtn.classList.contains('mbx-tools-item') && !existingBtn.querySelector('.mbx-ti-txt')) {
+          existingBtn.textContent = tr('btnLabel');
+        }
         if (!existingBtn._mlrsBound) {
           existingBtn._mlrsBound = true;
           existingBtn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openRemoteDoctorWizard(); };
@@ -9174,7 +9321,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         wbBtn.textContent = getLang() === 'zh-CN'
           ? `\u{1F3A8} \u8D34\u819C\u5DE5\u4F5C\u53F0${wipN ? ' (' + wipN + ')' : ''}`
           : `\u{1F3A8} Stencil Studio${wipN ? ' (' + wipN + ' WIP)' : ''}`;
-        wbBtn.style.cssText = 'background:#6d28d9;color:#ffffff;border:1px solid #7c3aed;font-weight:800;border-radius:9px;padding:6px 12px;cursor:pointer;margin-right:6px;';
+        wbBtn.style.cssText = 'background:#172554;color:#ffffff;border:1px solid #1e3a8a;font-weight:800;border-radius:9px;padding:6px 12px;cursor:pointer;margin-right:6px;';
         wbBtn.onclick = (ev) => {
           ev.preventDefault(); ev.stopPropagation();
           if (globalScope.MiLightRemoteStudio && globalScope.MiLightRemoteStudio.openWipDraftsManager) {
@@ -9255,7 +9402,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     if (existing) existing.remove();
     const overlay = document.createElement('div');
     overlay.id = 'mlrsCrystalPickerModal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,0.64);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0f172a';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,0.64);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--mlrs-font-sans);color:#0f172a';
 
     const state = {
       loading: true,
@@ -9435,7 +9582,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 const isSel = dk === state.selectedKey;
                 const rgb = d.accentRgb || '14, 165, 233';
                 const ico = KIND_ICONS[d.kind] || '\u{1F50C}';
-                const ecoColor = (d.source === 'alexa_sh' || d.isAlexaInbound) ? '#0284c7' : ((d.source === 'google_sh' || d.isGshInbound) ? '#15803d' : '#475569');
+                const ecoColor = (d.source === 'alexa_sh' || d.isAlexaInbound) ? '#0369a1' : ((d.source === 'google_sh' || d.isGshInbound) ? '#15803d' : '#475569');
                 return '<button type="button" class="crys-card ' + (isSel ? 'sel' : '') + '" data-cp-dev="' + escHtml(dk) + '" style="--crgb:' + rgb + '">' +
                   '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;width:100%">' +
                     '<div style="display:flex;align-items:center;gap:8px;min-width:0">' +
@@ -9467,9 +9614,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ['triple', '\u{1F91F} Triple (3\u00D7)', 'Web Virtual Only', true],
           ['long',   '\u23F1\uFE0F Long Hold',  'Web Virtual Only', true]
         ].map(([gk, gl, gsub, vOnly]) =>
-          '<button type="button" data-cp-gest="' + gk + '" style="padding:6px 7px;border-radius:9px;text-align:left;cursor:pointer;border:1.5px solid ' + (state.gesture === gk ? (vOnly ? '#c026d3' : '#16a34a') : '#cbd5e1') + ';background:' + (state.gesture === gk ? (vOnly ? '#fdf4ff' : '#f0fdf4') : '#ffffff') + '">' +
-            '<div style="font-size:11px;font-weight:800;color:' + (vOnly ? '#a21caf' : '#0f172a') + '">' + escHtml(tr(gl)) + '</div>' +
-            '<div style="font-size:9.5px;color:' + (vOnly ? '#c026d3' : '#15803d') + ';font-weight:700">' + escHtml(tr(gsub)) + '</div>' +
+          '<button type="button" data-cp-gest="' + gk + '" style="padding:6px 7px;border-radius:9px;text-align:left;cursor:pointer;border:1.5px solid ' + (state.gesture === gk ? (vOnly ? '#1e40af' : '#16a34a') : '#cbd5e1') + ';background:' + (state.gesture === gk ? (vOnly ? '#fdf4ff' : '#f0fdf4') : '#ffffff') + '">' +
+            '<div style="font-size:11px;font-weight:800;color:' + (vOnly ? '#1e3a8a' : '#0f172a') + '">' + escHtml(tr(gl)) + '</div>' +
+            '<div style="font-size:9.5px;color:' + (vOnly ? '#1e40af' : '#15803d') + ';font-weight:700">' + escHtml(tr(gsub)) + '</div>' +
           '</button>'
         ).join('');
 
@@ -9532,7 +9679,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           step3Html = '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:#475569;margin-bottom:5px">' + escHtml(tr('3. Button Action')) + '</label><div style="display:flex;gap:6px;flex-wrap:wrap">' + binPills + '</div></div>';
         }
 
-        const fitBdr = fit.level === 'err' ? '#ef4444' : (fit.level === 'virt' ? '#d946ef' : (fit.level === 'warn' ? '#f59e0b' : '#10b981'));
+        const fitBdr = fit.level === 'err' ? '#ef4444' : (fit.level === 'virt' ? '#1e40af' : (fit.level === 'warn' ? '#f59e0b' : '#10b981'));
         const fitBg  = fit.level === 'err' ? '#fef2f2' : (fit.level === 'virt' ? '#fdf4ff' : (fit.level === 'warn' ? '#fffbeb' : '#ecfdf5'));
         rightPaneHtml =
           '<div><label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#475569;margin-bottom:5px">' + escHtml(tr('1. Trigger Gesture (Hardware Compatibility Gate)')) + '</label><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">' + gestHtml + '</div></div>' +
@@ -9546,24 +9693,24 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           '<div style="margin-top:auto;padding:10px 12px;border-radius:10px;font-size:11.5px;line-height:1.42;border:1.5px solid ' + fitBdr + ';background:' + fitBg + ';color:#0f172a">' + escHtml(fit.msg) + '</div>' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid #e2e8f0">' +
             '<div style="display:flex;align-items:center;gap:8px">' +
-              '<button type="button" class="cp-pill" id="cpTestLiveBtn" style="padding:7px 12px;font-size:11.5px;border-color:#0284c7;color:#0369a1">' + escHtml(tr('\u25B6 Test Action Live')) + '</button>' +
+              '<button type="button" class="cp-pill" id="cpTestLiveBtn" style="padding:7px 12px;font-size:11.5px;border-color:#0369a1;color:#0369a1">' + escHtml(tr('\u25B6 Test Action Live')) + '</button>' +
               (state.testStatus ? '<span style="font-size:11px;color:#059669;font-weight:700">' + escHtml(tr(state.testStatus)) + '</span>' : '') +
             '</div>' +
-            '<button type="button" id="cpApplyBtn" ' + (!fit.ok ? 'disabled' : '') + ' style="padding:8px 18px;border-radius:10px;border:0;font-size:12.5px;font-weight:800;cursor:' + (fit.ok ? 'pointer' : 'not-allowed') + ';background:' + (!fit.ok ? '#94a3b8' : (isVirt ? '#c026d3' : '#0284c7')) + ';color:#ffffff">' +
+            '<button type="button" id="cpApplyBtn" ' + (!fit.ok ? 'disabled' : '') + ' style="padding:8px 18px;border-radius:10px;border:0;font-size:12.5px;font-weight:800;cursor:' + (fit.ok ? 'pointer' : 'not-allowed') + ';background:' + (!fit.ok ? '#94a3b8' : (isVirt ? '#1e40af' : '#0369a1')) + ';color:#ffffff">' +
               escHtml(tr(isVirt ? '\u{1F7E3} Apply Virtual-Only Mapping' : '\u2705 Apply Smart Device Mapping')) +
             '</button>' +
           '</div>';
       }
 
       const foldDrawerHtml = state.showFoldDrawer ? (
-        '<div style="padding:10px 18px;background:#f5f3ff;border-bottom:1px solid #ddd6fe;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px">' +
+        '<div style="padding:10px 18px;background:#eff6ff;border-bottom:1px solid #bfdbfe;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px">' +
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
             '<strong style="color:#5b21b6">' + escHtml(tr('\u{1F310} Fold External ASH / GSH Device into HA:')) + '</strong>' +
             '<select id="cpFoldEco" style="padding:4px 7px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px"><option value="alexa_sh">' + escHtml(tr('Alexa Smart Home (ASH)')) + '</option><option value="google_sh">' + escHtml(tr('Google Smart Home (GSH)')) + '</option></select>' +
             '<select id="cpFoldDom" style="padding:4px 7px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px"><option value="fan">' + escHtml(tr('6-Speed Fan')) + '</option><option value="climate">' + escHtml(tr('Split AC / Thermostat')) + '</option><option value="cover">' + escHtml(tr('Blinds / Garage Cover')) + '</option><option value="light">' + escHtml(tr('Dimmable / RGB Light')) + '</option><option value="humidifier">' + escHtml(tr('Humidifier')) + '</option><option value="switch">' + escHtml(tr('Smart Plug / Switch')) + '</option><option value="lock">' + escHtml(tr('Smart Lock')) + '</option></select>' +
             '<input id="cpFoldName" placeholder="' + escHtml(tr('Device Name (e.g. Patio Fan)')) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px;width:165px"/>' +
             '<input id="cpFoldRoom" placeholder="' + escHtml(tr('Room (e.g. Patio)')) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #c4b5fd;font-size:11.5px;width:115px"/>' +
-            '<button type="button" class="cp-pill active" id="cpFoldAddCustomBtn" style="background:#7c3aed;border-color:#6d28d9">' + escHtml(tr('+ Create in HA')) + '</button>' +
+            '<button type="button" class="cp-pill active" id="cpFoldAddCustomBtn" style="background:#1e3a8a;border-color:#172554">' + escHtml(tr('+ Create in HA')) + '</button>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center">' +
             '<button type="button" class="cp-pill" id="cpFoldSyncBridgesBtn" title="' + escHtml(tr('Sync controllable ASH (:8589) & GSH (:8590) devices into HA')) + '">' + escHtml(tr('\u{1F504} Sync ASH/GSH Bridges')) + '</button>' +
@@ -9574,7 +9721,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       overlay.innerHTML =
         '<style>' +
-          '#mlrsCrystalPickerModal .cp-shell{width:min(1160px,96vw);height:min(820px,92vh);background:#f8fafc;border-radius:18px;border:2px solid ' + (isVirt ? '#d946ef' : '#cbd5e1') + ';box-shadow:0 24px 60px rgba(15,23,42,0.35);display:flex;flex-direction:column;overflow:hidden}' +
+          '#mlrsCrystalPickerModal .cp-shell{width:min(1160px,96vw);height:min(820px,92vh);background:#f8fafc;border-radius:18px;border:2px solid ' + (isVirt ? '#1e40af' : '#cbd5e1') + ';box-shadow:0 24px 60px rgba(15,23,42,0.35);display:flex;flex-direction:column;overflow:hidden}' +
           '#mlrsCrystalPickerModal .cp-hdr{padding:12px 18px;background:' + (isVirt ? 'linear-gradient(90deg,#fdf4ff,#fae8ff)' : '#ffffff') + ';border-bottom:1px solid ' + (isVirt ? '#f0abfc' : '#e2e8f0') + ';display:flex;align-items:center;justify-content:space-between;gap:12px}' +
           '#mlrsCrystalPickerModal .cp-body{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 0.95fr}' +
           '@media (max-width:860px){#mlrsCrystalPickerModal .cp-body{grid-template-columns:1fr;overflow-y:auto}}' +
@@ -9582,14 +9729,14 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           '#mlrsCrystalPickerModal .cp-right{padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;background:#ffffff}' +
           '#mlrsCrystalPickerModal .cp-pill-bar{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px}' +
           '#mlrsCrystalPickerModal .cp-pill{padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid #cbd5e1;background:#ffffff;color:#334155;transition:all .14s}' +
-          '#mlrsCrystalPickerModal .cp-pill.active{background:#0284c7;color:#ffffff;border-color:#0284c7}' +
+          '#mlrsCrystalPickerModal .cp-pill.active{background:#0369a1;color:#ffffff;border-color:#0369a1}' +
           '#mlrsCrystalPickerModal .cp-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:9px;align-content:start;padding:2px 4px 8px 2px}' +
           '#mlrsCrystalPickerModal .crys-card{position:relative;text-align:left;padding:10px 11px;border-radius:13px;cursor:pointer;background:linear-gradient(145deg,rgba(255,255,255,0.96),rgba(248,250,252,0.88));border:1.5px solid rgba(var(--crgb,14,165,233),0.30);box-shadow:0 3px 10px rgba(15,23,42,0.05);transition:transform .13s,box-shadow .13s,border-color .13s;display:flex;flex-direction:column;gap:7px}' +
           '#mlrsCrystalPickerModal .crys-card:hover{transform:translateY(-1.5px);border-color:rgba(var(--crgb,14,165,233),0.75)}' +
           '#mlrsCrystalPickerModal .crys-card.sel{border:2px solid rgb(var(--crgb,14,165,233));background:linear-gradient(145deg,rgba(var(--crgb,14,165,233),0.12),rgba(255,255,255,0.98));box-shadow:0 6px 18px rgba(var(--crgb,14,165,233),0.22)}' +
           '#mlrsCrystalPickerModal .crys-ico{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px;background:rgba(var(--crgb,14,165,233),0.15);border:1px solid rgba(var(--crgb,14,165,233),0.32)}' +
           '#mlrsCrystalPickerModal .mode-card{padding:9px 11px;border-radius:10px;border:1.5px solid #cbd5e1;background:#f8fafc;cursor:pointer;text-align:left}' +
-          '#mlrsCrystalPickerModal .mode-card.sel{border-color:#0284c7;background:#f0f9ff;box-shadow:0 0 0 1px #0284c7}' +
+          '#mlrsCrystalPickerModal .mode-card.sel{border-color:#0369a1;background:#f0f9ff;box-shadow:0 0 0 1px #0369a1}' +
           '#mlrsCrystalPickerModal .mode-card.disabled{opacity:0.48;cursor:not-allowed}' +
         '</style>' +
         '<div class="cp-shell" onclick="event.stopPropagation()">' +
@@ -9599,13 +9746,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 '<span style="font-size:16px;font-weight:900;letter-spacing:-0.01em">' + escHtml(tr('\u{1F48E} Link Smart Device & Control')) + '</span>' +
                 '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc">' + escHtml(tr('Slot: ' + slotTitle)) + '</span>' +
                 (isVirt
-                  ? '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#fae8ff;color:#a21caf;border:1px solid #e879f9">' + escHtml(tr('\u{1F7E3} Virtual-Only Remote Mode (Multi-Tap / Hold)')) + '</span>'
+                  ? '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#fae8ff;color:#1e3a8a;border:1px solid #2563eb">' + escHtml(tr('\u{1F7E3} Virtual-Only Remote Mode (Multi-Tap / Hold)')) + '</span>'
                   : '<span style="font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#15803d;border:1px solid #86efac">' + escHtml(tr('\u{1F7E2} Physical 2.4 GHz + Virtual Compatible')) + '</span>') +
               '</div>' +
               '<div style="font-size:11.5px;color:#64748b;margin-top:2px">' + escHtml(tr('Choose any reachable device tile on the left, then pick its exact control interface and single-tap / slider behaviour on the right.')) + '</div>' +
             '</div>' +
             '<div style="display:flex;gap:8px;align-items:center">' +
-              (platform === 'ha' ? '<button type="button" class="cp-pill" id="cpToggleFoldBtn" style="border-color:#7c3aed;color:#6d28d9;background:#f5f3ff">' + escHtml(tr('\u2795 Fold ASH / GSH Devices')) + '</button>' : '') +
+              (platform === 'ha' ? '<button type="button" class="cp-pill" id="cpToggleFoldBtn" style="border-color:#1e3a8a;color:#172554;background:#eff6ff">' + escHtml(tr('\u2795 Fold ASH / GSH Devices')) + '</button>' : '') +
               '<button type="button" class="cp-pill" id="cpCloseBtn" style="font-size:13px;padding:4px 10px">\u2715</button>' +
             '</div>' +
           '</div>' +
@@ -9786,10 +9933,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     zone_master:  { main: "#0891b2", dark: "#164e63", border: "#06b6d4", chipBg: "#ecfeff", stageBg: "linear-gradient(160deg,#ecfeff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#ecfeff 0%,#ffffff 120px)", dot: "#06b6d4", keyLabel: "\u2605 Zone Master \u2192 Real Lights" },
     phys_relay:   { main: "#059669", dark: "#064e3b", border: "#10b981", chipBg: "#ecfdf5", stageBg: "linear-gradient(160deg,#ecfdf5 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#ecfdf5 0%,#ffffff 120px)", dot: "#10b981", keyLabel: "RF Relay \u2192 Master" },
     hybrid: { main: "#0d9488", dark: "#115e59", border: "#5eead4", stageBg: "linear-gradient(180deg,#f0fdfa,#f8fafc)", workBg: "#ffffff", dot: "#0d9488", keyLabel: "Hybrid (Lights + Smart Home)" },
-    phys_mqtt:    { main: "#0284c7", dark: "#0c4a6e", border: "#38bdf8", chipBg: "#f0f9ff", stageBg: "linear-gradient(160deg,#f0f9ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#f0f9ff 0%,#ffffff 120px)", dot: "#0ea5e9", keyLabel: "Real Physical \u2192 Smart Home" },
-    stencil_phys: { main: "#4f46e5", dark: "#312e81", border: "#818cf8", chipBg: "#eef2ff", stageBg: "linear-gradient(160deg,#eef2ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#eef2ff 0%,#ffffff 120px)", dot: "#6366f1", keyLabel: "Stencil Overlay \u00B7 Physical RF" },
-    stencil_virt: { main: "#c026d3", dark: "#701a75", border: "#e879f9", chipBg: "#fdf4ff", stageBg: "linear-gradient(160deg,#fdf4ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#fdf4ff 0%,#ffffff 120px)", dot: "#d946ef", keyLabel: "Stencil Overlay \u00B7 Virtual (2\u00D7/Hold)" },
-    virt_pure:    { main: "#7c3aed", dark: "#4c1d95", border: "#a78bfa", chipBg: "#f5f3ff", stageBg: "linear-gradient(160deg,#f5f3ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#f5f3ff 0%,#ffffff 120px)", dot: "#8b5cf6", keyLabel: "Pure Virtual Smart Base" }
+    phys_mqtt:    { main: "#0369a1", dark: "#0c4a6e", border: "#38bdf8", chipBg: "#f0f9ff", stageBg: "linear-gradient(160deg,#f0f9ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#f0f9ff 0%,#ffffff 120px)", dot: "#0ea5e9", keyLabel: "Real Physical \u2192 Smart Home" },
+    stencil_phys: { main: "#1d4ed8", dark: "#172554", border: "#818cf8", chipBg: "#eff6ff", stageBg: "linear-gradient(160deg,#eff6ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#eff6ff 0%,#ffffff 120px)", dot: "#2563eb", keyLabel: "Stencil Overlay \u00B7 Physical RF" },
+    stencil_virt: { main: "#1e40af", dark: "#701a75", border: "#2563eb", chipBg: "#fdf4ff", stageBg: "linear-gradient(160deg,#fdf4ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#fdf4ff 0%,#ffffff 120px)", dot: "#1e40af", keyLabel: "Stencil Overlay \u00B7 Virtual (2\u00D7/Hold)" },
+    virt_pure:    { main: "#1e3a8a", dark: "#4c1d95", border: "#a78bfa", chipBg: "#eff6ff", stageBg: "linear-gradient(160deg,#eff6ff 0%,#f8fafc 100%)", workBg: "linear-gradient(180deg,#eff6ff 0%,#ffffff 120px)", dot: "#1e40af", keyLabel: "Pure Virtual Smart Base" }
   };
 
   function hexToInt(hx) {
@@ -9920,8 +10067,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         return classifyWorkbenchRemote(a, rules, topo).sortRank - classifyWorkbenchRemote(b, rules, topo).sortRank;
       });
 
+      if (window.__MLRS_INITIAL_REMOTE_HEX) {
+        const reqHx = String(window.__MLRS_INITIAL_REMOTE_HEX).toUpperCase();
+        window.__MLRS_INITIAL_REMOTE_HEX = null;
+        const reqMatch = allRems.find((r) => String(r.hex || "").toUpperCase() === reqHx);
+        if (reqMatch) {
+          st.selHex = reqHx;
+          const cr = classifyWorkbenchRemote(reqMatch, rules, topo);
+          const ar = computeAutoStartState(reqMatch, cr);
+          st.activeTab = ar.tab; st.flowStep = ar.flowStep; st.readOnly = cr.isLockedMaster ? true : ar.lockedReadOnly; st._initHex = st.selHex;
+        }
+      }
       if (!st.selHex && visibleRems.length) {
-        const firstRem = visibleRems[0];
+        const initHx = String((adapter.getInitialHex && adapter.getInitialHex()) || "").toUpperCase();
+        const firstRem = (initHx && allRems.find((r) => String(r.hex || "").toUpperCase() === initHx)) || visibleRems[0];
         st.selHex = String(firstRem.hex || "").toUpperCase();
         const c0 = classifyWorkbenchRemote(firstRem, rules, topo);
         const a0 = computeAutoStartState(firstRem, c0);
@@ -9952,7 +10111,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const c = classifyWorkbenchRemote(r, rules, topo);
         const mId = String(r.visual_model || r.model || "FUT089").replace(/^CUST_/, "");
         const zCnt = Number(r.num_zones || (Cat && Cat.MODELS.find((m) => m.id === mId)?.zones) || 8);
-        return '<button type="button" class="shwb-rchip role-' + c.role + (hx === st.selHex ? " active" : "") + '" data-wb-rem="' + esc(hx) + '">' +
+        return '<button type="button" class="shwb-rchip role-' + c.role + (hx === st.selHex ? " active" : "") + '" data-wb-rem="' + esc(hx) + '" data-remote-hex="' + esc(hx) + '">' +
           '<div class="shwb-rchip-top"><span class="shwb-rdot"></span><span class="shwb-rname">' + esc(r.name || hx) + '</span><span class="shwb-rmod">' + esc(mId.slice(0, 8)) + '</span></div>' +
           '<div class="shwb-rchip-sub"><span>' + esc(hx) + " \u00B7 " + zCnt + 'Z</span><span class="shwb-rrole-tag">' + esc(c.badgeText) + "</span></div></button>";
       }).join("");
@@ -9963,24 +10122,59 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       } else if (st.activeTab === 1) {
         const physCandidates = primaryRems.filter((p) => String(p.hex || "").toUpperCase() !== st.selHex);
         tabBodyHtml =
-          '<div class="shwb-step-kicker">' + esc(tr("STEP 1 \u00B7 HARDWARE IDENTITY & SHELL PAIRING")) + "</div>" +
+          (cls.isLockedMaster ? '<div class="shwb-step-kicker" style="color:#0f766e">' + esc(tr("2.4 GHZ LIGHTING REMOTE CONFIGURATION & ZONE ASSIGNMENT")) + '</div>' : '<div class="shwb-step-kicker">' + esc(tr("STEP 1 \u00B7 HARDWARE IDENTITY & SHELL PAIRING")) + '</div>') +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
             '<div><div style="font-size:17px;font-weight:900;color:#0f172a">' + esc(curRem.name || st.selHex) + ' <span style="font-size:12.5px;font-weight:700;color:#64748b">(' + esc(st.selHex) + ")</span></div>" +
             '<div style="font-size:11.5px;color:#475569;margin-top:2px">' + esc(mod.name || mod.id) + " \u00B7 " + (mod.zones || 8) + "Z</div></div>" +
             '<span class="shwb-kbadge role-' + cls.role + '" style="font-size:11.5px;padding:4px 10px"><i style="background:' + thm.dot + '"></i>' + esc(cls.badgeText) + "</span>" +
           "</div>" +
-          (cls.isLockedMaster ? (
-            '<div style="padding:16px;border-radius:12px;background:#ecfeff;border:2px solid #06b6d4">' +
-              '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">' +
-                '<span style="padding:3px 10px;border-radius:999px;background:#0891b2;color:#fff;font-size:11px;font-weight:800">' + esc(tr("\uD83D\uDD12 Core 8-Zone Lighting Master (Strictly Read-Only in Smart Home Studio)")) + "</span>" +
-              "</div>" +
-              '<p style="margin:0 0 14px;font-size:12.5px;color:#164e63;line-height:1.5">' + esc(tr("Direct editing is disabled on paired bulb masters so your physical house light zones cannot be disrupted. To build a Smart Home stencil for this remote shape, create a separate Stencil Overlay or Virtual Remote copy below:")) + "</p>" +
-              '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-                '<button type="button" class="shwb-btn primary-indigo" id="wbCreateStencilOnPhysBtn">' + esc(tr("\uD83C\uDFA8 + Create Smart Stencil Layer on This Hardware")) + "</button>" +
-                '<button type="button" class="shwb-btn primary-virt" id="wbCreateVirtualRemBtn">' + esc(tr("\uD83D\uDCF1 + Create Web-Only Virtual Smart Remote (Supports 2\u00D7/3\u00D7/Hold)")) + "</button>" +
-              "</div>" +
-            "</div>"
-          ) : (
+          (cls.isLockedMaster ? (() => {
+            const devInt = parseInt(String(st.selHex || "").replace(/^0X/i, ""), 16) || 0;
+            const allBr = (topo && Array.isArray(topo.bridges)) ? topo.bridges : [];
+            const myBr = allBr.find((b) => Number(b.source_device_id) === devInt && Number(b.target_device_id) !== devInt);
+            const effBulbInt = myBr ? Number(myBr.target_device_id) : devInt;
+            const effBulbHex = "0x" + Number(effBulbInt || 0).toString(16).toUpperCase().padStart(4, "0");
+            const rawZones = (topo && Array.isArray(topo.bulbZones)) ? topo.bulbZones : [];
+            const myZones = rawZones.filter((z) => Number(z.device_id) === effBulbInt).sort((a, b) => Number(a.group_id || a.zone || 0) - Number(b.group_id || b.zone || 0));
+            const maxZ = Number(mod.zones || curRem.num_zones || 8);
+            const zMap = {};
+            myZones.forEach((z) => { const zid = Number(z.group_id || z.zone || 0); if (zid > 0) zMap[zid] = z; });
+            const roleBanner = myBr
+              ? tr("⇄ 2.4 GHz Hardware RF Relay → Forwards physical button presses to Master ") + effBulbHex
+              : tr("★ Direct 2.4 GHz Zone Master → Paired directly to MiBoxer 2.4 GHz receiver bulbs");
+            let zRows = "";
+            for (let zi = 1; zi <= maxZ; zi++) {
+              const zo = zMap[zi];
+              const isAct = Number(st.activeZone) === zi;
+              const zName = zo ? (zo.alias || zo.name || ("Zone " + zi)) : tr("Unassigned Bulb Zone");
+              const zState = zo ? (zo.isOn ? ("ON" + (zo.level ? " · " + zo.level + "%" : "")) : "OFF") : "—";
+              zRows += '<div data-wb-zone="' + zi + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;cursor:pointer;background:' + (zo ? (isAct ? "#ecfeff" : "#ffffff") : "rgba(241,245,249,0.7)") + ';border:1.5px solid ' + (isAct ? "#0891b2" : (zo ? "#cbd5e1" : "#e2e8f0")) + '">' +
+                '<div style="display:flex;align-items:center;gap:8px;min-width:0">' +
+                  '<span style="min-width:26px;height:22px;padding:0 6px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:900;background:' + (zo ? (zo.isOn ? "#f59e0b" : "#0f172a") : "#94a3b8") + ';color:#fff">Z' + zi + '</span>' +
+                  '<span style="font-size:12px;font-weight:' + (zo ? "800" : "600") + ';color:' + (zo ? "#0f172a" : "#64748b") + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(zName) + '</span>' +
+                '</div>' +
+                '<div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">' +
+                  (zo ? (
+                    '<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:' + (zo.isOn ? "#fef3c7" : "#f1f5f9") + ';color:' + (zo.isOn ? "#b45309" : "#475569") + '">' + esc(zState) + '</span>' +
+                    '<button type="button" class="shwb-btn" data-wb-ltest="' + zi + ':on" style="padding:2px 7px!important;font-size:10px!important;min-height:30px!important;padding:3px 9px!important">ON</button>' +
+                    '<button type="button" class="shwb-btn" data-wb-ltest="' + zi + ':off" style="padding:2px 7px!important;font-size:10px!important;min-height:30px!important;padding:3px 9px!important">OFF</button>'
+                  ) : '<span style="font-size:10px;color:#94a3b8">' + esc(tr("Not paired")) + '</span>') +
+                '</div>' +
+              '</div>';
+            }
+            return (
+              '<div style="padding:12px 14px;border-radius:12px;background:#f0fdfa;border:1.5px solid #0d9488">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+                  '<span style="padding:3px 10px;border-radius:999px;background:#0f766e;color:#fff;font-size:11px;font-weight:800">' + esc(roleBanner) + '</span>' +
+                  '<button type="button" class="shwb-btn primary-teal" id="wbOpenLightingDoctorBtn" style="padding:5px 11px!important;font-size:11px!important">' + esc(tr("🩺 Pair / Unlink / Relay Doctor")) + '</button>' +
+                '</div>' +
+                '<div style="font-size:11.5px;color:#115e59;margin-bottom:8px">' +
+                  esc(tr("Configured 2.4 GHz Lighting Zones (" + myZones.length + " of " + maxZ + " active) — click buttons on the faceplate or test zones directly:")) +
+                '</div>' +
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px">' + zRows + '</div>' +
+              '</div>'
+            );
+          })() : (
             '<div style="padding:14px;border-radius:12px;background:rgba(255,255,255,0.84);border:1.5px solid ' + thm.border + '">' +
               (cls.isVirtualOnly ? (
                 '<div style="font-size:12.5px;font-weight:800;color:' + thm.dark + ';margin-bottom:4px">' + esc(cls.badgeText) + "</div>" +
@@ -10012,7 +10206,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           return '<div class="shwb-slot-row ' + (hasMap ? (isVirtSlot ? "mapped-virt" : "mapped") : "") + '" data-slot-row="' + esc(sl.key) + '">' +
             '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' + slotKinIco +
               '<div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sl.label) + ' <code style="font-size:10px;color:#64748b">' + esc(sl.key) + "</code></div>" +
-              '<div style="font-size:11px;color:' + (hasMap ? (isVirtSlot ? "#a21caf" : "#0369a1") : "#64748b") + ";font-weight:" + (hasMap ? "700" : "500") + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(summaryTxt) + "</div></div></div>" +
+              '<div style="font-size:11px;color:' + (hasMap ? (isVirtSlot ? "#1e3a8a" : "#0369a1") : "#64748b") + ";font-weight:" + (hasMap ? "700" : "500") + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(summaryTxt) + "</div></div></div>" +
             '<div style="display:flex;gap:4px;align-items:center;flex-shrink:0">' +
               (matchingRules.length ? '<button type="button" class="shwb-btn" data-wb-test-slot="' + esc(sl.key) + '" style="padding:4px 8px!important">\u25B6</button>' : "") +
               (!st.readOnly ? '<button type="button" class="shwb-btn ' + (hasMap ? "" : "primary-role") + '" data-wb-map-slot="' + esc(sl.key) + '" data-wb-slider="' + (sl.supportsSlider ? "1" : "0") + '" data-wb-lbl="' + esc(sl.label) + '" style="padding:5px 10px!important">' + esc(tr(hasMap ? "\u270F\uFE0F Edit" : "Assign Action")) + "</button>" : "") +
@@ -10046,8 +10240,8 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           '<div style="padding:13px;border-radius:12px;margin-bottom:12px;border:1.5px solid ' + (fitnessOk ? thm.border : "#f59e0b") + ';background:rgba(255,255,255,0.88)">' +
             '<div style="font-size:13px;font-weight:800;color:#0f172a">' + esc(tr(totalMapped + " Smart Controls Mapped")) + " \u00B7 " + esc(cls.badgeText) + "</div></div>" +
           (cls.isVirtualOnly ? (
-            '<div style="padding:14px;border-radius:12px;background:#fdf4ff;border:1.5px dashed #d946ef;margin-bottom:12px">' +
-              '<div style="font-size:12.5px;font-weight:800;color:#a21caf;margin-bottom:4px">\uD83D\uDD12 ' + esc(tr("1:1 Physical Decal Print Locked (Virtual-Only Remote)")) + "</div>" +
+            '<div style="padding:14px;border-radius:12px;background:#fdf4ff;border:1.5px dashed #1e40af;margin-bottom:12px">' +
+              '<div style="font-size:12.5px;font-weight:800;color:#1e3a8a;margin-bottom:4px">\uD83D\uDD12 ' + esc(tr("1:1 Physical Decal Print Locked (Virtual-Only Remote)")) + "</div>" +
               '<div style="font-size:11.5px;color:#701a75;margin-bottom:10px;line-height:1.42">' + esc(tr("This remote uses Multi-Tap or Long-Hold gestures, which physical 2.4 GHz glass hardware does not transmit. Share it instantly via Phone/Tablet QR below, or switch its rules to Single-Tap to unlock 1:1 physical decal printing!")) + "</div>" +
               '<button type="button" class="shwb-btn primary-virt" id="wbOpenQrBtn">' + esc(tr("\uD83D\uDCF1 Open Phone / Tablet QR Remote")) + "</button></div>"
           ) : (
@@ -10062,7 +10256,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
 
       hostEl.innerHTML =
         "<style>" +
-          ".shwb-wrap{display:flex;flex-direction:column;gap:8px;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0f172a;width:100%;box-sizing:border-box}" +
+          ".shwb-wrap{display:flex;flex-direction:column;gap:8px;font-family:var(--mlrs-font-sans);color:#0f172a;width:100%;box-sizing:border-box}" +
           ".shwb-wrap *{box-sizing:border-box}" +
           ".shwb-flowbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:11px}" +
           ".shwb-wrap button.shwb-fstep{padding:4px 11px!important;border-radius:999px!important;font-size:11px!important;font-weight:700!important;border:1px solid #cbd5e1!important;background:#f8fafc!important;color:#475569!important;cursor:pointer;box-shadow:none!important}" +
@@ -10075,9 +10269,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ".shwb-kbadge.role-phys_relay{background:#ecfdf5;color:#064e3b;border-color:#6ee7b7}" +
           ".shwb-kbadge.role-hybrid{background:#fffbeb;color:#78350f;border-color:#fcd34d}" +
           ".shwb-kbadge.role-phys_mqtt{background:#f0f9ff;color:#0c4a6e;border-color:#7dd3fc}" +
-          ".shwb-kbadge.role-stencil_phys{background:#eef2ff;color:#312e81;border-color:#a5b4fc}" +
+          ".shwb-kbadge.role-stencil_phys{background:#eff6ff;color:#172554;border-color:#93c5fd}" +
           ".shwb-kbadge.role-stencil_virt{background:#fdf4ff;color:#701a75;border-color:#f0abfc}" +
-          ".shwb-kbadge.role-virt_pure{background:#f5f3ff;color:#4c1d95;border-color:#c4b5fd}" +
+          ".shwb-kbadge.role-virt_pure{background:#eff6ff;color:#4c1d95;border-color:#c4b5fd}" +
           ".shwb-strip-card{padding:9px 12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px}" +
           ".shwb-chips{display:flex;gap:8px;overflow-x:auto;padding:3px 2px}" +
           ".shwb-wrap button.shwb-rchip{min-width:195px;max-width:245px;padding:7px 10px!important;border-radius:10px!important;text-align:left!important;cursor:pointer;display:flex!important;flex-direction:column!important;gap:4px!important;box-shadow:none!important;transition:all .14s}" +
@@ -10091,13 +10285,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ".shwb-wrap button.shwb-rchip.role-hybrid{background:#fffbeb!important;border:1.5px solid #fbbf24!important;color:#78350f!important}.shwb-rchip.role-hybrid .shwb-rdot{background:#f59e0b}" +
           ".shwb-wrap button.shwb-rchip.role-hybrid.active{background:#d97706!important;border:2px solid #92400e!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(217,119,6,0.26)!important}" +
           ".shwb-wrap button.shwb-rchip.role-phys_mqtt{background:#f0f9ff!important;border:1.5px solid #38bdf8!important;color:#0c4a6e!important}.shwb-rchip.role-phys_mqtt .shwb-rdot{background:#0ea5e9}" +
-          ".shwb-wrap button.shwb-rchip.role-phys_mqtt.active{background:#0284c7!important;border:2px solid #075985!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(2,132,199,0.26)!important}" +
-          ".shwb-wrap button.shwb-rchip.role-stencil_phys{background:#eef2ff!important;border:1.5px solid #818cf8!important;color:#312e81!important}.shwb-rchip.role-stencil_phys .shwb-rdot{background:#6366f1}" +
-          ".shwb-wrap button.shwb-rchip.role-stencil_phys.active{background:#4f46e5!important;border:2px solid #3730a3!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(79,70,229,0.26)!important}" +
-          ".shwb-wrap button.shwb-rchip.role-stencil_virt{background:#fdf4ff!important;border:1.5px solid #e879f9!important;color:#701a75!important}.shwb-rchip.role-stencil_virt .shwb-rdot{background:#d946ef}" +
-          ".shwb-wrap button.shwb-rchip.role-stencil_virt.active{background:#c026d3!important;border:2px solid #86198f!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(192,38,211,0.28)!important}" +
-          ".shwb-wrap button.shwb-rchip.role-virt_pure{background:#f5f3ff!important;border:1.5px solid #a78bfa!important;color:#4c1d95!important}.shwb-rchip.role-virt_pure .shwb-rdot{background:#8b5cf6}" +
-          ".shwb-wrap button.shwb-rchip.role-virt_pure.active{background:#7c3aed!important;border:2px solid #5b21b6!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(124,58,237,0.28)!important}" +
+          ".shwb-wrap button.shwb-rchip.role-phys_mqtt.active{background:#0369a1!important;border:2px solid #075985!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(2,132,199,0.26)!important}" +
+          ".shwb-wrap button.shwb-rchip.role-stencil_phys{background:#eff6ff!important;border:1.5px solid #818cf8!important;color:#172554!important}.shwb-rchip.role-stencil_phys .shwb-rdot{background:#2563eb}" +
+          ".shwb-wrap button.shwb-rchip.role-stencil_phys.active{background:#1d4ed8!important;border:2px solid #1e3a8a!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(30, 64, 175,0.26)!important}" +
+          ".shwb-wrap button.shwb-rchip.role-stencil_virt{background:#fdf4ff!important;border:1.5px solid #2563eb!important;color:#701a75!important}.shwb-rchip.role-stencil_virt .shwb-rdot{background:#1e40af}" +
+          ".shwb-wrap button.shwb-rchip.role-stencil_virt.active{background:#1e40af!important;border:2px solid #1e3a8a!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(30, 64, 175,0.28)!important}" +
+          ".shwb-wrap button.shwb-rchip.role-virt_pure{background:#eff6ff!important;border:1.5px solid #a78bfa!important;color:#4c1d95!important}.shwb-rchip.role-virt_pure .shwb-rdot{background:#1e40af}" +
+          ".shwb-wrap button.shwb-rchip.role-virt_pure.active{background:#1e3a8a!important;border:2px solid #5b21b6!important;color:#ffffff!important;box-shadow:0 4px 12px rgba(30, 64, 175,0.28)!important}" +
           ".shwb-rchip.active .shwb-rmod{background:rgba(255,255,255,0.24)!important;color:#fff!important}.shwb-rchip.active .shwb-rdot{background:#ffffff!important}" +
           ".shwb-main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;align-items:start}@media(max-width:960px){.shwb-main{grid-template-columns:1fr}}" +
           ".shwb-stage-card{background:" + thm.stageBg + ";border:2px solid " + thm.border + ";border-radius:14px;padding:12px}" +
@@ -10111,20 +10305,20 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           ".shwb-step-kicker{font-size:10.5px;font-weight:900;letter-spacing:.06em;color:" + thm.main + ";text-transform:uppercase;margin-bottom:5px}" +
           ".shwb-slot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(295px,1fr));gap:6px}" +
           ".shwb-slot-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:9px;border:1px solid #cbd5e1;background:rgba(255,255,255,0.92);min-width:0}" +
-          ".shwb-slot-row.mapped{background:#f0f9ff;border-color:#38bdf8}.shwb-slot-row.mapped-virt{background:#fdf4ff;border-color:#e879f9}" +
+          ".shwb-slot-row.mapped{background:#f0f9ff;border-color:#38bdf8}.shwb-slot-row.mapped-virt{background:#fdf4ff;border-color:#2563eb}" +
           ".shwb-slot-ico{width:26px;height:26px;border-radius:7px;background:#f8fafc;border:1px solid #cbd5e1;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}" +
           ".shwb-wrap button.shwb-btn{padding:6px 11px!important;border-radius:8px!important;border:1px solid #cbd5e1!important;background:#ffffff!important;color:#0f172a!important;font-size:11.5px!important;font-weight:700!important;cursor:pointer;box-shadow:none!important}" +
           ".shwb-wrap button.shwb-btn:hover:not(:disabled){background:#f1f5f9!important}" +
           ".shwb-wrap button.shwb-btn:disabled{opacity:.45!important;cursor:not-allowed!important}" +
           ".shwb-wrap button.shwb-btn.primary-role{background:" + thm.main + "!important;border-color:" + thm.main + "!important;color:#ffffff!important}" +
           ".shwb-wrap button.shwb-btn.primary-teal{background:#0d9488!important;border-color:#0f766e!important;color:#ffffff!important}" +
-          ".shwb-wrap button.shwb-btn.primary-blue{background:#0284c7!important;border-color:#0369a1!important;color:#ffffff!important}" +
-          ".shwb-wrap button.shwb-btn.primary-indigo{background:#4f46e5!important;border-color:#4338ca!important;color:#ffffff!important}" +
-          ".shwb-wrap button.shwb-btn.primary-virt{background:#c026d3!important;border-color:#a21caf!important;color:#ffffff!important}" +
+          ".shwb-wrap button.shwb-btn.primary-blue{background:#0369a1!important;border-color:#0369a1!important;color:#ffffff!important}" +
+          ".shwb-wrap button.shwb-btn.primary-indigo{background:#1d4ed8!important;border-color:#1e40af!important;color:#ffffff!important}" +
+          ".shwb-wrap button.shwb-btn.primary-virt{background:#1e40af!important;border-color:#1e3a8a!important;color:#ffffff!important}" +
           ".shwb-wrap button.shwb-btn.danger{color:#dc2626!important;border-color:#fca5a5!important;background:#fef2f2!important}" +
           ".shwb-wrap button.shwb-zpill{padding:3px 8px!important;border-radius:6px!important;border:1px solid #cbd5e1!important;background:#ffffff!important;color:#334155!important;font-size:11px!important;font-weight:800!important;cursor:pointer;box-shadow:none!important}" +
           ".shwb-wrap button.shwb-zpill.active{background:" + thm.main + "!important;border-color:" + thm.main + "!important;color:#ffffff!important}" +
-        "/* CRYSTAL_WB_INLINE_OVERRIDE */     /* === CRYSTAL_3D_SURFACE_POLISH_V1 === */     /* 1. Outer Workbench Cards: Frosted Acrylic Panels with Top Specular Edge & Soft Ambient Depth */     .shwb-strip-card, .shwb-stage-card, .shwb-work-card {       background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(248,250,252,0.93) 100%) !important;       border: 1px solid rgba(148,163,184,0.34) !important;       border-top-color: rgba(255,255,255,0.95) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       border-radius: 16px !important;       box-shadow:         0 10px 26px -10px rgba(15,23,42,0.10),         0 2px 6px -1px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }      /* 2. Remote Selector Tiles: Translucent Crystal Cards (Eliminates Flat Solid Burnt-Orange Block!) */     .shwb-wrap button.shwb-rchip {       border-radius: 13px !important;       padding: 8px 12px !important;       transition: transform 0.16s cubic-bezier(0.2,0.8,0.2,1), box-shadow 0.16s ease, border-color 0.16s ease !important;       box-shadow:         0 3px 8px -2px rgba(15,23,42,0.07),         0 1px 2px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.88),         inset 0 -2px 0 rgba(15,23,42,0.04) !important;     }     .shwb-wrap button.shwb-rchip:hover {       transform: translateY(-1.5px) !important;       box-shadow:         0 8px 18px -4px rgba(14,165,233,0.18),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     /* Soft Frosted Pastel Tints for Inactive Remote Chips */     .shwb-wrap button.shwb-rchip.role-hybrid {       background: radial-gradient(130% 130% at 10% 10%, rgba(20,184,166,0.18) 0%, rgba(240,253,250,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(20,184,166,0.42) !important;       color: #0f766e !important;     }     .shwb-wrap button.shwb-rchip.role-phys_mqtt {       background: radial-gradient(130% 130% at 10% 10%, rgba(14,165,233,0.17) 0%, rgba(240,249,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(14,165,233,0.40) !important;       color: #0369a1 !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure,     .shwb-wrap button.shwb-rchip.role-stencil_virt {       background: radial-gradient(130% 130% at 10% 10%, rgba(168,85,247,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(168,85,247,0.38) !important;       color: #6b21a8 !important;     }     .shwb-wrap button.shwb-rchip.role-zone_master {       background: radial-gradient(130% 130% at 10% 10%, rgba(6,182,212,0.16) 0%, rgba(236,254,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(6,182,212,0.40) !important;       color: #155e75 !important;     }     /* Active Selected Remote Tile: Luminous Sapphire-Teal 3D Jewel Glass (NO MORE FLAT ORANGE!) */     .shwb-wrap button.shwb-rchip.active,     .shwb-wrap button.shwb-rchip.role-hybrid.active,     .shwb-wrap button.shwb-rchip.role-phys_mqtt.active,     .shwb-wrap button.shwb-rchip.role-zone_master.active,     .shwb-wrap button.shwb-rchip.role-phys_relay.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #0284c7 0%, #0d9488 100%) !important;       border: 1px solid rgba(125,211,252,0.65) !important;       border-bottom: 2px solid #0f5257 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(2,132,199,0.42),         0 2px 6px rgba(13,148,136,0.22),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure.active,     .shwb-wrap button.shwb-rchip.role-stencil_virt.active,     .shwb-wrap button.shwb-rchip.role-stencil_phys.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #6366f1 0%, #9333ea 100%) !important;       border: 1px solid rgba(216,180,254,0.65) !important;       border-bottom: 2px solid #4c1d95 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(124,58,237,0.40),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }      /* 3. The 4 Workflow Step Tabs: Sleek Tactile Segmented Crystal Cards (No Giant Solid Teal Brick!) */     .shwb-wrap button.shwb-tab {       border-radius: 12px !important;       padding: 9px 12px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.38) !important;       border-bottom: 2px solid rgba(148,163,184,0.48) !important;       box-shadow: 0 2px 5px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: all 0.15s ease !important;     }     .shwb-wrap button.shwb-tab:hover:not(.locked):not(.active) {       transform: translateY(-1px) !important;       border-color: rgba(14,165,233,0.5) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;     }     .shwb-wrap button.shwb-tab.active {       background:         radial-gradient(130% 140% at 10% 0%, rgba(14,165,233,0.20) 0%, rgba(20,184,166,0.08) 60%, rgba(255,255,255,0.96) 100%) !important;       border: 1.5px solid rgba(14,165,233,0.62) !important;       border-bottom: 2.5px solid #0284c7 !important;       color: #0f172a !important;       box-shadow:         0 6px 16px -4px rgba(2,132,199,0.22),         inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-tab.active .shwb-tab-t { color: #0369a1 !important; }     .shwb-wrap button.shwb-tab.active .shwb-tab-s { color: #0f766e !important; font-weight: 700 !important; opacity: 1 !important; }      /* 4. Slot Cards: Elevated Frosted Glass Tiles with Subtle Hover Lift */     .shwb-slot-row {       border-radius: 12px !important;       padding: 8px 11px !important;       background: linear-gradient(180deg, #ffffff 0%, rgba(248,250,252,0.92) 100%) !important;       border: 1px solid rgba(203,213,225,0.75) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       box-shadow: 0 2px 6px -1px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;     }     .shwb-slot-row:hover {       transform: translateY(-1px);       border-color: rgba(56,189,248,0.65) !important;       box-shadow: 0 6px 14px -4px rgba(14,165,233,0.15), inset 0 1px 0 #ffffff !important;     }     .shwb-slot-row.mapped {       background: radial-gradient(130% 130% at 6% 10%, rgba(14,165,233,0.14) 0%, rgba(240,249,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(14,165,233,0.52) !important;     }     .shwb-slot-row.mapped-virt {       background: radial-gradient(130% 130% at 6% 10%, rgba(217,70,239,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(217,70,239,0.48) !important;     }      /* 5. Buttons ('Map Control', 'Edit Stencil', '+ New Virtual Remote', Zone Pills): Translucent Crystal Bevel! */     .shwb-wrap button.shwb-btn {       border-radius: 10px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(100,116,139,0.38) !important;       color: #1e293b !important;       font-weight: 750 !important;       box-shadow: 0 2px 4px rgba(15,23,42,0.05), inset 0 1px 0 #ffffff !important;       transition: all 0.14s cubic-bezier(0.2,0.8,0.2,1) !important;     }     .shwb-wrap button.shwb-btn:hover:not(:disabled) {       transform: translateY(-1px) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;       border-color: rgba(14,165,233,0.55) !important;       color: #0369a1 !important;       box-shadow: 0 4px 10px -2px rgba(14,165,233,0.20), inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-btn:active:not(:disabled) {       transform: translateY(0.5px) !important;     }      /* Soft Frosted Jewel Pill for 'Map Control' inside Slot Cards (Replaces 9 Heavy Solid Teal Bricks!) */     .shwb-slot-row button.shwb-btn.primary-role {       background: linear-gradient(180deg, rgba(240,249,255,0.96) 0%, rgba(224,242,254,0.88) 100%) !important;       border: 1px solid rgba(14,165,233,0.45) !important;       border-bottom: 2px solid rgba(2,132,199,0.42) !important;       color: #0369a1 !important;       box-shadow:         0 2px 6px -1px rgba(14,165,233,0.16),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     .shwb-slot-row button.shwb-btn.primary-role:hover:not(:disabled) {       background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;       border-color: #0284c7 !important;       color: #ffffff !important;       box-shadow:         0 5px 14px -3px rgba(14,165,233,0.38),         inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Hero Action Buttons (+ New Virtual Smart Remote, Edit Stencil, Next Step): 3D Specular Glass Pill */     #wbTopAddVirtBtn, #wbStageStencilBtn, #wbNextToStep3Btn, #wbOpenFullStencilBtn,     .shwb-wrap button.shwb-btn.primary-teal, .shwb-wrap button.shwb-btn.primary-indigo {       background:         radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0) 50%),         linear-gradient(180deg, #14b8a6 0%, #0284c7 100%) !important;       border: 1px solid rgba(125,211,252,0.55) !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       text-shadow: 0 1px 1px rgba(15,23,42,0.18) !important;       box-shadow:         0 4px 12px -2px rgba(2,132,199,0.34),         inset 0 1px 0 rgba(255,255,255,0.52) !important;     }     #wbTopAddVirtBtn:hover:not(:disabled), #wbStageStencilBtn:hover:not(:disabled), #wbNextToStep3Btn:hover:not(:disabled) {       filter: brightness(1.06);       box-shadow:         0 7px 18px -3px rgba(2,132,199,0.46),         inset 0 1px 0 rgba(255,255,255,0.65) !important;     }      /* Zone Pills (Z1..Z8) & Sample Pill: Tactile Keycaps */     .shwb-wrap button.shwb-zpill {       border-radius: 8px !important;       padding: 4px 9px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(148,163,184,0.55) !important;       box-shadow: inset 0 1px 0 #ffffff !important;       font-weight: 800 !important;     }     .shwb-wrap button.shwb-zpill.active {       background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%) !important;       border-color: #0369a1 !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       box-shadow: 0 3px 8px -2px rgba(2,132,199,0.42), inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Crystal Picker Modal Device Cards: Matching 3D Glass Elevation */     .crys-card {       border-radius: 13px !important;       background:         radial-gradient(130% 130% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.13) 0%, rgba(255,255,255,0.96) 62%) !important;       border: 1px solid rgba(var(--crgb, 14,165,233), 0.34) !important;       border-bottom: 2px solid rgba(var(--crgb, 14,165,233), 0.44) !important;       box-shadow: 0 3px 10px -3px rgba(15,23,42,0.07), inset 0 1px 0 #ffffff !important;       transition: transform 0.15s ease, box-shadow 0.15s ease !important;     }     .crys-card:hover, .crys-card.sel {       transform: translateY(-1.5px);       background:         radial-gradient(135% 135% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.25) 0%, rgba(240,249,255,0.96) 68%) !important;       border-color: rgba(var(--crgb, 14,165,233), 0.72) !important;       box-shadow: 0 8px 20px -5px rgba(var(--crgb, 14,165,233), 0.28), inset 0 1px 0 #ffffff !important;     }" + "</style>" +
+        "/* CRYSTAL_WB_INLINE_OVERRIDE */     /* === CRYSTAL_3D_SURFACE_POLISH_V1 === */     /* 1. Outer Workbench Cards: Frosted Acrylic Panels with Top Specular Edge & Soft Ambient Depth */     .shwb-strip-card, .shwb-stage-card, .shwb-work-card {       background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(248,250,252,0.93) 100%) !important;       border: 1px solid rgba(148,163,184,0.34) !important;       border-top-color: rgba(255,255,255,0.95) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       border-radius: 16px !important;       box-shadow:         0 10px 26px -10px rgba(15,23,42,0.10),         0 2px 6px -1px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }      /* 2. Remote Selector Tiles: Translucent Crystal Cards (Eliminates Flat Solid Burnt-Orange Block!) */     .shwb-wrap button.shwb-rchip {       border-radius: 13px !important;       padding: 8px 12px !important;       transition: transform 0.16s cubic-bezier(0.2,0.8,0.2,1), box-shadow 0.16s ease, border-color 0.16s ease !important;       box-shadow:         0 3px 8px -2px rgba(15,23,42,0.07),         0 1px 2px rgba(15,23,42,0.04),         inset 0 1px 0 rgba(255,255,255,0.88),         inset 0 -2px 0 rgba(15,23,42,0.04) !important;     }     .shwb-wrap button.shwb-rchip:hover {       transform: translateY(-1.5px) !important;       box-shadow:         0 8px 18px -4px rgba(14,165,233,0.18),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     /* Soft Frosted Pastel Tints for Inactive Remote Chips */     .shwb-wrap button.shwb-rchip.role-hybrid {       background: radial-gradient(130% 130% at 10% 10%, rgba(20,184,166,0.18) 0%, rgba(240,253,250,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(20,184,166,0.42) !important;       color: #0f766e !important;     }     .shwb-wrap button.shwb-rchip.role-phys_mqtt {       background: radial-gradient(130% 130% at 10% 10%, rgba(14,165,233,0.17) 0%, rgba(240,249,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(14,165,233,0.40) !important;       color: #0369a1 !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure,     .shwb-wrap button.shwb-rchip.role-stencil_virt {       background: radial-gradient(130% 130% at 10% 10%, rgba(30, 64, 175,0.16) 0%, rgba(250,245,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(30, 64, 175,0.38) !important;       color: #6b21a8 !important;     }     .shwb-wrap button.shwb-rchip.role-zone_master {       background: radial-gradient(130% 130% at 10% 10%, rgba(6,182,212,0.16) 0%, rgba(236,254,255,0.88) 65%, #ffffff 100%) !important;       border: 1px solid rgba(6,182,212,0.40) !important;       color: #155e75 !important;     }     /* Active Selected Remote Tile: Luminous Sapphire-Teal 3D Jewel Glass (NO MORE FLAT ORANGE!) */     .shwb-wrap button.shwb-rchip.active,     .shwb-wrap button.shwb-rchip.role-hybrid.active,     .shwb-wrap button.shwb-rchip.role-phys_mqtt.active,     .shwb-wrap button.shwb-rchip.role-zone_master.active,     .shwb-wrap button.shwb-rchip.role-phys_relay.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #0369a1 0%, #0d9488 100%) !important;       border: 1px solid rgba(125,211,252,0.65) !important;       border-bottom: 2px solid #0f5257 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(2,132,199,0.42),         0 2px 6px rgba(13,148,136,0.22),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }     .shwb-wrap button.shwb-rchip.role-virt_pure.active,     .shwb-wrap button.shwb-rchip.role-stencil_virt.active,     .shwb-wrap button.shwb-rchip.role-stencil_phys.active {       background:         radial-gradient(120% 140% at 12% 8%, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0) 52%),         linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%) !important;       border: 1px solid rgba(216,180,254,0.65) !important;       border-bottom: 2px solid #4c1d95 !important;       color: #ffffff !important;       box-shadow:         0 8px 20px -5px rgba(30, 64, 175,0.40),         inset 0 1px 1px rgba(255,255,255,0.48) !important;     }      /* 3. The 4 Workflow Step Tabs: Sleek Tactile Segmented Crystal Cards (No Giant Solid Teal Brick!) */     .shwb-wrap button.shwb-tab {       border-radius: 12px !important;       padding: 9px 12px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.38) !important;       border-bottom: 2px solid rgba(148,163,184,0.48) !important;       box-shadow: 0 2px 5px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: all 0.15s ease !important;     }     .shwb-wrap button.shwb-tab:hover:not(.locked):not(.active) {       transform: translateY(-1px) !important;       border-color: rgba(14,165,233,0.5) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;     }     .shwb-wrap button.shwb-tab.active {       background:         radial-gradient(130% 140% at 10% 0%, rgba(14,165,233,0.20) 0%, rgba(20,184,166,0.08) 60%, rgba(255,255,255,0.96) 100%) !important;       border: 1.5px solid rgba(14,165,233,0.62) !important;       border-bottom: 2.5px solid #0369a1 !important;       color: #0f172a !important;       box-shadow:         0 6px 16px -4px rgba(2,132,199,0.22),         inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-tab.active .shwb-tab-t { color: #0369a1 !important; }     .shwb-wrap button.shwb-tab.active .shwb-tab-s { color: #0f766e !important; font-weight: 700 !important; opacity: 1 !important; }      /* 4. Slot Cards: Elevated Frosted Glass Tiles with Subtle Hover Lift */     .shwb-slot-row {       border-radius: 12px !important;       padding: 8px 11px !important;       background: linear-gradient(180deg, #ffffff 0%, rgba(248,250,252,0.92) 100%) !important;       border: 1px solid rgba(203,213,225,0.75) !important;       border-bottom: 2px solid rgba(148,163,184,0.42) !important;       box-shadow: 0 2px 6px -1px rgba(15,23,42,0.04), inset 0 1px 0 #ffffff !important;       transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease !important;     }     .shwb-slot-row:hover {       transform: translateY(-1px);       border-color: rgba(56,189,248,0.65) !important;       box-shadow: 0 6px 14px -4px rgba(14,165,233,0.15), inset 0 1px 0 #ffffff !important;     }     .shwb-slot-row.mapped {       background: radial-gradient(130% 130% at 6% 10%, rgba(14,165,233,0.14) 0%, rgba(240,249,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(14,165,233,0.52) !important;     }     .shwb-slot-row.mapped-virt {       background: radial-gradient(130% 130% at 6% 10%, rgba(30, 64, 175,0.14) 0%, rgba(253,244,255,0.92) 58%, #ffffff 100%) !important;       border-color: rgba(30, 64, 175,0.48) !important;     }      /* 5. Buttons ('Map Control', 'Edit Stencil', '+ New Virtual Remote', Zone Pills): Translucent Crystal Bevel! */     .shwb-wrap button.shwb-btn {       border-radius: 10px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(100,116,139,0.38) !important;       color: #1e293b !important;       font-weight: 750 !important;       box-shadow: 0 2px 4px rgba(15,23,42,0.05), inset 0 1px 0 #ffffff !important;       transition: all 0.14s cubic-bezier(0.2,0.8,0.2,1) !important;     }     .shwb-wrap button.shwb-btn:hover:not(:disabled) {       transform: translateY(-1px) !important;       background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 100%) !important;       border-color: rgba(14,165,233,0.55) !important;       color: #0369a1 !important;       box-shadow: 0 4px 10px -2px rgba(14,165,233,0.20), inset 0 1px 0 #ffffff !important;     }     .shwb-wrap button.shwb-btn:active:not(:disabled) {       transform: translateY(0.5px) !important;     }      /* Soft Frosted Jewel Pill for 'Map Control' inside Slot Cards (Replaces 9 Heavy Solid Teal Bricks!) */     .shwb-slot-row button.shwb-btn.primary-role {       background: linear-gradient(180deg, rgba(240,249,255,0.96) 0%, rgba(224,242,254,0.88) 100%) !important;       border: 1px solid rgba(14,165,233,0.45) !important;       border-bottom: 2px solid rgba(2,132,199,0.42) !important;       color: #0369a1 !important;       box-shadow:         0 2px 6px -1px rgba(14,165,233,0.16),         inset 0 1px 0 rgba(255,255,255,0.95) !important;     }     .shwb-slot-row button.shwb-btn.primary-role:hover:not(:disabled) {       background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;       border-color: #0369a1 !important;       color: #ffffff !important;       box-shadow:         0 5px 14px -3px rgba(14,165,233,0.38),         inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Hero Action Buttons (+ New Virtual Smart Remote, Edit Stencil, Next Step): 3D Specular Glass Pill */     #wbTopAddVirtBtn, #wbStageStencilBtn, #wbNextToStep3Btn, #wbOpenFullStencilBtn,     .shwb-wrap button.shwb-btn.primary-teal, .shwb-wrap button.shwb-btn.primary-indigo {       background:         radial-gradient(120% 130% at 15% 5%, rgba(255,255,255,0.30) 0%, rgba(255,255,255,0) 50%),         linear-gradient(180deg, #14b8a6 0%, #0369a1 100%) !important;       border: 1px solid rgba(125,211,252,0.55) !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       text-shadow: 0 1px 1px rgba(15,23,42,0.18) !important;       box-shadow:         0 4px 12px -2px rgba(2,132,199,0.34),         inset 0 1px 0 rgba(255,255,255,0.52) !important;     }     #wbTopAddVirtBtn:hover:not(:disabled), #wbStageStencilBtn:hover:not(:disabled), #wbNextToStep3Btn:hover:not(:disabled) {       filter: brightness(1.06);       box-shadow:         0 7px 18px -3px rgba(2,132,199,0.46),         inset 0 1px 0 rgba(255,255,255,0.65) !important;     }      /* Zone Pills (Z1..Z8) & Sample Pill: Tactile Keycaps */     .shwb-wrap button.shwb-zpill {       border-radius: 8px !important;       padding: 4px 9px !important;       background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;       border: 1px solid rgba(148,163,184,0.45) !important;       border-bottom: 2px solid rgba(148,163,184,0.55) !important;       box-shadow: inset 0 1px 0 #ffffff !important;       font-weight: 800 !important;     }     .shwb-wrap button.shwb-zpill.active {       background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%) !important;       border-color: #0369a1 !important;       border-bottom: 2px solid #075985 !important;       color: #ffffff !important;       box-shadow: 0 3px 8px -2px rgba(2,132,199,0.42), inset 0 1px 0 rgba(255,255,255,0.45) !important;     }      /* Crystal Picker Modal Device Cards: Matching 3D Glass Elevation */     .crys-card {       border-radius: 13px !important;       background:         radial-gradient(130% 130% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.13) 0%, rgba(255,255,255,0.96) 62%) !important;       border: 1px solid rgba(var(--crgb, 14,165,233), 0.34) !important;       border-bottom: 2px solid rgba(var(--crgb, 14,165,233), 0.44) !important;       box-shadow: 0 3px 10px -3px rgba(15,23,42,0.07), inset 0 1px 0 #ffffff !important;       transition: transform 0.15s ease, box-shadow 0.15s ease !important;     }     .crys-card:hover, .crys-card.sel {       transform: translateY(-1.5px);       background:         radial-gradient(135% 135% at 8% 8%, rgba(var(--crgb, 14,165,233), 0.25) 0%, rgba(240,249,255,0.96) 68%) !important;       border-color: rgba(var(--crgb, 14,165,233), 0.72) !important;       box-shadow: 0 8px 20px -5px rgba(var(--crgb, 14,165,233), 0.28), inset 0 1px 0 #ffffff !important;     }" + "</style>" +
         '<div class="shwb-wrap">' +
           '<div class="shwb-flowbar" style="display:none"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
             '<strong style="font-size:11.5px;color:#0f172a">' + esc(tr("\uD83E\uDDED 4-Step Flow:")) + "</strong>" +
@@ -10158,7 +10352,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
               '<div id="wbLiveFeed" style="margin-top:6px;font-size:10.5px;color:#475569;text-align:center;font-family:ui-monospace,monospace">' + esc(tr("Click any button, wheel slice, or bar slot \u2014 or press your physical remote")) + "</div>" +
             "</div>" +
 
-            '<div class="shwb-work-card"><div class="shwb-tabs">' +
+            '<div class="shwb-work-card"><div class="shwb-tabs" style="' + (cls.isLockedMaster ? 'display:none!important' : '') + '">' +
               '<button type="button" class="shwb-tab ' + (st.activeTab === 1 ? "active" : "") + '" data-wb-tab="1"><span class="shwb-tab-t">' + esc(tr("1. Hardware & Shell")) + '</span><span class="shwb-tab-s">' + esc(tr(cls.isLockedMaster ? "Locked Factory Master" : "Base Panel & Pairing")) + "</span></button>" +
               '<button type="button" class="shwb-tab ' + (st.activeTab === 2 ? "active" : "") + (gateTab2Locked ? " locked" : "") + '" data-wb-tab="2" data-wb-locked="' + (gateTab2Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab2Locked ? "\uD83D\uDD12 " : "") + esc(tr("2. Button & Slider Actions")) + '</span><span class="shwb-tab-s">' + esc(tr(gateTab2Locked ? "Requires Stencil Layer" : "Crystal-Tile Mapper")) + "</span></button>" +
               '<button type="button" class="shwb-tab ' + (st.activeTab === 3 ? "active" : "") + (gateTab3Locked ? " locked" : "") + '" data-wb-tab="3" data-wb-locked="' + (gateTab3Locked ? "1" : "0") + '"><span class="shwb-tab-t">' + (gateTab3Locked ? "\uD83D\uDD12 " : "") + esc(tr("3. Stencil Design")) + '</span><span class="shwb-tab-s">' + esc(tr(gateTab3Locked ? "Map \u22651 Control First" : "Labels, Icons & Splits")) + "</span></button>" +
@@ -10238,6 +10432,21 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
           if (nh) { st.userUnlockedHexes.add(String(nh).toUpperCase()); selectRemote(nh, true); }
         }
       };
+            bind("#wbOpenLightingDoctorBtn", () => {
+        if (adapter.onOpenRemoteDoctor) adapter.onOpenRemoteDoctor(curRem);
+        else if (window.MiLightRemoteStudio && MiLightRemoteStudio.openRemoteDoctorWizard) MiLightRemoteStudio.openRemoteDoctorWizard({ initialHex: st.selHex });
+        else if (typeof window.openRemoteDoctorWizard === "function") window.openRemoteDoctorWizard(st.selHex);
+      });
+      hostEl.querySelectorAll("[data-wb-ltest]").forEach((b) => {
+        b.onclick = (ev) => {
+          ev.stopPropagation();
+          const [zStr, act] = String(b.dataset.wbLtest || "1:on").split(":");
+          const zNum = Number(zStr) || 1;
+          st.activeZone = zNum;
+          if (adapter.onStageAction && curRem) adapter.onStageAction(curRem, act, undefined, zNum, { gesture: "single_tap" });
+          render();
+        };
+      });
       bind("#wbCreateStencilOnPhysBtn", createPhys);
       bind("#wbCreateVirtualRemBtn", createVirt);
       bind("#wbTopAddVirtBtn", createVirt);
@@ -10379,7 +10588,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             bar.innerHTML =
               '<button type="button" class="cp-pill ' + (!isInv ? 'active' : '') + '" data-qdir="std" style="flex:1;padding:6px 9px">' + t.std + '</button>' +
               '<button type="button" class="cp-pill ' + (isInv ? 'active' : '') + '" data-qdir="inv" style="flex:1;padding:6px 9px">' + t.inv + '</button>' +
-              '<button type="button" class="cp-pill" data-qdir="flip" style="padding:6px 10px;border-color:#0284c7;color:#0369a1">' + t.flip + '</button>';
+              '<button type="button" class="cp-pill" data-qdir="flip" style="padding:6px 10px;border-color:#0369a1;color:#0369a1">' + t.flip + '</button>';
             minInp.parentElement.parentElement.parentElement.insertBefore(bar, minInp.parentElement.parentElement);
             bar.querySelector('[data-qdir="std"]').onclick = () => setRange(0, 100);
             bar.querySelector('[data-qdir="inv"]').onclick = () => setRange(100, 0);
@@ -10438,7 +10647,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       background:
         radial-gradient(125% 140% at 15% 10%, rgba(56,189,248,0.28) 0%, rgba(20,184,166,0.12) 60%, rgba(240,249,255,0.95) 100%) !important;
       border: 1px solid rgba(14,165,233,0.62) !important;
-      border-bottom: 2px solid #0284c7 !important;
+      border-bottom: 2px solid #0369a1 !important;
       color: #0c4a6e !important;
       font-weight: 800 !important;
       box-shadow:
@@ -10459,7 +10668,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       background:
         radial-gradient(130% 140% at 8% 0%, rgba(14,165,233,0.16) 0%, rgba(240,249,255,0.92) 62%, #ffffff 100%) !important;
       border: 1.5px solid rgba(14,165,233,0.60) !important;
-      border-bottom: 2.5px solid #0284c7 !important;
+      border-bottom: 2.5px solid #0369a1 !important;
       box-shadow: 0 6px 16px -4px rgba(2,132,199,0.18), inset 0 1px 0 #ffffff !important;
     }
     /* Quick Flip Bar: Single-line sleek crystal row */
@@ -10472,7 +10681,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     #mlrsCrystalPickerModal #cpApplyBtn:not(:disabled) {
       background:
         radial-gradient(120% 130% at 18% 5%, rgba(255,255,255,0.34) 0%, transparent 52%),
-        linear-gradient(180deg, #14b8a6 0%, #0284c7 100%) !important;
+        linear-gradient(180deg, #14b8a6 0%, #0369a1 100%) !important;
       border: 1px solid rgba(125,211,252,0.65) !important;
       border-bottom: 2px solid #075985 !important;
       box-shadow: 0 6px 16px -3px rgba(2,132,199,0.36), inset 0 1px 0 rgba(255,255,255,0.55) !important;
@@ -10551,7 +10760,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             '</span>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:8px">' +
-            '<input type="range" min="0" max="100" value="' + lastPct + '" class="mbx-scrub-rng" style="flex:1;accent-color:#0284c7;cursor:pointer;height:6px"/>' +
+            '<input type="range" min="0" max="100" value="' + lastPct + '" class="mbx-scrub-rng" style="flex:1;accent-color:#0369a1;cursor:pointer;height:6px"/>' +
             '<div style="display:flex;gap:3px">' +
               [0, 50, 100].map((p) => '<button type="button" class="cp-pill" data-qpct="' + p + '" style="padding:2px 7px!important;font-size:10px!important">' + p + '%</button>').join("") +
             '</div>' +
@@ -10774,7 +10983,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         '<rect x="16.5" y="' + (16 + dropH) + '" width="147" height="3.6" rx="1.6" fill="#64748b"/>' +
         // Top Smart Cylindrical Tube-Motor Housing + Spinning Motor End-Cap
         '<rect x="13" y="9" width="154" height="9" rx="4.5" fill="#f8fafc" stroke="#475569" stroke-width="1.4"/>' +
-        '<g transform="translate(21,13.5) rotate(' + rotDeg + ')"><circle r="' + rollRadius + '" fill="#0284c7"/><line x1="-3" y1="0" x2="3" y2="0" stroke="#fff" stroke-width="1.3"/><line x1="0" y1="-3" x2="0" y2="3" stroke="#fff" stroke-width="1.3"/></g>' +
+        '<g transform="translate(21,13.5) rotate(' + rotDeg + ')"><circle r="' + rollRadius + '" fill="#0369a1"/><line x1="-3" y1="0" x2="3" y2="0" stroke="#fff" stroke-width="1.3"/><line x1="0" y1="-3" x2="0" y2="3" stroke="#fff" stroke-width="1.3"/></g>' +
         '<circle cx="159" cy="13.5" r="2.6" fill="#0d9488"/>';
 
     } else if (style === "venetian") {
@@ -11008,7 +11217,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         const card = document.createElement("div");
         card.className = "mbx-service-adaptive-card";
         card.setAttribute("data-sig", sig);
-        card.style.cssText = "padding:11px 13px;border-radius:13px;background:radial-gradient(130% 130% at 10% 0%,rgba(14,165,233,0.13),rgba(255,255,255,0.98) 65%);border:1.5px solid rgba(14,165,233,0.48);border-bottom:2px solid #0284c7;box-shadow:0 6px 16px -4px rgba(2,132,199,0.16),inset 0 1px 0 #fff;display:flex;flex-direction:column;gap:9px;";
+        card.style.cssText = "padding:11px 13px;border-radius:13px;background:radial-gradient(130% 130% at 10% 0%,rgba(14,165,233,0.13),rgba(255,255,255,0.98) 65%);border:1.5px solid rgba(14,165,233,0.48);border-bottom:2px solid #0369a1;box-shadow:0 6px 16px -4px rgba(2,132,199,0.16),inset 0 1px 0 #fff;display:flex;flex-direction:column;gap:9px;";
 
         if (kind === "blind") {
           const isTimed = bc.motorType === "timed_rf";
@@ -11043,10 +11252,10 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
                 (!isPlant ? (
                   '<div>' +
                     '<div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:800;color:#334155;margin-bottom:2px">' +
-                      '<span>\u2195\uFE0F ' + t.liftLbl + '</span><span class="mbx-hud-lift" style="color:#0284c7">' + Math.round(sim.liftPct) + '%</span>' +
+                      '<span>\u2195\uFE0F ' + t.liftLbl + '</span><span class="mbx-hud-lift" style="color:#0369a1">' + Math.round(sim.liftPct) + '%</span>' +
                     '</div>' +
                     '<div style="display:flex;align-items:center;gap:5px">' +
-                      '<input type="range" min="0" max="100" value="' + Math.round(sim.liftPct) + '" class="mbx-rng-lift" style="flex:1;accent-color:#0284c7;cursor:pointer;height:5px"/>' +
+                      '<input type="range" min="0" max="100" value="' + Math.round(sim.liftPct) + '" class="mbx-rng-lift" style="flex:1;accent-color:#0369a1;cursor:pointer;height:5px"/>' +
                       [0, 50, 100].map((p) => '<button type="button" class="cp-pill" data-qlift="' + p + '" style="padding:1px 5px!important;font-size:9.5px!important">' + p + '%</button>').join("") +
                     '</div>' +
                   '</div>'
@@ -11235,7 +11444,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
             '<div style="font-size:11.5px;font-weight:900;color:#0c4a6e">' + hdr + '</div>' + extraHtml +
             '<div style="display:flex;align-items:center;gap:7px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.25)">' +
               '<span class="mbx-gen-rd" style="font-size:10.5px;font-weight:800;color:#0369a1;min-width:68px">' + t.scrubLbl + ': ' + sim.genPct + '%</span>' +
-              '<input type="range" min="0" max="100" value="' + sim.genPct + '" class="mbx-gen-rng" style="flex:1;accent-color:#0284c7;cursor:pointer"/>' +
+              '<input type="range" min="0" max="100" value="' + sim.genPct + '" class="mbx-gen-rng" style="flex:1;accent-color:#0369a1;cursor:pointer"/>' +
               [0, 50, 100].map((p) => '<button type="button" class="cp-pill" data-gpct="' + p + '" style="padding:2px 7px!important;font-size:10px!important">' + p + '%</button>').join("") +
             '</div>';
           const anchor = right.children[1] || right.firstChild;
@@ -11398,7 +11607,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         bar.innerHTML =
           '<div style="display:flex;align-items:center;gap:5px;flex:1;min-width:135px">' +
             '<button type="button" class="shwb-btn mbx-peel-demo-btn" style="padding:3px 8px!important;font-size:10.5px!important">' + t.peel + '</button>' +
-            '<input type="range" min="0" max="100" value="' + Math.round(peelPct) + '" class="mbx-peel-rng" style="flex:1;min-width:55px;accent-color:#0284c7;cursor:pointer;height:5px"/>' +
+            '<input type="range" min="0" max="100" value="' + Math.round(peelPct) + '" class="mbx-peel-rng" style="flex:1;min-width:55px;accent-color:#0369a1;cursor:pointer;height:5px"/>' +
             '<span class="mbx-peel-pct" style="font-size:10px;font-weight:800;min-width:28px;text-align:right">' + Math.round(peelPct) + '%</span>' +
           '</div>' +
           '<button type="button" class="shwb-btn mbx-glow-btn" style="padding:3px 9px!important;font-size:10.5px!important;' + (glowOn ? 'background:#0d9488!important;color:#fff!important;border-color:#2dd4bf!important' : '') + '">' + t.glow + '</button>';
@@ -11656,13 +11865,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
         hostEl.querySelectorAll(".shwb-rchip.sel").forEach((chip) => {
           // Inspect role badge text inside chip to restore exact role pastel tint & dot color!
           const txt = chip.textContent || "";
-          let bg = "linear-gradient(180deg,#ffffff 0%,#f0f9ff 100%)", dotCol = "#0284c7", subCol = "#0369a1";
+          let bg = "linear-gradient(180deg,#ffffff 0%,#f0f9ff 100%)", dotCol = "#0369a1", subCol = "#0369a1";
           if (/Zone Master|\u4e3b\u63a7/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#ecfeff 100%)"; dotCol = "#0891b2"; subCol = "#0e7490"; }
           else if (/RF Relay|\u4e2d\u7ee7/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#ecfdf5 100%)"; dotCol = "#10b981"; subCol = "#047857"; }
           else if (/Hybrid|\u6df7\u5408/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#fffbeb 100%)"; dotCol = "#f59e0b"; subCol = "#b45309"; }
-          else if (/Virtual.*2\u00d7|Stencil.*Virtual/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#fdf4ff 100%)"; dotCol = "#d946ef"; subCol = "#a21caf"; }
-          else if (/Stencil|\u8d34\u819c/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#eef2ff 100%)"; dotCol = "#6366f1"; subCol = "#4338ca"; }
-          else if (/Pure Virtual|\u7eaf\u865a\u62df/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#f5f3ff 100%)"; dotCol = "#8b5cf6"; subCol = "#6d28d9"; }
+          else if (/Virtual.*2\u00d7|Stencil.*Virtual/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#fdf4ff 100%)"; dotCol = "#1e40af"; subCol = "#1e3a8a"; }
+          else if (/Stencil|\u8d34\u819c/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#eff6ff 100%)"; dotCol = "#2563eb"; subCol = "#1e40af"; }
+          else if (/Pure Virtual|\u7eaf\u865a\u62df/i.test(txt)) { bg = "linear-gradient(180deg,#ffffff 0%,#eff6ff 100%)"; dotCol = "#1e40af"; subCol = "#172554"; }
 
           chip.style.setProperty("background", bg, "important");
           chip.querySelectorAll("span").forEach((sp) => {
@@ -11973,13 +12182,13 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       modal.innerHTML =
         '<div style="width:100%;max-width:460px;padding:18px 20px;border-radius:16px;background:linear-gradient(180deg,#ffffff,#f8fafc);border:1.5px solid rgba(14,165,233,0.5);box-shadow:0 24px 60px rgba(15,23,42,0.32);font-family:system-ui,sans-serif">' +
           '<div style="font-size:15px;font-weight:900;color:#0f172a;margin-bottom:5px">' + t.modalTitle + '</div>' +
-          '<div style="font-size:12px;color:#475569;line-height:1.45;margin-bottom:12px">' + t.modalSub + '<code style="font-weight:900;color:#0284c7;background:#e0f2fe;padding:1px 6px;border-radius:5px">' + hex + '</code></div>' +
+          '<div style="font-size:12px;color:#475569;line-height:1.45;margin-bottom:12px">' + t.modalSub + '<code style="font-weight:900;color:#0369a1;background:#e0f2fe;padding:1px 6px;border-radius:5px">' + hex + '</code></div>' +
           '<div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px">' +
             steps.map((s, i) => {
               const done = i < curStep || isDone;
               const active = i === curStep && !isDone;
               const bg = done ? "#ecfdf5" : (active ? "#f0f9ff" : "#f8fafc");
-              const bd = done ? "#10b981" : (active ? "#0284c7" : "#cbd5e1");
+              const bd = done ? "#10b981" : (active ? "#0369a1" : "#cbd5e1");
               const ic = done ? "\u2705" : (active ? "\uD83D\uDCE1" : "\u23F3");
               return '<div style="display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:10px;background:' + bg + ';border:1.5px solid ' + bd + ';font-size:12px;font-weight:' + (active || done ? '800' : '600') + ';color:#0f172a">' +
                 '<span>' + ic + '</span><span>' + s.label + '</span></div>';
@@ -12185,4 +12394,3317 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
   }
 })(typeof window !== "undefined" ? window : globalThis);
 /* === MBX_DUPLEX_ACCOUNT_HEALTH_BANNER_V1_END === */
+// [MLRS_LAYERED_PEEL_ENGINE_V1]
+;(function installMlrsLayeredPeelEngine(globalScope) {
+  const root = globalScope || (typeof window !== "undefined" ? window : globalThis);
 
+  function hasMeaningfulFacia(facia, touchZones) {
+    if (touchZones && typeof touchZones === "object") {
+      for (const k of ["hue_ring", "cct_bar", "sat_bar", "bri_bar"]) {
+        if (touchZones[k] && touchZones[k].enabled) return true;
+      }
+    }
+    if (!facia || typeof facia !== "object" || facia.enabled === false) return false;
+    if (facia.panelTitle && String(facia.panelTitle).trim()) return true;
+    if (facia.bgImage && (facia.bgImage.dataUrl || facia.bgImage.presetId)) return true;
+    if (facia.theme && facia.theme !== "pure_white" && facia.theme !== "factory") return true;
+    if (facia.pads && typeof facia.pads === "object") {
+      const vals = Object.values(facia.pads);
+      if (vals.some((p) => p && typeof p === "object" && (
+        p.label || p.sublabel || p.icon || p.color || p.bg ||
+        (p.smartBind && (p.smartBind.entity_id || p.smartBind.targetKey || p.smartBind.deviceName)) ||
+        p.hb_accessory || p.entity_id
+      ))) return true;
+    }
+    return false;
+  }
+
+  function resolveLayeredRemoteSpec(rem, metaEntry, catRef) {
+    const Cat = catRef || root.MiBoxerCatalog;
+    const allModels = (Cat && Array.isArray(Cat.MODELS)) ? Cat.MODELS : [];
+    const customList = (Cat && Array.isArray(Cat.CUSTOM_MODELS)) ? Cat.CUSTOM_MODELS : [];
+    const r = rem || {};
+    const m = metaEntry || {};
+    const vm = String(r.visual_model || r.model || m.visual_model || "FUT089").trim();
+    const nm = String(r.name || m.alias || "");
+
+    const custEntry =
+      customList.find((c) => c && c.id === vm) ||
+      allModels.find((x) => x && x.id === vm && (x.isCustom || x.facia || x.touchZones || x.touch_zones)) ||
+      null;
+
+    let baseId = String(
+      (custEntry && (custEntry.baseModel || custEntry.base)) ||
+      m.base_model || r.base_model || r.baseModel || ""
+    ).trim();
+
+    if (!baseId) {
+      if (vm === "CUST_B4_3D_HYBRID" || /B4-B/i.test(nm) || /B4-B/i.test(vm)) baseId = "B4-B";
+      else if (/K4-B/i.test(nm) || /K4-B/i.test(vm)) baseId = "K4-B";
+      else if (/K4/i.test(vm) && !vm.startsWith("CUST_")) baseId = vm;
+      else if (vm === "CUST_B8_3D_ESTATE" || vm.startsWith("CUST_B8") || /\bB8\b/i.test(vm)) baseId = "B8";
+      else if (vm === "CUST_B0_3D_SUITE" || vm.startsWith("CUST_B0") || /\bB0\b/i.test(vm)) baseId = "B0";
+      else if (vm.startsWith("CUST_")) baseId = vm.replace(/^CUST_/, "").split("_")[0];
+      else baseId = vm || "FUT089";
+    }
+
+    const baseMod =
+      allModels.find((x) => x && x.id === baseId && !x.isCustom) ||
+      allModels.find((x) => x && x.id === baseId.replace(/-B$/i, "") && !x.isCustom) ||
+      allModels.find((x) => x && x.id === baseId) ||
+      allModels.find((x) => x && x.proto === (r.remote_type || r.protocol) && !x.isCustom) ||
+      allModels[0] ||
+      null;
+
+    const resolvedBaseId = (baseMod && baseMod.id) || baseId || "FUT089";
+
+    let samplePreset = null;
+    if ((vm.startsWith("CUST_") || /\[Showcase\]/i.test(nm)) && Cat && typeof Cat.getSamplePresetsForModel === "function" && baseMod) {
+      const presets = Cat.getSamplePresetsForModel(baseMod) || [];
+      if (vm === "CUST_B0_3D_SUITE" || /\bB0\b/i.test(resolvedBaseId)) {
+        samplePreset = presets.find((p) => p && p.id === "b0_smart_suite") || presets[0] || null;
+      } else if (vm === "CUST_B8_3D_ESTATE" || /\bB8\b/i.test(resolvedBaseId)) {
+        samplePreset = presets.find((p) => p && p.id === "b8_petal_zone1_3d_home") || presets[0] || null;
+      } else if (vm === "CUST_B4_3D_HYBRID" || /B4/i.test(resolvedBaseId)) {
+        samplePreset = presets.find((p) => p && /hybrid|apartment/i.test(String(p.id || ""))) || presets[0] || null;
+      } else {
+        samplePreset = presets[0] || null;
+      }
+    }
+
+    const rawFacia =
+      (r.facia && r.facia.enabled !== false ? r.facia : null) ||
+      (m.facia && m.facia.enabled !== false ? m.facia : null) ||
+      (custEntry && custEntry.facia) ||
+      (samplePreset && samplePreset.facia) ||
+      null;
+
+    const effTz =
+      r.touch_zones || r.touchZones ||
+      m.touch_zones || m.touchZones ||
+      (custEntry && (custEntry.touchZones || custEntry.touch_zones)) ||
+      (samplePreset && (samplePreset.touch_zones || samplePreset.touchZones)) ||
+      null;
+
+    let effFacia = rawFacia ? JSON.parse(JSON.stringify(rawFacia)) : null;
+    if (effFacia && effFacia.bgImage && effFacia.bgImage.presetId && !effFacia.bgImage.dataUrl && Cat && typeof Cat.buildDynamicFaciaArtwork === "function") {
+      try {
+        effFacia.bgImage.dataUrl = Cat.buildDynamicFaciaArtwork(resolvedBaseId, effTz, effFacia.bgImage.presetId);
+      } catch (_) {}
+    }
+
+    // Guardrail: prevent "factory stencil on identical factory remote" where facia & touchZones have no real customization
+    const hasDistinctStencil = Boolean(vm.startsWith("CUST_") || hasMeaningfulFacia(effFacia, effTz));
+    const overlayMod = (hasDistinctStencil && baseMod)
+      ? Object.assign({}, baseMod, {
+          id: vm || resolvedBaseId,
+          baseModel: resolvedBaseId,
+          isCustom: true,
+          name: r.name || (custEntry && custEntry.name) || baseMod.name,
+          facia: effFacia,
+          touchZones: effTz
+        })
+      : (custEntry || baseMod);
+
+    return {
+      vm,
+      baseId: resolvedBaseId,
+      baseMod,
+      overlayMod,
+      effFacia: hasDistinctStencil ? effFacia : null,
+      effTz: hasDistinctStencil ? effTz : null,
+      hasDistinctStencil
+    };
+  }
+
+  function isRemoteAlreadyStencilOrVirtual(rem, metaEntry) {
+    if (!rem) return true;
+    const m = metaEntry || {};
+    const vm = String(rem.visual_model || rem.model || "");
+    const hx = String(rem.hex || rem.hex_id || "").toUpperCase();
+    if (vm.startsWith("CUST_") || /\[Showcase\]/i.test(String(rem.name || ""))) return true;
+    if (rem.is_virtual || m.is_virtual || hx.startsWith("0X4B") || hx.startsWith("0X3D")) return true;
+    if (hasMeaningfulFacia(rem.facia || m.facia, rem.touch_zones || m.touch_zones)) return true;
+    return false;
+  }
+
+  function canMountStencilOnBase(stencilRem, candidateBaseRem, candidateMeta, catRef) {
+    if (!stencilRem || !candidateBaseRem) return false;
+    // Hard rule: NEVER mount a stencil on top of another stencil or virtual carrier
+    if (isRemoteAlreadyStencilOrVirtual(candidateBaseRem, candidateMeta)) return false;
+    const Cat = catRef || root.MiBoxerCatalog;
+    if (Cat && typeof Cat.areModelsPhysicallyCompatible === "function") {
+      return Cat.areModelsPhysicallyCompatible(stencilRem, candidateBaseRem);
+    }
+    const sSpec = resolveLayeredRemoteSpec(stencilRem, null, Cat);
+    const bSpec = resolveLayeredRemoteSpec(candidateBaseRem, candidateMeta, Cat);
+    return sSpec.baseId.replace(/-B$/i, "") === bSpec.baseId.replace(/-B$/i, "");
+  }
+
+  // Diagonal top-right dog-ear peel polygon + crease flap geometry
+  function computeDogEarPeelStyle(peelPct) {
+    const p = Math.max(0, Math.min(100, Number(peelPct) || 0));
+    if (p <= 1) {
+      return {
+        clipPath: "polygon(0% 0%, 84% 0%, 100% 16%, 100% 100%, 0% 100%)",
+        flapSizePx: 13,
+        isPeeled: false,
+        peelPct: p
+      };
+    }
+    // Sweep diagonal cut from top-right (0%) toward bottom-left (100%)
+    const d = (p / 100) * 185;
+    const topX = Math.max(0, 100 - d);
+    const rightY = Math.min(100, d);
+    let poly;
+    if (d <= 100) {
+      poly = `polygon(0% 0%, ${topX.toFixed(1)}% 0%, 100% ${rightY.toFixed(1)}%, 100% 100%, 0% 100%)`;
+    } else {
+      const leftY = Math.min(100, d - 100);
+      const botX = Math.max(0, 200 - d);
+      poly = `polygon(0% ${leftY.toFixed(1)}%, ${botX.toFixed(1)}% 100%, 0% 100%)`;
+    }
+    return {
+      clipPath: poly,
+      flapSizePx: Math.round(13 + (p / 100) * 28),
+      isPeeled: p >= 45,
+      peelPct: p
+    };
+  }
+
+  function installLayeredPeelCardCss(targetRoot) {
+    const doc = (typeof document !== "undefined") ? document : null;
+    if (!doc) return;
+    const cssText = `
+      /* === MLRS Layered Base + Stencil Dog-Ear Peel Tile === */
+      .mlrs-stack-art-wrap {
+        position: relative; width: 68px; height: 88px; flex-shrink: 0;
+        padding-right: 6px; padding-bottom: 6px; box-sizing: border-box;
+      }
+      .mlrs-stack-backing {
+        position: absolute; top: 6px; left: 6px; right: 0; bottom: 0;
+        border-radius: 10px; z-index: 0; pointer-events: none;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+      .mlrs-stack-backing.base-phys {
+        background: linear-gradient(145deg, #e0f2fe 0%, #bae6fd 100%);
+        border: 1.5px solid #0369a1;
+        box-shadow: 1px 2px 5px rgba(2,132,199,0.22);
+      }
+      .mlrs-stack-backing.base-relay {
+        background: linear-gradient(145deg, #ccfbf1 0%, #99f6e4 100%);
+        border: 1.5px solid #0d9488;
+        box-shadow: 1px 2px 5px rgba(13,148,136,0.25);
+      }
+      .mlrs-stack-backing.base-virt {
+        background: repeating-linear-gradient(135deg, rgba(245,243,255,0.95) 0px, rgba(245,243,255,0.95) 4px, rgba(237,233,254,0.95) 4px, rgba(237,233,254,0.95) 8px);
+        border: 1.5px dashed #1e40af;
+      }
+      .mlrs-stack-art-wrap .ha-rc-art {
+        position: relative !important; width: 62px !important; height: 82px !important;
+        z-index: 1; background: #f8fafc; border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(15,23,42,0.10);
+      }
+      .mlrs-stack-art-wrap.is-peeled .mlrs-stack-backing {
+        transform: translate(1px, 1px);
+      }
+      .mlrs-dogear-btn, .app-shell .mlrs-dogear-btn {
+        position: absolute !important; top: 0 !important; right: 6px !important; width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important; z-index: 6 !important;
+        border: none !important; border-radius: 0 !important; padding: 0 !important; margin: 0 !important;
+        background: transparent !important; box-shadow: none !important; outline: none !important; cursor: pointer !important;
+      }
+      .mlrs-dogear-flap {
+        position: absolute; top: 1px; right: 1px; width: 14px; height: 14px; z-index: 5;
+        pointer-events: none;
+        background: linear-gradient(225deg, rgba(15,23,42,0.16) 0%, rgba(255,255,255,0.96) 48%, #cbd5e1 100%);
+        border-bottom-left-radius: 5px;
+        box-shadow: -2px 2px 4px rgba(15,23,42,0.22);
+        transition: width 0.18s ease, height 0.18s ease, opacity 0.18s ease;
+      }
+      .mlrs-stack-art-wrap:hover .mlrs-dogear-flap {
+        width: 18px; height: 18px;
+      }
+      .mlrs-base-tag-mini {
+        position: absolute; bottom: -2px; right: 0; z-index: 7;
+        font-size: 8px; font-weight: 800; letter-spacing: 0.02em;
+        padding: 1px 4px; border-radius: 4px; line-height: 1.2;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        pointer-events: none; box-shadow: 0 1px 2px rgba(15,23,42,0.14);
+      }
+      .mlrs-base-tag-mini.base-phys { background: #0369a1; color: #ffffff; }
+      .mlrs-base-tag-mini.base-relay { background: #0d9488; color: #ffffff; }
+      .mlrs-base-tag-mini.base-virt { background: #1e3a8a; color: #ffffff; }
+      .mlrs-info-layer-stack {
+        display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; margin-top: 2px;
+      }
+      .mlrs-info-layer-stack > .js-top-stencil-bindings,
+      .mlrs-info-layer-stack > .mlrs-xray-box {
+        grid-area: 1 / 1; transition: opacity 0.18s ease;
+      }
+      .mlrs-xray-box {
+        display: flex !important; flex-direction: column; justify-content: center; gap: 4px;
+        padding: 6px 8px; border-radius: 8px;
+        font-size: 10px; line-height: 1.32;
+        opacity: 0; pointer-events: none; visibility: hidden;
+        box-sizing: border-box; height: 100%;
+      }
+      .mlrs-xray-box.base-virt {
+        background: rgba(30, 64, 175, 0.09); border: 1px dashed rgba(30, 64, 175, 0.45); color: #5b21b6;
+      }
+      .mlrs-xray-box.base-phys {
+        background: rgba(2, 132, 199, 0.09); border: 1px solid rgba(2, 132, 199, 0.38); color: #075985;
+      }
+      .mlrs-xray-box.base-relay {
+        background: rgba(13, 148, 136, 0.10); border: 1px solid rgba(13, 148, 136, 0.42); color: #115e59;
+      }
+      .ha-hub-rcard.is-peeled-xray .mlrs-info-layer-stack > .js-top-stencil-bindings {
+        opacity: 0 !important; pointer-events: none !important; visibility: hidden !important;
+      }
+      .ha-hub-rcard.is-peeled-xray .mlrs-info-layer-stack > .mlrs-xray-box {
+        opacity: 1 !important; pointer-events: auto !important; visibility: visible !important;
+      }
+      .mlrs-night-pill {
+        display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 7px; border-radius: 999px;
+        background: rgba(15, 23, 42, 0.06); border: 1px solid rgba(100, 116, 139, 0.34);
+        font-size: 9.5px; font-weight: 700; color: #334155; cursor: pointer; user-select: none;
+        transition: all 0.16s ease;
+      }
+      .mlrs-night-pill:hover {
+        background: rgba(15, 23, 42, 0.12); border-color: #475569;
+      }
+      .mlrs-night-pill.is-night {
+        background: #070b14 !important; color: #6ee7b7 !important; border-color: #10b981 !important;
+        box-shadow: 0 0 8px rgba(16, 185, 129, 0.42) !important;
+      }
+      .mlrs-stack-art-wrap.is-night-glow .ha-rc-art {
+        background: #070b14 !important; border-color: #1e293b !important;
+        box-shadow: 0 0 12px rgba(110, 231, 183, 0.34), inset 0 0 6px rgba(16, 185, 129, 0.18) !important;
+      }
+      .mlrs-stack-art-wrap.is-night-glow .js-stencil-layer {
+        background: #070b14 !important;
+      }
+    `;
+    if (!doc.getElementById("mlrs-layered-peel-css")) {
+      const st = doc.createElement("style");
+      st.id = "mlrs-layered-peel-css";
+      st.textContent = cssText;
+      (doc.head || doc.documentElement).appendChild(st);
+    }
+    if (targetRoot && targetRoot.querySelector && !targetRoot.querySelector("#mlrs-layered-peel-local-css")) {
+      const st2 = doc.createElement("style");
+      st2.id = "mlrs-layered-peel-local-css";
+      st2.textContent = cssText;
+      targetRoot.appendChild(st2);
+    }
+  }
+
+
+  // Strict HA vs HB Smart-Home Remote & Stencil Exclusivity Gate
+  // Pure Lighting remotes/stencils -> visible in BOTH HA and HB.
+  // Any remote/stencil with Smart-Home bindings or virtual SH carrier -> exclusive to its owning platform ('homeassistant' vs 'homebridge').
+  function detectSmartHomePlatformOwner(rem, metaEntry, opts) {
+    const r = rem || {};
+    const m = metaEntry || {};
+    const o = opts || {};
+    const hx = String(r.hex || r.hex_id || "").toUpperCase();
+    const pfx = String(r.topic_prefix || r.prefix || "").toLowerCase();
+    const f = (r.facia && typeof r.facia === "object") ? r.facia : ((m.facia && typeof m.facia === "object") ? m.facia : {});
+
+    // 1. Explicit platform ownership stamp on remote, studio_meta, or facia
+    const explicitPlat = String(
+      r.managed_platform || m.managed_platform || f.managed_platform || r.owner_platform || m.owner_platform || ""
+    ).toLowerCase().trim();
+    if (explicitPlat === "homeassistant" || explicitPlat === "ha" || explicitPlat === "home_assistant") return "homeassistant";
+    if (explicitPlat === "homebridge" || explicitPlat === "hb") return "homebridge";
+
+    // 2. Hex range & prefix conventions for platform-created virtual remotes
+    if (hx.startsWith("0X4B") || pfx.includes("hb_virt") || pfx.includes("homekit_")) return "homebridge";
+    if (hx.startsWith("0X3DA") || hx.startsWith("0X3DC") || hx.startsWith("0X3DE") || hx.startsWith("0X3DF") || pfx.includes("ha_virt")) return "homeassistant";
+
+    // 3. Pad-level smart-home bindings inspection
+    const pads = Object.assign({}, (m.facia && m.facia.pads) || {}, (r.facia && r.facia.pads) || {});
+    let hasHaPad = false;
+    let hasHbPad = false;
+    for (const p of Object.values(pads)) {
+      if (!p || typeof p !== "object") continue;
+      if (p.hb_accessory || p.hb_aid || p.homekit_aid) hasHbPad = true;
+      if (p.entity_id || (p.smartBind && (p.smartBind.entity_id || p.smartBind.ha_domain))) hasHaPad = true;
+    }
+    if (hasHaPad && !hasHbPad) return "homeassistant";
+    if (hasHbPad && !hasHaPad) return "homebridge";
+
+    // 4. Active local rule bindings in current surface
+    if (o.hasLocalHaRules) return "homeassistant";
+    if (o.hasLocalHbRules) return "homebridge";
+
+    return "shared_lighting";
+  }
+
+  function isRemoteVisibleOnPlatform(rem, metaEntry, currentPlatform, opts) {
+    const owner = detectSmartHomePlatformOwner(rem, metaEntry, opts);
+    if (owner === "shared_lighting") return true;
+    const cur = String(currentPlatform || "").toLowerCase();
+    if (cur === "homeassistant" || cur === "ha") return owner === "homeassistant";
+    if (cur === "homebridge" || cur === "hb") return owner === "homebridge";
+    return true; // ESP32 Hub hardware console can inspect everything
+  }
+
+
+  function ensureLuminousFaciaForNight(facia) {
+    if (!facia || typeof facia !== "object") return facia;
+    const copy = JSON.parse(JSON.stringify(facia));
+    const lum = copy.luminous || {};
+    const pads = (copy.pads && typeof copy.pads === "object") ? copy.pads : {};
+    const anyPadLum = Object.values(pads).some((p) => p && typeof p === "object" && p.luminous);
+    if (!lum.enabled && !lum.border && !lum.header && !lum.slots && !anyPadLum) {
+      copy.luminous = { enabled: true, border: true, header: true, slots: true };
+    } else if (!lum.enabled) {
+      copy.luminous = Object.assign({ border: true, header: true, slots: !anyPadLum }, lum, { enabled: true });
+    }
+    return copy;
+  }
+
+
+  // [MLRS_BIG_BROTHER_HUB_MANAGER_V1] In-place Hub Bulb Zone & Remote creator from HA / HB!
+  function openBigBrotherHubZoneModal(opts) {
+    opts = opts || {};
+    const hubIp = String(opts.hubIp || window.__mlrsHubIp || "192.168.7.121").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const hubBase = "http://" + hubIp;
+    const isZh = Boolean(opts.isZh || (document.documentElement.lang || "").startsWith("zh"));
+    const old = document.getElementById("mlrsBigBrotherZoneModal");
+    if (old) old.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "mlrsBigBrotherZoneModal";
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:20000;background:rgba(15,23,42,0.58);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;";
+    backdrop.innerHTML = `
+      <div style="width:min(480px,95vw);background:#ffffff;color:#0f172a;border-radius:16px;border:1px solid #cbd5e1;box-shadow:0 24px 48px rgba(15,23,42,0.28);overflow:hidden;">
+        <div style="padding:14px 18px;background:linear-gradient(90deg,#0f172a,#1e293b);color:#ffffff;display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="background:#e11d48;color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;letter-spacing:0.05em;">MIBOXER HUB</span>
+            <strong style="font-size:14px;">${isZh ? "新建 / 配对 2.4GHz 灯具分区" : "Add & Pair 2.4 GHz Hub Bulb Zone"}</strong>
+          </div>
+          <button type="button" id="bbzCloseBtn" style="background:transparent;border:0;color:#cbd5e1;font-size:18px;cursor:pointer;line-height:1;">✕</button>
+        </div>
+        <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;">
+          <div style="padding:8px 10px;border-radius:10px;background:#f1f5f9;color:#334155;font-size:11.5px;line-height:1.45;">
+            ${isZh
+              ? `直接向网关 <b>${hubIp}</b> 注册灯具分区别名，并可在此发送 2.4 GHz 物理通电对码脉冲（无需离开当前工坊）。`
+              : `Registers a new 2.4 GHz bulb zone directly on <b>${hubIp}</b> and optionally fires the 3-second power-on RF Pair burst right from here.`}
+          </div>
+          <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
+            <span>${isZh ? "分区名称 (Alias)" : "Zone Name (Alias)"}</span>
+            <input id="bbzAlias" type="text" placeholder="${isZh ? "例如：走廊筒灯 / Studio Strip" : "e.g. Hallway Downlights"}" style="padding:7px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;" />
+          </label>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
+              <span>${isZh ? "遥控协议" : "Protocol"}</span>
+              <select id="bbzProto" style="padding:7px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;">
+                <option value="fut089">FUT089 (8-Zone RGB+CCT)</option>
+                <option value="rgb_cct">RGB+CCT (4-Zone)</option>
+                <option value="fut091">FUT091 (4-Zone CCT)</option>
+                <option value="rgbw">RGBW (4-Zone)</option>
+                <option value="cct">CCT (Classic)</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
+              <span>${isZh ? "网关 Hex ID" : "Device Hex ID"}</span>
+              <input id="bbzHex" type="text" value="0x125C" style="padding:7px 8px;border-radius:8px;border:1px solid #cbd5e1;font-family:monospace;font-size:12.5px;" />
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;">
+              <span>${isZh ? "分区号 (1-8)" : "Group (1-8)"}</span>
+              <input id="bbzGrp" type="number" min="1" max="8" value="1" style="padding:7px 8px;border-radius:8px;border:1px solid #cbd5e1;font-size:12.5px;" />
+            </label>
+          </div>
+          <div id="bbzStatus" style="min-height:18px;font-size:12px;font-weight:700;color:#0369a1;"></div>
+          <div style="display:flex;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid #e2e8f0;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="bbzPairBtn" style="padding:7px 12px;border-radius:8px;border:1px solid #10b981;background:#ecfdf5;color:#047857;font-weight:800;font-size:12px;cursor:pointer;">
+                📡 ${isZh ? "发送对码 (Pair)" : "Send Pair Burst"}
+              </button>
+              <button type="button" id="bbzUnpairBtn" style="padding:7px 10px;border-radius:8px;border:1px solid #fda4af;background:#fff1f2;color:#be123c;font-weight:700;font-size:12px;cursor:pointer;">
+                ${isZh ? "清码 (Unpair)" : "Unpair"}
+              </button>
+            </div>
+            <button type="button" id="bbzSaveBtn" style="padding:7px 16px;border-radius:8px;border:0;background:#0f172a;color:#ffffff;font-weight:800;font-size:12.5px;cursor:pointer;">
+              ✓ ${isZh ? "保存至网关" : "Save Zone to Hub"}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const stEl = backdrop.querySelector("#bbzStatus");
+    const getVals = () => {
+      const alias = (backdrop.querySelector("#bbzAlias").value || "").trim();
+      const proto = backdrop.querySelector("#bbzProto").value || "fut089";
+      const rawHx = (backdrop.querySelector("#bbzHex").value || "0x125C").trim();
+      const devId = rawHx.toLowerCase().startsWith("0x") ? parseInt(rawHx, 16) : parseInt(rawHx, 10);
+      const grp = Math.max(1, Math.min(8, parseInt(backdrop.querySelector("#bbzGrp").value || "1", 10) || 1));
+      const hexFmt = "0x" + (devId || 0x125C).toString(16).toUpperCase();
+      return { alias, proto, devId: devId || 0x125C, hexFmt, grp };
+    };
+
+    backdrop.querySelector("#bbzCloseBtn").onclick = () => backdrop.remove();
+    backdrop.onclick = (e) => { if (e.target === backdrop) backdrop.remove(); };
+
+    const sendRfCmd = async (cmd) => {
+      const v = getVals();
+      stEl.style.color = "#0369a1";
+      stEl.textContent = isZh ? `正在向 ${v.hexFmt} 分区 ${v.grp} 发送 ${cmd} 射频脉冲...` : `Firing 2.4 GHz '${cmd}' burst on ${v.hexFmt} Zone ${v.grp}...`;
+      try {
+        await fetch(`${hubBase}/gateways/${encodeURIComponent(v.hexFmt)}/${encodeURIComponent(v.proto)}/${v.grp}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ command: cmd })
+        });
+        stEl.style.color = "#059669";
+        stEl.textContent = isZh ? `✓ 已发送 ${cmd.toUpperCase()} 脉冲（请在灯具通电 3 秒内触发）` : `✓ Sent ${cmd.toUpperCase()} burst! (Trigger within 3s of powering bulb ON)`;
+      } catch (err) {
+        stEl.style.color = "#dc2626";
+        stEl.textContent = "Hub HTTP error: " + err;
+      }
+    };
+
+    backdrop.querySelector("#bbzPairBtn").onclick = () => sendRfCmd("pair");
+    backdrop.querySelector("#bbzUnpairBtn").onclick = () => sendRfCmd("unpair");
+    backdrop.querySelector("#bbzSaveBtn").onclick = async () => {
+      const v = getVals();
+      if (!v.alias) {
+        stEl.style.color = "#dc2626";
+        stEl.textContent = isZh ? "请输入分区名称" : "Please enter a Zone Name";
+        return;
+      }
+      stEl.style.color = "#0369a1";
+      stEl.textContent = isZh ? "正在保存至 ESP32 网关..." : "Saving zone alias to ESP32 Hub...";
+      try {
+        const sRes = await fetch(`${hubBase}/settings`, { cache: "no-store" });
+        const cur = sRes.ok ? await sRes.json() : {};
+        const aliases = Object.assign({}, cur.group_id_aliases || {});
+        aliases[v.alias] = [v.proto, v.devId, v.grp];
+        await fetch(`${hubBase}/settings`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ group_id_aliases: aliases })
+        });
+        stEl.style.color = "#059669";
+        stEl.textContent = isZh ? `✓ 已保存 "${v.alias}"！正在刷新列表...` : `✓ Saved "${v.alias}" on Hub! Refreshing...`;
+        if (typeof opts.onSaved === "function") opts.onSaved();
+        setTimeout(() => backdrop.remove(), 700);
+      } catch (err) {
+        stEl.style.color = "#dc2626";
+        stEl.textContent = "Save error: " + err;
+      }
+    };
+  }
+  window.openBigBrotherHubZoneModal = openBigBrotherHubZoneModal;
+
+
+  // [MLRS_ABOUT_STATUS_MODAL_V1] Clean About & Hub Telemetry Dialog opened from Tools ▾
+  async function openStudioAboutStatusModal(opts) {
+    opts = opts || {};
+    const platformName = opts.platformName || "Smart Home Studio";
+    const hubIp = String(opts.hubIp || window.__mlrsHubIp || "192.168.7.121").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    const isZh = Boolean(opts.isZh || (document.documentElement.lang || "").startsWith("zh"));
+    const old = document.getElementById("mlrsAboutStatusModal");
+    if (old) old.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "mlrsAboutStatusModal";
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:20000;background:rgba(15,23,42,0.56);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;";
+    backdrop.innerHTML = `
+      <div style="width:min(440px,94vw);background:#ffffff;color:#0f172a;border-radius:16px;border:1px solid #cbd5e1;box-shadow:0 24px 48px rgba(15,23,42,0.28);overflow:hidden;">
+        <div style="padding:14px 18px;background:linear-gradient(90deg,#0f172a,#1e293b);color:#ffffff;display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="background:#e11d48;color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:4px;letter-spacing:0.05em;">MIBOXER</span>
+            <strong style="font-size:14px;">${isZh ? "关于与网关运行状态" : "About & Hub Connection Status"}</strong>
+          </div>
+          <button type="button" id="masCloseBtn" style="background:transparent;border:0;color:#cbd5e1;font-size:18px;cursor:pointer;line-height:1;">✕</button>
+        </div>
+        <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
+          <div style="display:grid;grid-template-columns:130px 1fr;gap:8px 12px;align-items:center;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <span style="color:#64748b;font-weight:700;">${isZh ? "当前工作台" : "Studio Tier"}</span>
+            <span style="font-weight:800;color:#0f172a;">${platformName}</span>
+
+            <span style="color:#64748b;font-weight:700;">${isZh ? "ESP32 射频网关" : "ESP32 RF Hub"}</span>
+            <span id="masHubState" style="font-family:monospace;font-weight:700;color:#0369a1;">${hubIp} (Checking...)</span>
+
+            <span style="color:#64748b;font-weight:700;">${isZh ? "MQTT 消息总线" : "MQTT Broker"}</span>
+            <span id="masMqttState" style="font-weight:700;color:#059669;">${opts.mqttText || "Connected / Active"}</span>
+
+            <span style="color:#64748b;font-weight:700;">${isZh ? "2.4 GHz 射频层" : "2.4 GHz RF Radio"}</span>
+            <span style="font-weight:700;color:#059669;">● Live (Dual-Protocol Ready)</span>
+
+            <span style="color:#64748b;font-weight:700;">${isZh ? "灯具与遥控统计" : "Zones & Remotes"}</span>
+            <span id="masCounts" style="font-weight:700;color:#334155;">${opts.countsText || "Loading..."}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;">
+            <a href="http://${hubIp}/#/dashboard" target="_blank" rel="noopener" style="color:#0369a1;font-weight:700;text-decoration:none;font-size:12px;">
+              ↗ ${isZh ? "在新标签页打开网关控制台" : "Open Standalone Hub UI"}
+            </a>
+            <button type="button" id="masOkBtn" style="padding:6px 16px;border-radius:8px;border:0;background:#0f172a;color:#fff;font-weight:800;font-size:12px;cursor:pointer;">
+              ${isZh ? "关闭" : "Close"}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+    const close = () => backdrop.remove();
+    backdrop.querySelector("#masCloseBtn").onclick = close;
+    backdrop.querySelector("#masOkBtn").onclick = close;
+    backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
+
+    try {
+      const [abRes, remRes, setRes] = await Promise.all([
+        fetch("http://" + hubIp + "/about", { cache: "no-store" }).catch(() => null),
+        fetch("http://" + hubIp + "/api/remotes", { cache: "no-store" }).catch(() => null),
+        fetch("http://" + hubIp + "/settings", { cache: "no-store" }).catch(() => null),
+      ]);
+      const ab = (abRes && abRes.ok) ? await abRes.json() : {};
+      const rems = (remRes && remRes.ok) ? await remRes.json() : [];
+      const st = (setRes && setRes.ok) ? await setRes.json() : {};
+      const ver = ab.version || ab.firmware || "ESP32 Studio";
+      const hubEl = backdrop.querySelector("#masHubState");
+      if (hubEl) {
+        hubEl.style.color = abRes && abRes.ok ? "#059669" : "#d97706";
+        hubEl.textContent = (abRes && abRes.ok) ? `● ${hubIp} (${ver})` : `● ${hubIp} (Via Proxy)`;
+      }
+      const mqEl = backdrop.querySelector("#masMqttState");
+      if (mqEl && st.mqtt_server) {
+        mqEl.textContent = `● ${st.mqtt_server}`;
+      }
+      const cntEl = backdrop.querySelector("#masCounts");
+      if (cntEl) {
+        const zCnt = st.group_id_aliases ? Object.keys(st.group_id_aliases).length : "—";
+        const rCnt = Array.isArray(rems) ? rems.length : "—";
+        cntEl.textContent = `${zCnt} Paired Zones · ${rCnt} Hub Remotes`;
+      }
+    } catch (_) {}
+  }
+  window.openStudioAboutStatusModal = openStudioAboutStatusModal;
+
+  function attachExports() {
+    const api = root.MiLightRemoteStudio;
+    if (api && typeof api === "object") {
+      api.hasMeaningfulFacia = hasMeaningfulFacia;
+      api.resolveLayeredRemoteSpec = resolveLayeredRemoteSpec;
+      api.isRemoteAlreadyStencilOrVirtual = isRemoteAlreadyStencilOrVirtual;
+      api.canMountStencilOnBase = canMountStencilOnBase;
+      api.computeDogEarPeelStyle = computeDogEarPeelStyle;
+      api.installLayeredPeelCardCss = installLayeredPeelCardCss;
+      api.ensureLuminousFaciaForNight = ensureLuminousFaciaForNight;
+      api.detectSmartHomePlatformOwner = detectSmartHomePlatformOwner;
+      api.isRemoteVisibleOnPlatform = isRemoteVisibleOnPlatform;
+    }
+    root.MlrsLayeredPeel = {
+      hasMeaningfulFacia,
+      resolveLayeredRemoteSpec,
+      isRemoteAlreadyStencilOrVirtual,
+      canMountStencilOnBase,
+      computeDogEarPeelStyle,
+      installLayeredPeelCardCss,
+      ensureLuminousFaciaForNight,
+      detectSmartHomePlatformOwner,
+      isRemoteVisibleOnPlatform
+    };
+  }
+  attachExports();
+  setTimeout(attachExports, 0);
+})(typeof window !== "undefined" ? window : globalThis);
+
+
+/* [MLRS_SHARED_STUDIO_TOUCH_AND_I18N_V2] */
+;(function injectMlrsSharedTouchCss() {
+  if (typeof document === "undefined" || document.getElementById("mlrs-shared-touch-v2")) return;
+  const st = document.createElement("style");
+  st.id = "mlrs-shared-touch-v2";
+  st.textContent = `
+    .shwb-btn, .shwb-zpill, .mlrs-btn, #docPrevSrcBtn, #docNextSrcBtn, [data-mlrs-lang-wrap] button {
+      min-height: 34px !important;
+      min-width: 34px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+    .shwb-btn, .mlrs-btn { padding-top: 6px !important; padding-bottom: 6px !important; }
+    select.mlrs-select, input.mlrs-input { min-height: 36px !important; }
+    @media (max-width: 680px) {
+      .shwb-tabs {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+      }
+      .shwb-tab { width: 100% !important; min-width: 0 !important; }
+    }
+  `;
+  (document.head || document.documentElement).appendChild(st);
+})();
+
+
+/* [MLRS_INLINE_LANG_AND_CHIP_TOUCH_V3] */
+;(function fixMlrsInlineLangButtonsV3() {
+  if (typeof document === "undefined") return;
+  if (!document.getElementById("mlrs-inline-touch-v3")) {
+    const st = document.createElement("style");
+    st.id = "mlrs-inline-touch-v3";
+    st.textContent = `
+      button.rtab,
+      button.mlrs-eco-tab,
+      button#mlrsEcoCloseBtn,
+      button.btn-chip,
+      button.dock-only-open {
+        min-height: 32px !important;
+        min-width: 34px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-shrink: 0 !important;
+      }
+      button.rtab { padding: 5px 10px !important; }
+      button.mlrs-eco-tab { min-height: 34px !important; padding: 6px 12px !important; white-space: nowrap !important; }
+      button#mlrsEcoCloseBtn { min-height: 34px !important; padding: 6px 12px !important; }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function upgradeLangBtns() {
+    document.querySelectorAll("button").forEach((b) => {
+      const t = (b.textContent || "").trim();
+      if (t === "🌐 EN" || t === "EN" || t === "简体中文") {
+        b.style.setProperty("min-height", "32px", "important");
+        b.style.setProperty("min-width", "42px", "important");
+        b.style.setProperty("padding", "5px 10px", "important");
+        b.style.setProperty("display", "inline-flex", "important");
+        b.style.setProperty("align-items", "center", "important");
+        b.style.setProperty("justify-content", "center", "important");
+      }
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", upgradeLangBtns);
+  else upgradeLangBtns();
+  setTimeout(upgradeLangBtns, 250);
+  window.addEventListener("click", () => setTimeout(upgradeLangBtns, 60), { passive: true });
+  window.addEventListener("mlrs-lang-changed", () => setTimeout(upgradeLangBtns, 40));
+})();
+
+
+/* [MLRS_SAMPLE_LAB_AND_MODAL_COLLISION_FIX_V4] */
+;(function installMlrsModalCollisionFixesV4() {
+  if (typeof document === "undefined") return;
+  if (!document.getElementById("mlrs-modal-collision-fix-v4")) {
+    const st = document.createElement("style");
+    st.id = "mlrs-modal-collision-fix-v4";
+    st.textContent = `
+      /* 1. Prevent flex-column compression & vertical text bleed on all 36 Factory Base Remote rows! */
+      #mlrsSampleBaseList > button.mlrs-wf-item,
+      button.mlrs-wf-item,
+      .mlrs-wf-item {
+        flex-shrink: 0 !important;
+        height: auto !important;
+        min-height: 58px !important;
+        padding: 8px 10px !important;
+        align-items: flex-start !important;
+        overflow: visible !important;
+        line-height: 1.35 !important;
+      }
+      /* 2. Factory Base Hardware hero box: clean wrapping flex flow so CTA button NEVER collides with title/capabilities! */
+      .mlrs-sample-hero {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start !important;
+        justify-content: space-between !important;
+        gap: 12px !important;
+      }
+      .mlrs-sample-hero-info {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
+        flex: 1 1 280px !important;
+        min-width: 0 !important;
+      }
+      .mlrs-sample-hero-text {
+        flex: 1 1 180px !important;
+        min-width: 0 !important;
+        overflow-wrap: anywhere !important;
+      }
+      .mlrs-sample-hero-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        align-items: center !important;
+        flex: 0 0 auto !important;
+        max-width: 100% !important;
+      }
+      #mlrsSampleStartBareBtn {
+        white-space: normal !important;
+        height: auto !important;
+        min-height: 36px !important;
+        max-width: 100% !important;
+        text-align: center !important;
+      }
+      /* 3. Responsive Sample Lab 2-column -> stacked 1-column on tablets/phones (<= 920px) */
+      @media (max-width: 920px) {
+        .mlrs-sample-split {
+          display: flex !important;
+          flex-direction: column !important;
+          overflow-y: auto !important;
+          overflow-x: hidden !important;
+        }
+        .mlrs-sample-split > .mlrs-col {
+          flex: 0 0 auto !important;
+          max-height: 250px !important;
+          width: 100% !important;
+          border-right: none !important;
+          border-bottom: 1px solid var(--mlrs-border, #e2e8f0) !important;
+        }
+        .mlrs-sample-split > .mlrs-sample-right {
+          flex: 0 0 auto !important;
+          overflow-y: visible !important;
+          width: 100% !important;
+        }
+      }
+      @media (max-width: 820px) {
+        .mlrs-sample-compare-grid {
+          grid-template-columns: 1fr !important;
+        }
+      }
+      /* 4. Expand transparent dog-ear peel hitbox to 32x32px without changing the 14x14px visual flap */
+      .mlrs-dogear-btn, .app-shell .mlrs-dogear-btn {
+        width: 32px !important;
+        height: 32px !important;
+        min-width: 32px !important;
+        min-height: 32px !important;
+        top: -2px !important;
+        right: 2px !important;
+      }
+      /* 5. Ensure BigBrother & About modal close buttons meet >=34px touch target */
+      #bbzCloseBtn, #masCloseBtn {
+        min-width: 34px !important;
+        min-height: 34px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function normalizeDynamicLangPills(rootNode) {
+    if (!rootNode || !rootNode.querySelectorAll) return;
+    rootNode.querySelectorAll("button").forEach((b) => {
+      const t = (b.textContent || "").trim();
+      if (t === "🌐 EN" || t === "EN" || t === "简体中文") {
+        b.style.setProperty("min-height", "32px", "important");
+        b.style.setProperty("min-width", "44px", "important");
+        b.style.setProperty("padding", "5px 10px", "important");
+        b.style.setProperty("display", "inline-flex", "important");
+        b.style.setProperty("align-items", "center", "important");
+        b.style.setProperty("justify-content", "center", "important");
+      }
+    });
+  }
+  if (document.body) {
+    normalizeDynamicLangPills(document.body);
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.addedNodes && Array.from(m.addedNodes).some(n => n && n.nodeType === 1)) {
+          normalizeDynamicLangPills(document.body);
+          break;
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  } else {
+    window.addEventListener("DOMContentLoaded", () => normalizeDynamicLangPills(document.body));
+  }
+})();
+
+/* [MLRS_STENCIL_ACC_LINKS_AND_PRESET_I18N_V5] */
+;(function installMlrsAccLinksAndPresetI18nV5() {
+  if (typeof document === "undefined") return;
+  if (!document.getElementById("mlrs-acc-links-v5")) {
+    const st = document.createElement("style");
+    st.id = "mlrs-acc-links-v5";
+    st.textContent = `
+      .mlrs-col a[data-act="exp"],
+      .mlrs-col a[data-act="col"],
+      .mlrs-modal a[data-act="exp"],
+      .mlrs-modal a[data-act="col"] {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-height: 32px !important;
+        min-width: 52px !important;
+        padding: 5px 10px !important;
+        border-radius: 7px !important;
+        border: 1px solid var(--mlrs-border, #cbd5e1) !important;
+        background: var(--mlrs-muted, #f8fafc) !important;
+        color: var(--mlrs-fg, #0f172a) !important;
+        text-decoration: none !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  let busy = false;
+  function localizeStencilPresetOptions() {
+    if (busy) return;
+    busy = true;
+    try {
+      const lang = String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase();
+      const isZh = lang.startsWith("zh");
+      document.querySelectorAll(".mlrs-modal select option").forEach((opt) => {
+        if (!opt.dataset.origEn) opt.dataset.origEn = opt.textContent;
+        const orig = opt.dataset.origEn;
+        const nextTxt = isZh
+          ? orig
+              .replace(/Petal Hybrid:\s*Zone-1 Whole 3D Home\s*\(6-Petal Ring \+ Split Bars\)/gi, "花瓣混控：1区全屋 3D 智能空间 (六瓣环 + 分段条)")
+              .replace(/Whole 3D Home/gi, "全屋 3D 空间")
+              .replace(/3D Home/gi, "3D 空间")
+          : orig;
+        if (opt.textContent !== nextTxt) {
+          opt.textContent = nextTxt;
+        }
+      });
+    } finally {
+      busy = false;
+    }
+  }
+
+  if (document.body) {
+    const mo = new MutationObserver((muts) => {
+      if (busy) return;
+      for (const m of muts) {
+        for (const n of m.addedNodes) {
+          if (n && n.nodeType === 1) {
+            localizeStencilPresetOptions();
+            return;
+          }
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+  window.addEventListener("mlrs-lang-changed", () => setTimeout(localizeStencilPresetOptions, 30));
+})();
+
+/* [MLRS_RESPONSIVE_REDESIGN_V10]
+ * Human-Sanity Mobile & Tablet Architecture (Portrait + Short Landscape):
+ * 1. Higher CSS specificity (`html body ...`) + dynamic last-in-<head> promotion so
+ *    Remote Doctor's dynamically injected line-8093 '66px ... !important' grid NEVER wins!
+ * 2. Remote Doctor Short Landscape (<=540px tall): Single 36px header with pinned Close button,
+ *    compact tab+dropdown row, 2-column side-by-side Source SVG + Target Zones, 28px HUD ticker.
+ * 3. Stencil Designer Short Landscape (<=540px tall & >=560px wide): 2-column side-by-side
+ *    workspace (Left 44%: full B8 SVG faceplate above the fold; Right 56%: scrollable inspector).
+ * 4. Remotes Workbench (.shwb-wrap) Short Landscape: 2-column side-by-side (Left 34%: vertical
+ *    scrollable remote list; Right 66%: active remote #wbSvgMount visible right at the top!).
+ */
+;(function installMlrsResponsiveRedesignV10() {
+  if (typeof document === "undefined" || window.__mlrsResponsiveV10Installed) return;
+  window.__mlrsResponsiveV10Installed = true;
+
+  const V10_CSS = `
+    .mlrs-doc-mob-switch { display: none !important; }
+
+    /* --- STRICT SVG CONTAINMENT INSIDE REMOTE DOCTOR --- */
+    html body .mlrs-doc-modal .mlrs-stage-pane,
+    .mlrs-doc-modal .mlrs-stage-pane {
+      display: flex !important;
+      flex-direction: column !important;
+      min-width: 0 !important;
+    }
+    html body .mlrs-doc-modal .mlrs-svg-host,
+    .mlrs-doc-modal .mlrs-svg-host {
+      position: relative !important;
+      overflow: hidden !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 100% !important;
+      padding: 6px !important;
+      box-sizing: border-box !important;
+    }
+    html body .mlrs-doc-modal .mlrs-svg-host > div,
+    .mlrs-doc-modal .mlrs-svg-host > div {
+      max-width: 100% !important;
+      max-height: 100% !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+    html body .mlrs-doc-modal .mlrs-svg-host svg,
+    .mlrs-doc-modal .mlrs-svg-host svg {
+      max-width: 100% !important;
+      width: auto !important;
+      height: auto !important;
+      object-fit: contain !important;
+    }
+
+    /* Unified Mobile Bar: [Remote Select Dropdown] + [Remote | Zones] */
+    .mlrs-doc-mob-bar {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+    .mlrs-doc-mob-sel {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 34px !important;
+      padding: 4px 10px !important;
+      border-radius: 9px !important;
+      border: 1px solid #94a3b8 !important;
+      background: #ffffff !important;
+      color: #0f172a !important;
+      font-size: 12px !important;
+      font-weight: 800 !important;
+    }
+    .mlrs-doc-mob-seg {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      background: #e2e8f0;
+      border-radius: 9px;
+      flex-shrink: 0;
+    }
+    .mlrs-doc-mob-sbtn {
+      min-height: 31px !important;
+      padding: 3px 10px !important;
+      border-radius: 7px !important;
+      border: none !important;
+      background: transparent !important;
+      color: #334155 !important;
+      font-size: 11.5px !important;
+      font-weight: 800 !important;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mlrs-doc-mob-sbtn.active {
+      background: #ffffff !important;
+      color: #0369a1 !important;
+      box-shadow: 0 1px 4px rgba(15,23,42,0.12) !important;
+    }
+
+    /* =========================================================================
+       A1. REMOTE DOCTOR — PORTRAIT TABLETS (681..1080px wide AND >540px tall)
+       ========================================================================= */
+    @media (max-width: 1080px) and (min-width: 681px) and (min-height: 541px) {
+      html body .mlrs-doc-backdrop .mlrs-doc-modal,
+      .mlrs-doc-modal { width: 96vw !important; height: 95dvh !important; max-height: 95dvh !important; }
+      html body .mlrs-doc-modal .mlrs-doc-hdr,
+      .mlrs-doc-hdr { padding: 10px 14px !important; flex-wrap: wrap !important; gap: 6px !important; }
+      html body .mlrs-doc-modal .mlrs-doc-hdr > div:first-child > div:last-child,
+      .mlrs-doc-hdr > div:first-child > div:last-child { display: none !important; }
+      html body .mlrs-doc-modal .mlrs-doc-body,
+      .mlrs-doc-body { display: block !important; overflow-y: auto !important; overflow-x: hidden !important; padding: 10px 12px !important; }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit,
+      .mlrs-doc-modal .mlrs-dual-cockpit {
+        display: flex !important; flex-direction: column !important; grid-template-columns: 1fr !important;
+        height: auto !important; min-height: 0 !important; gap: 8px !important; overflow: visible !important;
+        border: none !important; background: transparent !important;
+      }
+      html body .mlrs-doc-modal .mlrs-vrail,
+      .mlrs-doc-modal .mlrs-vrail {
+        flex-direction: row !important; justify-content: flex-start !important; align-items: center !important;
+        gap: 8px !important; padding: 6px 10px !important; border: 1px solid #cbd5e1 !important;
+        border-radius: 11px !important; overflow-x: auto !important; width: 100% !important;
+      }
+      .mlrs-vrail #docVRailDots { flex-direction: row !important; margin: 0 !important; gap: 8px !important; }
+      .mlrs-vdot { width: 46px !important; height: 50px !important; flex-shrink: 0 !important; }
+      html body .mlrs-doc-modal .mlrs-bridge-col,
+      .mlrs-doc-modal .mlrs-bridge-col {
+        flex-direction: row !important; justify-content: space-between !important; align-items: center !important;
+        padding: 6px 12px !important; border: 1px solid #cbd5e1 !important; border-radius: 10px !important; width: 100% !important;
+      }
+      .mlrs-bridge-col #docBridgeArrow { font-size: 16px !important; transform: rotate(90deg); }
+      html body .mlrs-doc-modal .mlrs-svg-host,
+      .mlrs-doc-modal .mlrs-svg-host { height: 280px !important; min-height: 260px !important; max-height: 290px !important; }
+      html body .mlrs-doc-modal .mlrs-svg-host svg,
+      .mlrs-doc-modal .mlrs-svg-host svg { max-height: 262px !important; }
+      .mlrs-doc-zgrid { max-height: none !important; overflow: visible !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+      .mlrs-hud-bar { margin-top: 8px !important; padding: 7px 12px !important; border-radius: 10px !important; }
+    }
+
+    /* =========================================================================
+       A2. REMOTE DOCTOR — PORTRAIT PHONES (<=680px wide AND >540px tall)
+       ========================================================================= */
+    @media (max-width: 680px) and (min-height: 541px) {
+      html body .mlrs-doc-backdrop, .mlrs-doc-backdrop { padding: 0 !important; }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal,
+      .mlrs-doc-modal { width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important; border-radius: 0 !important; }
+      html body .mlrs-doc-modal .mlrs-doc-hdr,
+      .mlrs-doc-hdr {
+        padding: 6px 10px !important; gap: 5px !important; flex-wrap: wrap !important;
+        justify-content: space-between !important;
+      }
+      html body .mlrs-doc-modal .mlrs-doc-hdr > div:first-child > div:last-child,
+      .mlrs-doc-hdr > div:first-child > div:last-child { display: none !important; }
+      .mlrs-doc-hdr span[style*="18.5px"] { font-size: 13px !important; }
+      /* Keep Close button ALWAYS visible on-screen on portrait phones! */
+      html body .mlrs-doc-modal .mlrs-doc-hdr > div:last-child,
+      .mlrs-doc-hdr > div:last-child {
+        width: 100% !important; display: flex !important; flex-wrap: wrap !important;
+        justify-content: space-between !important; gap: 4px !important;
+      }
+      .mlrs-doc-hdr button, .mlrs-doc-hdr label {
+        min-height: 31px !important; padding: 3px 7px !important; font-size: 10.5px !important;
+        white-space: nowrap !important;
+      }
+      /* Hide non-essential New Virtual B8 & Safe Reset buttons in tiny phone header (available in Workbench/Wizard) so Close never overflows! */
+      .mlrs-doc-hdr #docCreateVirtB8Btn, .mlrs-doc-hdr #docSafeResetBtn { display: none !important; }
+      html body .mlrs-doc-modal .mlrs-doc-tabs,
+      .mlrs-doc-tabs {
+        padding: 4px 10px !important; gap: 5px !important; flex-wrap: nowrap !important;
+        overflow-x: auto !important; scrollbar-width: none !important;
+      }
+      .mlrs-doc-tabs::-webkit-scrollbar { display: none !important; }
+      .mlrs-doc-tab, .mlrs-doc-tabs .mlrs-btn {
+        min-height: 31px !important; padding: 3px 9px !important; font-size: 11px !important;
+        white-space: nowrap !important; flex-shrink: 0 !important;
+      }
+      html body .mlrs-doc-modal .mlrs-doc-body,
+      .mlrs-doc-body {
+        display: flex !important; flex-direction: column !important; overflow-y: auto !important;
+        overflow-x: hidden !important; padding: 8px 10px !important; flex: 1 1 auto !important; min-height: 0 !important;
+      }
+      html body .mlrs-doc-modal .mlrs-vrail,
+      html body .mlrs-doc-modal .mlrs-bridge-col,
+      .mlrs-doc-modal .mlrs-vrail,
+      .mlrs-doc-modal .mlrs-bridge-col { display: none !important; }
+      .mlrs-doc-mob-bar { display: flex !important; }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit,
+      .mlrs-doc-modal .mlrs-dual-cockpit {
+        display: flex !important; flex-direction: column !important; grid-template-columns: 1fr !important;
+        flex: 1 1 auto !important; height: auto !important; min-height: 0 !important;
+        border: none !important; background: transparent !important; gap: 8px !important;
+      }
+      html body .mlrs-doc-modal .mlrs-dual-cockpit[data-mob-pane="src"] .mlrs-tgt-pane-v10,
+      .mlrs-dual-cockpit[data-mob-pane="src"] .mlrs-tgt-pane-v10 { display: none !important; }
+      html body .mlrs-doc-modal .mlrs-dual-cockpit[data-mob-pane="tgt"] .mlrs-src-pane-v10,
+      .mlrs-dual-cockpit[data-mob-pane="tgt"] .mlrs-src-pane-v10 { display: none !important; }
+      html body .mlrs-doc-modal .mlrs-stage-pane,
+      .mlrs-doc-modal .mlrs-stage-pane { padding: 8px 10px !important; border-radius: 12px !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; }
+      html body .mlrs-doc-modal .mlrs-svg-host,
+      .mlrs-doc-modal .mlrs-svg-host { height: min(46dvh, 290px) !important; min-height: 230px !important; max-height: 290px !important; margin-top: 4px !important; }
+      html body .mlrs-doc-modal .mlrs-svg-host svg,
+      .mlrs-doc-modal .mlrs-svg-host svg { max-height: min(43dvh, 270px) !important; }
+      .mlrs-doc-zgrid { max-height: none !important; overflow: visible !important; grid-template-columns: 1fr !important; }
+      html body .mlrs-doc-modal .mlrs-hud-bar,
+      .mlrs-doc-modal .mlrs-hud-bar { margin-top: 6px !important; padding: 5px 10px !important; border-radius: 9px !important; flex-shrink: 0 !important; }
+      .mlrs-hud-bar > span:last-child { display: none !important; }
+      #docLiveHudText { font-size: 11px !important; line-height: 1.25 !important; }
+    }
+
+    /* =========================================================================
+       A3. REMOTE DOCTOR — SHORT LANDSCAPE PHONES (height <= 540px, e.g. 667x375 & 844x390)
+       High-specificity override beats line 8093's '66px ... !important' so Source SVG (44%)
+       and Target Zones (56%) sit side-by-side in full view with Close button pinned on-screen!
+       ========================================================================= */
+    @media (max-height: 540px) {
+      html body .mlrs-doc-backdrop, .mlrs-doc-backdrop { padding: 0 !important; }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal,
+      .mlrs-doc-modal {
+        width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important;
+        border-radius: 0 !important; display: flex !important; flex-direction: column !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-hdr,
+      .mlrs-doc-modal .mlrs-doc-hdr {
+        padding: 3px 10px !important; flex-wrap: nowrap !important; gap: 6px !important;
+        justify-content: space-between !important; overflow: hidden !important; min-height: 36px !important;
+      }
+      .mlrs-doc-hdr > div:first-child { min-width: 0 !important; flex: 1 1 auto !important; overflow: hidden !important; }
+      .mlrs-doc-hdr > div:first-child > div:first-child { flex-wrap: nowrap !important; white-space: nowrap !important; overflow: hidden !important; }
+      .mlrs-doc-hdr > div:first-child > div:last-child { display: none !important; }
+      .mlrs-doc-hdr span[style*="18.5px"] { font-size: 12.5px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+      /* Hide secondary header buttons on short landscape so [TRANSMIT RF] + [X Close] ALWAYS fit 100% inside 0..vw! */
+      .mlrs-doc-hdr > div:last-child { flex-wrap: nowrap !important; gap: 5px !important; flex-shrink: 0 !important; }
+      .mlrs-doc-hdr > div:last-child button:not(:last-child) { display: none !important; }
+      .mlrs-doc-hdr button, .mlrs-doc-hdr label {
+        min-height: 30px !important; padding: 2px 8px !important; font-size: 10.5px !important; white-space: nowrap !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-tabs,
+      .mlrs-doc-modal .mlrs-doc-tabs {
+        padding: 2px 10px !important; gap: 5px !important; flex-wrap: nowrap !important;
+        overflow-x: auto !important; min-height: 34px !important;
+      }
+      .mlrs-doc-tab, .mlrs-doc-tabs .mlrs-btn {
+        min-height: 30px !important; padding: 2px 9px !important; font-size: 11px !important; white-space: nowrap !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-body,
+      .mlrs-doc-modal .mlrs-doc-body {
+        display: flex !important; flex-direction: column !important;
+        overflow-y: auto !important; overflow-x: hidden !important;
+        padding: 4px 8px !important; gap: 4px !important;
+        flex: 1 1 auto !important; min-height: 0 !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-vrail,
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-bridge-col,
+      .mlrs-doc-modal .mlrs-vrail,
+      .mlrs-doc-modal .mlrs-bridge-col { display: none !important; }
+
+      .mlrs-doc-mob-bar { display: flex !important; margin-bottom: 2px !important; }
+      .mlrs-doc-mob-sel { min-height: 30px !important; padding: 2px 8px !important; font-size: 11.5px !important; }
+      .mlrs-doc-mob-seg { display: none !important; }
+
+      /* CRITICAL: Higher specificity than line 8093 '.mlrs-dual-cockpit' so 2 equal panes render side-by-side! */
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit,
+      .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit {
+        display: grid !important;
+        grid-template-columns: minmax(210px, 0.88fr) minmax(240px, 1.12fr) !important;
+        gap: 8px !important;
+        flex: 1 1 auto !important;
+        height: auto !important;
+        min-height: 195px !important;
+        border: none !important;
+        background: transparent !important;
+        align-items: stretch !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit .mlrs-src-pane-v10,
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit .mlrs-tgt-pane-v10,
+      .mlrs-doc-modal .mlrs-dual-cockpit .mlrs-stage-pane {
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 6px 8px !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        background: #ffffff !important;
+        min-width: 0 !important;
+        width: auto !important;
+      }
+      /* Hide verbose "SOURCE REMOTE (UP/DOWN OR SWIPE)" & "0x125C directly drives..." helper lines on 375px-tall landscape so SVG & Zones fit above the fold! */
+      html body .mlrs-doc-modal .mlrs-stage-pane > div:first-child div[style*="uppercase"],
+      html body .mlrs-doc-modal .mlrs-tgt-pane-v10 div[style*="color:#64748b"] {
+        display: none !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-svg-host,
+      .mlrs-doc-modal .mlrs-svg-host {
+        height: 184px !important;
+        min-height: 172px !important;
+        max-height: 192px !important;
+        padding: 2px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-svg-host svg,
+      .mlrs-doc-modal .mlrs-svg-host svg {
+        max-height: 176px !important;
+        height: 174px !important;
+      }
+      html body .mlrs-doc-modal .mlrs-doc-zgrid,
+      .mlrs-doc-modal .mlrs-doc-zgrid {
+        max-height: 190px !important;
+        overflow-y: auto !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+      }
+      html body .mlrs-doc-modal .mlrs-hud-bar,
+      .mlrs-doc-modal .mlrs-hud-bar {
+        margin-top: 2px !important;
+        padding: 3px 10px !important;
+        border-radius: 8px !important;
+        min-height: 26px !important;
+        flex-shrink: 0 !important;
+      }
+      .mlrs-hud-bar > span:first-child { padding: 1px 6px !important; font-size: 9.5px !important; }
+      .mlrs-hud-bar > span:last-child { display: none !important; }
+      #docLiveHudText {
+        font-size: 10.5px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+    }
+
+    /* =========================================================================
+       B1. STENCIL DESIGNER — PORTRAIT TABLETS & PORTRAIT PHONES
+       (<=1120px wide AND >540px tall: Stage-First Vertical Stack)
+       ========================================================================= */
+    @media (max-width: 1120px) and (min-height: 541px) {
+      html body .mlrs-modal, .mlrs-modal {
+        width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important; border-radius: 0 !important;
+      }
+      .mlrs-modal .mlrs-topbar { padding: 6px 10px !important; gap: 5px !important; }
+      .mlrs-modal .mlrs-preset-bar { padding: 5px 10px !important; gap: 5px !important; }
+      .mlrs-modal .mlrs-stencil-flowbar, .mlrs-modal #mlrsStudioTourMount { display: none !important; }
+      .mlrs-modal .mlrs-body {
+        display: flex !important; flex-direction: column !important; grid-template-columns: 1fr !important;
+        overflow-y: auto !important; overflow-x: hidden !important; flex: 1 1 auto !important; min-height: 0 !important;
+      }
+      .mlrs-modal .mlrs-stage-wrap {
+        order: -1 !important; flex: 0 0 auto !important; width: 100% !important; max-width: 100% !important;
+        padding: 6px 10px !important; overflow: hidden !important;
+      }
+      .mlrs-modal .mlrs-stage-wrap > div:first-child { display: none !important; }
+      .mlrs-modal #mlrsCanvasStage { min-height: 230px !important; }
+      .mlrs-modal .mlrs-stage-wrap svg {
+        max-height: min(44dvh, 290px) !important; width: auto !important; height: auto !important; max-width: 100% !important;
+      }
+      .mlrs-modal .mlrs-col {
+        flex: 0 0 auto !important; width: 100% !important; max-width: 100% !important; overflow: visible !important;
+        border-right: none !important; border-left: none !important; border-top: 1px solid var(--mlrs-border, #cbd5e1) !important;
+        padding: 10px 12px !important;
+      }
+    }
+
+    /* =========================================================================
+       B2. STENCIL DESIGNER — SHORT LANDSCAPE (height <= 540px, e.g. 667x375 & 844x390)
+       TRUE 2-COLUMN SIDE-BY-SIDE WORKSPACE:
+       Left 43%: Full B8 Faceplate SVG completely visible above the fold!
+       Right 57%: Independently scrollable Slot Inspector + Theme controls!
+       ========================================================================= */
+    @media (max-height: 540px) {
+      html body .mlrs-modal, .mlrs-modal {
+        width: 100vw !important; height: 100dvh !important; max-height: 100dvh !important;
+        border-radius: 0 !important; display: flex !important; flex-direction: column !important;
+      }
+      /* Single slim 38px topbar: keep 1/2/3 step buttons + EN/ZH + Close; hide decorative mm & autosave pills */
+      html body .mlrs-modal .mlrs-topbar, .mlrs-modal .mlrs-topbar {
+        padding: 3px 10px !important; gap: 6px !important; flex-wrap: nowrap !important;
+        overflow-x: auto !important; min-height: 38px !important; flex-shrink: 0 !important;
+        scrollbar-width: none !important;
+      }
+      .mlrs-modal .mlrs-topbar::-webkit-scrollbar { display: none !important; }
+      .mlrs-modal .mlrs-topbar span[style*="mm"],
+      .mlrs-modal .mlrs-topbar #mlrsAutosaveBadge,
+      .mlrs-modal .mlrs-topbar #mlrsFullscreenBtn {
+        display: none !important;
+      }
+      .mlrs-modal .mlrs-topbar button {
+        min-height: 31px !important; padding: 3px 9px !important; font-size: 11px !important; white-space: nowrap !important;
+      }
+      /* Hide 96px gold preset bar, tour mount, & 4-step flowbar on 390px-tall landscape so canvas gets 100% height! */
+      html body .mlrs-modal .mlrs-preset-bar,
+      html body .mlrs-modal .mlrs-stencil-flowbar,
+      html body .mlrs-modal #mlrsStudioTourMount,
+      .mlrs-modal .mlrs-preset-bar,
+      .mlrs-modal .mlrs-stencil-flowbar,
+      .mlrs-modal #mlrsStudioTourMount {
+        display: none !important;
+      }
+      /* 2-Column Side-by-Side Body: Left = Fixed Full Faceplate Stage, Right = Scrollable Inspector + Style */
+      html body .mlrs-modal .mlrs-body, .mlrs-modal .mlrs-body {
+        display: grid !important;
+        grid-template-columns: minmax(215px, 0.84fr) minmax(260px, 1.16fr) !important;
+        grid-template-rows: auto auto !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        align-items: start !important;
+      }
+      html body .mlrs-modal .mlrs-stage-wrap, .mlrs-modal .mlrs-stage-wrap {
+        grid-column: 1 !important;
+        grid-row: 1 / span 2 !important;
+        position: sticky !important;
+        top: 0 !important;
+        padding: 4px 8px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        overflow: hidden !important;
+        border-right: 1px solid var(--mlrs-border, #cbd5e1) !important;
+      }
+      /* Hide verbose "Design Mode: Click any button..." text & test banner spacing above canvas on short landscape */
+      .mlrs-modal .mlrs-stage-wrap > div:first-child { display: none !important; }
+      .mlrs-modal .mlrs-stage-wrap > div:nth-child(2) { margin-bottom: 4px !important; transform: scale(0.94); }
+      .mlrs-modal .mlrs-stage-card { padding: 4px !important; width: 100% !important; }
+      .mlrs-modal #mlrsCanvasStage {
+        min-height: 0 !important;
+        height: calc(100dvh - 122px) !important;
+        max-height: 270px !important;
+      }
+      .mlrs-modal #mlrsCanvasStage svg,
+      .mlrs-modal .mlrs-stage-wrap svg {
+        max-height: calc(100dvh - 128px) !important;
+        height: calc(100dvh - 128px) !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      .mlrs-modal #mlrsTestBanner { margin-top: 2px !important; font-size: 10px !important; }
+      /* Right Column: Selected Button Slot Inspector first (row 1), Whole-Panel Theme below (row 2) */
+      html body .mlrs-modal .mlrs-body > .mlrs-col:last-child,
+      .mlrs-modal .mlrs-body > .mlrs-col:last-child {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 8px 10px !important;
+        border: none !important;
+        overflow: visible !important;
+      }
+      html body .mlrs-modal .mlrs-body > .mlrs-col:first-child,
+      .mlrs-modal .mlrs-body > .mlrs-col:first-child {
+        grid-column: 2 !important;
+        grid-row: 2 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 8px 10px !important;
+        border: none !important;
+        border-top: 1px solid var(--mlrs-border, #cbd5e1) !important;
+        overflow: visible !important;
+      }
+      /* Slim 36px bottom footer bar */
+      html body .mlrs-modal > div:last-child,
+      .mlrs-modal .mlrs-footer {
+        padding: 4px 10px !important;
+        min-height: 36px !important;
+        flex-shrink: 0 !important;
+      }
+      .mlrs-modal > div:last-child button {
+        min-height: 30px !important;
+        padding: 3px 10px !important;
+        font-size: 11px !important;
+      }
+    }
+
+    /* =========================================================================
+       C. SMART HOME REMOTES WORKBENCH (.shwb-wrap) — PORTRAIT + LANDSCAPE SPLIT
+       ========================================================================= */
+    .shwb-wrap, .shwb-strip-card { max-width: 100% !important; overflow-x: hidden !important; }
+
+    /* Portrait Tablet (561..820px wide AND >540px tall): 2-col remote chips */
+    @media (max-width: 820px) and (min-width: 561px) and (min-height: 541px) {
+      .shwb-strip-card .shwb-chips {
+        display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important; overflow-x: visible !important;
+      }
+      .shwb-wrap button.shwb-rchip { min-width: 0 !important; max-width: 100% !important; width: 100% !important; }
+    }
+    /* Portrait Phone (<=560px wide AND >540px tall): 1-col full-width remote chips */
+    @media (max-width: 560px) and (min-height: 541px) {
+      .shwb-strip-card .shwb-chips {
+        display: grid !important; grid-template-columns: 1fr !important; gap: 7px !important;
+      }
+      .shwb-wrap button.shwb-rchip { min-width: 0 !important; max-width: 100% !important; width: 100% !important; }
+    }
+    /* Short Landscape Phone (height <= 540px AND width >= 560px):
+       Put Remote Selector Strip on LEFT (34%) and Active Remote Stage on RIGHT (66%)
+       so Master Bedroom FUT089 faceplate is 100% visible right at the top of the screen! */
+    @media (max-height: 540px) and (min-width: 560px) {
+      .shwb-wrap {
+        display: grid !important;
+        grid-template-columns: minmax(200px, 0.52fr) minmax(300px, 1fr) !important;
+        gap: 8px !important;
+        align-items: start !important;
+      }
+      .shwb-flowbar, .shwb-keybar { grid-column: 1 / -1 !important; }
+      .shwb-strip-card {
+        grid-column: 1 !important;
+        padding: 7px 8px !important;
+        max-height: calc(100dvh - 64px) !important;
+        overflow-y: auto !important;
+      }
+      .shwb-strip-card .shwb-chips {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        overflow-x: hidden !important;
+      }
+      .shwb-wrap button.shwb-rchip {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        padding: 6px 8px !important;
+      }
+      /* Hide secondary Export/Import buttons in narrow left rail on phone landscape */
+      .shwb-strip-card button[id*="Export"], .shwb-strip-card button[id*="Import"],
+      .shwb-strip-card #wbToggleKeyPillBtn {
+        display: none !important;
+      }
+      .shwb-main {
+        grid-column: 2 !important;
+        display: grid !important;
+        grid-template-columns: minmax(190px, 0.85fr) minmax(200px, 1.15fr) !important;
+        gap: 8px !important;
+        align-items: start !important;
+      }
+      .shwb-stage-card { padding: 7px 9px !important; }
+      .shwb-stage-card #wbSvgMount {
+        min-height: 215px !important;
+        max-height: 250px !important;
+        padding: 4px !important;
+      }
+      .shwb-stage-card #wbSvgMount svg {
+        max-height: 235px !important;
+        height: 230px !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      .shwb-work-card {
+        padding: 7px 9px !important;
+        max-height: calc(100dvh - 64px) !important;
+        overflow-y: auto !important;
+      }
+    }
+
+    
+
+    /* [V11_LANDSCAPE_DOCTOR_AND_WORKBENCH_FIT] */
+    @media (max-height: 540px) {
+      /* --- 1. REMOTE DOCTOR: Dock remote <select> into .mlrs-doc-tabs & fit 100% of B8 SVG --- */
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-tabs,
+      .mlrs-doc-modal .mlrs-doc-tabs {
+        display: flex !important;
+        align-items: center !important;
+        padding: 2px 8px !important;
+        gap: 5px !important;
+        min-height: 32px !important;
+      }
+      .mlrs-doc-tabs .mlrs-doc-mob-bar {
+        display: inline-flex !important;
+        width: auto !important;
+        flex: 1 1 180px !important;
+        margin: 0 !important;
+      }
+      .mlrs-doc-tabs .mlrs-doc-mob-sel {
+        min-height: 30px !important;
+        height: 30px !important;
+        padding: 1px 6px !important;
+        font-size: 11px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-body,
+      .mlrs-doc-modal .mlrs-doc-body {
+        overflow: hidden !important;
+        padding: 4px 8px !important;
+        gap: 4px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit,
+      .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit .mlrs-src-pane-v10 {
+        padding: 4px 8px !important;
+        justify-content: flex-start !important;
+        overflow: hidden !important;
+        min-height: 0 !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child {
+        margin-bottom: 2px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child > div:last-child,
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child div[style*="monospace"],
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child div[style*="11.5px"],
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child div[style*="11px"] {
+        display: none !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child div[style*="16px"],
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child strong {
+        font-size: 12px !important;
+        line-height: 1.15 !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host,
+      .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host {
+        flex: 1 1 auto !important;
+        height: calc(100dvh - 132px) !important;
+        min-height: 0 !important;
+        max-height: calc(100dvh - 132px) !important;
+        padding: 2px !important;
+        margin: 0 !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host svg,
+      .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host svg {
+        height: calc(100dvh - 138px) !important;
+        max-height: calc(100dvh - 138px) !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit .mlrs-tgt-pane-v10 {
+        padding: 5px 8px !important;
+        justify-content: flex-start !important;
+        gap: 4px !important;
+        overflow-y: auto !important;
+        min-height: 0 !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-tgt-pane-v10 p,
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-tgt-pane-v10 div[style*="12px"][style*="#475569"],
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-tgt-pane-v10 div[style*="11.5px"][style*="#64748b"] {
+        display: none !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-zgrid {
+        margin-top: 2px !important;
+        max-height: none !important;
+        overflow-y: visible !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+      }
+    }
+
+    /* --- 2. REMOTES WORKBENCH (.shwb-wrap) SHORT LANDSCAPE:
+       Replace cramped 3-column squeeze ("Mas..." / "1. ... Crys...") with:
+       Row 1: Slim single-line horizontal remote selector strip (44px)
+       Row 2: Full-width 2-Column Split -> Left 40% Active Remote SVG | Right 60% Roomy Step 1-4 Inspector! --- */
+    @media (max-height: 540px) and (min-width: 560px) {
+      html body .shwb-wrap, .shwb-wrap {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+      }
+      html body .shwb-strip-card, .shwb-strip-card {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 8px !important;
+        padding: 4px 8px !important;
+        max-height: 48px !important;
+        overflow: hidden !important;
+      }
+      /* Compact header inside strip-card: keep only "+ New" button, hide verbose title & Export/Import */
+      .shwb-strip-card > div:first-child {
+        margin-bottom: 0 !important;
+        flex-shrink: 0 !important;
+        gap: 4px !important;
+      }
+      .shwb-strip-card > div:first-child > div:first-child > span:first-child,
+      .shwb-strip-card button[id*="Export"],
+      .shwb-strip-card button[id*="Import"],
+      .shwb-strip-card #wbToggleKeyPillBtn,
+      .shwb-strip-card #wbToggleSamplesBtn {
+        display: none !important;
+      }
+      .shwb-strip-card .shwb-chips {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        gap: 6px !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        scrollbar-width: none !important;
+      }
+      .shwb-strip-card .shwb-chips::-webkit-scrollbar { display: none !important; }
+      .shwb-strip-card button.shwb-rchip {
+        flex: 0 0 auto !important;
+        width: auto !important;
+        min-width: 155px !important;
+        max-width: 210px !important;
+        padding: 3px 8px !important;
+        min-height: 32px !important;
+      }
+      /* Hide 2nd subtitle line inside remote chips on 390px-tall landscape so strip stays 42px slim */
+      .shwb-strip-card button.shwb-rchip > div:last-child {
+        display: none !important;
+      }
+
+      /* Full-width 2-Column Main Stage: Left 40% Remote Faceplate (full title + full SVG), Right 60% Step 1-4 Work Card */
+      html body .shwb-main, .shwb-main {
+        display: grid !important;
+        grid-template-columns: minmax(235px, 0.78fr) minmax(300px, 1.22fr) !important;
+        gap: 8px !important;
+        align-items: stretch !important;
+        width: 100% !important;
+      }
+      html body .shwb-stage-card, .shwb-stage-card {
+        padding: 6px 10px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: flex-start !important;
+      }
+      .shwb-stage-card > div:first-child { margin-bottom: 4px !important; }
+      .shwb-stage-card #wbSvgMount {
+        min-height: 0 !important;
+        height: calc(100dvh - 152px) !important;
+        max-height: calc(100dvh - 152px) !important;
+        padding: 3px !important;
+      }
+      .shwb-stage-card #wbSvgMount svg {
+        height: calc(100dvh - 160px) !important;
+        max-height: calc(100dvh - 160px) !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      .shwb-stage-card #wbLiveFeed {
+        margin-top: 3px !important;
+        font-size: 10px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      html body .shwb-work-card, .shwb-work-card {
+        padding: 6px 10px !important;
+        max-height: calc(100dvh - 104px) !important;
+        overflow-y: auto !important;
+      }
+      /* 2x2 grid for Step 1..4 tabs on narrower landscape (<780px) or roomy 4-col with hidden subtext so ZERO "1. ... Crys..." truncation! */
+      .shwb-work-card .shwb-tabs {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+        margin-bottom: 6px !important;
+      }
+      .shwb-work-card button.shwb-tab {
+        padding: 4px 6px !important;
+        min-height: 32px !important;
+      }
+      .shwb-work-card button.shwb-tab .shwb-tab-s {
+        display: none !important;
+      }
+      .shwb-work-card button.shwb-tab .shwb-tab-t {
+        font-size: 11px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+    }
+
+
+    /* [V12_WORKBENCH_SVG_CONTAINMENT_AND_STRIP_POLISH] */
+    @media (max-height: 540px) and (min-width: 560px) {
+      html body .shwb-wrap, .shwb-wrap {
+        gap: 5px !important;
+      }
+      html body .shwb-strip-card, .shwb-strip-card {
+        padding: 3px 8px !important;
+        max-height: 42px !important;
+        min-height: 40px !important;
+      }
+      /* Hide Sample/Export/Import utility buttons in short-landscape strip (case-insensitive ID match + class hook) so remote chips get 75%+ of the width! */
+      .shwb-strip-card button[id*="Sample" i],
+      .shwb-strip-card button[id*="Export" i],
+      .shwb-strip-card button[id*="Import" i],
+      .shwb-strip-card .mlrs-v12-hide-short {
+        display: none !important;
+      }
+      .shwb-strip-card button[id*="New" i],
+      .shwb-strip-card button[id*="Add" i] {
+        padding: 4px 10px !important;
+        font-size: 11px !important;
+        min-height: 30px !important;
+        height: 30px !important;
+        white-space: nowrap !important;
+      }
+
+      /* Lock .shwb-main & .shwb-stage-card strictly inside remaining viewport height (390 - 46 topbar - 44 strip - 16 pad = ~282px) */
+      html body .shwb-main, .shwb-main {
+        grid-template-columns: minmax(225px, 0.72fr) minmax(320px, 1.28fr) !important;
+        height: calc(100dvh - 108px) !important;
+        max-height: calc(100dvh - 108px) !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+      }
+      html body .shwb-stage-card, .shwb-stage-card {
+        padding: 5px 8px !important;
+        height: 100% !important;
+        max-height: calc(100dvh - 108px) !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      .shwb-stage-card > div:first-child {
+        flex: 0 0 auto !important;
+        margin-bottom: 4px !important;
+        position: relative !important;
+        z-index: 2 !important;
+      }
+      /* CRITICAL: flex: 1 1 0 + min-height: 0 + overflow: hidden prevents flex-centered SVG from ever riding up over Edit Stencil! */
+      html body .shwb-stage-card #wbSvgMount,
+      .shwb-stage-card #wbSvgMount {
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        height: auto !important;
+        max-height: calc(100dvh - 164px) !important;
+        padding: 4px !important;
+        overflow: hidden !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+      }
+      html body .shwb-stage-card #wbSvgMount > *,
+      .shwb-stage-card #wbSvgMount > * {
+        max-height: 100% !important;
+        max-width: 100% !important;
+        min-height: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .shwb-stage-card #wbSvgMount svg,
+      .shwb-stage-card #wbSvgMount svg {
+        height: calc(100dvh - 178px) !important;
+        max-height: 100% !important;
+        width: auto !important;
+        max-width: 100% !important;
+        display: block !important;
+      }
+      .shwb-stage-card #wbLiveFeed {
+        flex: 0 0 auto !important;
+        margin-top: 2px !important;
+        font-size: 9.5px !important;
+        line-height: 1.2 !important;
+      }
+
+      /* Right card: exact matching height + clean 2-line readable Step 1..4 tabs with ZERO "..." ellipsis! */
+      html body .shwb-work-card, .shwb-work-card {
+        height: 100% !important;
+        max-height: calc(100dvh - 108px) !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        padding: 6px 10px !important;
+      }
+      .shwb-work-card button.shwb-tab {
+        padding: 3px 5px !important;
+        min-height: 32px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      .shwb-work-card button.shwb-tab .shwb-tab-t {
+        font-size: 10.5px !important;
+        line-height: 1.12 !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 2 !important;
+        -webkit-box-orient: vertical !important;
+        text-align: center !important;
+        word-break: break-word !important;
+      }
+    }
+
+
+    /* [V13_DOCTOR_TRUE_FLEX_CONTAINMENT_SHORT_LANDSCAPE] */
+    @media (max-height: 540px) {
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-body,
+      .mlrs-doc-modal .mlrs-doc-body {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+        padding: 4px 8px !important;
+        gap: 4px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit,
+      .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit {
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit .mlrs-src-pane-v10 {
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        padding: 4px 8px !important;
+        overflow: hidden !important;
+      }
+      /* Collapse 58px 3-line header in Source Remote pane to 1 single 20px title row! */
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child {
+        flex: 0 0 auto !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+        margin-bottom: 2px !important;
+        padding-bottom: 2px !important;
+      }
+      /* Hide the 2-line "SOURCE REMOTE (UP/DOWN OR SWIPE) - 1 OF 3" kicker div above "Lounge B8 Wall Panel" */
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child > div:first-child > div:first-child {
+        display: none !important;
+      }
+      /* Compact the green "Physical 2.4GHz RF" pill so it stays 1-line instead of wrapping onto 2 lines */
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child > span,
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-pill {
+        white-space: nowrap !important;
+        padding: 1px 6px !important;
+        font-size: 9.5px !important;
+      }
+
+      /* Let .mlrs-svg-host take 100% of remaining flex height (flex: 1 1 0px; min-height: 0) — NEVER a fixed calc() taller than the pane! */
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host,
+      .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host {
+        flex: 1 1 0px !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: 100% !important;
+        padding: 2px !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host > *,
+      .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host > * {
+        max-height: 100% !important;
+        max-width: 100% !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host svg,
+      .mlrs-doc-modal .mlrs-src-pane-v10 .mlrs-svg-host svg {
+        height: 100% !important;
+        max-height: 100% !important;
+        width: auto !important;
+        max-width: 100% !important;
+        display: block !important;
+      }
+    }
+
+
+    /* [V14_PORTRAIT_STAGE_FIRST_STENCIL_WORKBENCH_DOCTOR] */
+    /* 1. Portrait Stencil Designer (<=1120px wide & >540px tall):
+          Guarantee B8 Faceplate Stage sits FIRST at the top (order: -10) with 100% of SVG above the fold! */
+    @media (max-width: 1120px) and (min-height: 541px) {
+      html body .mlrs-backdrop .mlrs-modal,
+      html body .mlrs-modal {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100vw !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-preset-bar,
+      html body .mlrs-modal .mlrs-preset-bar {
+        display: none !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body,
+      html body .mlrs-modal .mlrs-body {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body > .mlrs-stage-wrap,
+      html body .mlrs-modal .mlrs-body > .mlrs-stage-wrap {
+        order: -10 !important;
+        flex: 0 0 auto !important;
+        width: 100% !important;
+        padding: 6px 10px !important;
+        border-bottom: 1px solid var(--mlrs-border, #cbd5e1) !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body > .mlrs-col:last-child,
+      html body .mlrs-modal .mlrs-body > .mlrs-col:last-child {
+        order: 1 !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body > .mlrs-col:first-child,
+      html body .mlrs-modal .mlrs-body > .mlrs-col:first-child {
+        order: 2 !important;
+      }
+      html body .mlrs-modal .mlrs-stage-card {
+        padding: 6px !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage {
+        min-height: 0 !important;
+        height: 215px !important;
+        max-height: 225px !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage svg {
+        height: 205px !important;
+        max-height: 210px !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      html body .mlrs-modal #mlrsTestBanner {
+        margin-top: 4px !important;
+        font-size: 10.5px !important;
+      }
+    }
+
+    /* 2. Portrait Phone Remotes Workbench / Cockpit (<=680px wide & >540px tall):
+          Compact horizontal remote-chip strip at top so Active Remote Faceplate (#wbSvgMount)
+          is 100% visible above the fold on 375x667 iPhone SE Portrait! */
+    @media (max-width: 680px) and (min-height: 541px) {
+      html body .shwb-wrap, .shwb-wrap {
+        gap: 6px !important;
+      }
+      html body .shwb-strip-card, .shwb-strip-card {
+        padding: 6px 8px !important;
+      }
+      .shwb-strip-card > div:first-child {
+        margin-bottom: 5px !important;
+      }
+      .shwb-strip-card button[id*="Sample" i],
+      .shwb-strip-card button[id*="Export" i],
+      .shwb-strip-card button[id*="Import" i],
+      .shwb-strip-card #wbToggleKeyPillBtn,
+      .shwb-strip-card .mlrs-v12-hide-short {
+        display: none !important;
+      }
+      .shwb-strip-card .shwb-chips {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        gap: 6px !important;
+        padding-bottom: 2px !important;
+        scrollbar-width: none !important;
+      }
+      .shwb-strip-card .shwb-chips::-webkit-scrollbar { display: none !important; }
+      .shwb-strip-card button.shwb-rchip {
+        flex: 0 0 auto !important;
+        width: auto !important;
+        min-width: 150px !important;
+        max-width: 195px !important;
+        padding: 5px 8px !important;
+      }
+      .shwb-strip-card button.shwb-rchip > div:last-child {
+        display: none !important;
+      }
+      html body .shwb-stage-card, .shwb-stage-card {
+        padding: 8px 10px !important;
+      }
+      html body .shwb-stage-card #wbSvgMount, .shwb-stage-card #wbSvgMount {
+        min-height: 0 !important;
+        height: 235px !important;
+        max-height: 245px !important;
+        padding: 4px !important;
+        overflow: hidden !important;
+      }
+      html body .shwb-stage-card #wbSvgMount svg, .shwb-stage-card #wbSvgMount svg {
+        height: 222px !important;
+        max-height: 228px !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+    }
+
+    /* 3. Portrait Phone Remote Doctor (<=680px wide & >540px tall):
+          Compact Source Remote header + flex-contained SVG so bottom Z5-Z8 rockers never clip on 375x667! */
+    @media (max-width: 680px) and (min-height: 541px) {
+      html body .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child > div:first-child > div:first-child,
+      html body .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child div[style*="monospace"] {
+        display: none !important;
+      }
+      html body .mlrs-doc-modal .mlrs-src-pane-v10 > div:first-child {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        margin-bottom: 4px !important;
+      }
+      html body .mlrs-doc-modal .mlrs-svg-host {
+        height: min(44dvh, 275px) !important;
+        min-height: 210px !important;
+        max-height: 275px !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-doc-modal .mlrs-svg-host > * {
+        max-height: 100% !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-doc-modal .mlrs-svg-host svg {
+        height: 100% !important;
+        max-height: 100% !important;
+        width: auto !important;
+      }
+    }
+
+
+    /* [V15_STENCIL_I18N_CHROME_AND_TAB_FIT] */
+    /* A. Portrait Phone Stencil Designer (<=680px wide & >540px tall):
+          Compact 2-row topbar + 1-row bottom bar + 182px B8 stage so Slot Inspector is visible above the fold! */
+    @media (max-width: 680px) and (min-height: 541px) {
+      html body .mlrs-backdrop .mlrs-modal .mlrs-head,
+      html body .mlrs-modal .mlrs-head {
+        padding: 4px 8px !important;
+        gap: 4px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+      }
+      /* Hide verbose "106 x 146 mm Glass Overlay", "Draft Auto-Save On" pill & "Fullscreen" button on narrow phones */
+      html body .mlrs-modal .mlrs-head span[style*="Glass Overlay"],
+      html body .mlrs-modal .mlrs-head [id*="AutoSave" i],
+      html body .mlrs-modal .mlrs-head [id*="Fullscreen" i],
+      html body .mlrs-modal .mlrs-v15-hide-mob {
+        display: none !important;
+      }
+      html body .mlrs-modal .mlrs-head button,
+      html body .mlrs-modal .mlrs-foot button {
+        min-height: 31px !important;
+        padding: 3px 8px !important;
+        font-size: 11px !important;
+      }
+      /* Single-row compact footer instead of 3 stacked full-width rows! */
+      html body .mlrs-backdrop .mlrs-modal .mlrs-foot,
+      html body .mlrs-modal .mlrs-foot {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 5px 8px !important;
+        gap: 5px !important;
+      }
+      html body .mlrs-modal .mlrs-foot > * {
+        width: auto !important;
+        flex: 1 1 auto !important;
+        display: flex !important;
+        gap: 4px !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-modal .mlrs-foot button {
+        width: auto !important;
+        flex: 1 1 0px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      /* Compact portrait stage wrap so B8 is 100% unclipped AND Slot Inspector tabs appear right underneath above the fold! */
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body > .mlrs-stage-wrap,
+      html body .mlrs-modal .mlrs-body > .mlrs-stage-wrap {
+        padding: 4px 8px !important;
+      }
+      html body .mlrs-modal .mlrs-stage-wrap > div:first-child,
+      html body .mlrs-modal #mlrsTestBanner {
+        display: none !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage {
+        height: 186px !important;
+        max-height: 190px !important;
+        min-height: 0 !important;
+        padding: 2px !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage svg {
+        height: 178px !important;
+        max-height: 182px !important;
+        width: auto !important;
+      }
+    }
+
+    /* B. Short-Landscape Stencil Designer (max-height: 540px, e.g. 844x390 & 667x375):
+          1-row header (no wrapped "106x146 mm Glass Overlay" sub-row) + true flex-contained #mlrsCanvasStage
+          so bottom B8 buttons (ALL / OFF / 1..8) are 100% unclipped! */
+    @media (max-height: 540px) {
+      html body .mlrs-backdrop .mlrs-modal .mlrs-head,
+      html body .mlrs-modal .mlrs-head {
+        padding: 3px 8px !important;
+        min-height: 36px !important;
+        max-height: 40px !important;
+        flex-wrap: nowrap !important;
+        overflow: hidden !important;
+        gap: 5px !important;
+      }
+      html body .mlrs-modal .mlrs-head .mlrs-v15-hide-mob,
+      html body .mlrs-modal .mlrs-head [id*="AutoSave" i],
+      html body .mlrs-modal .mlrs-head [id*="Fullscreen" i] {
+        display: none !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body,
+      html body .mlrs-modal .mlrs-body {
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body > .mlrs-stage-wrap,
+      html body .mlrs-modal .mlrs-body > .mlrs-stage-wrap {
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        padding: 4px 8px !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-modal .mlrs-stage-wrap > div:first-child,
+      html body .mlrs-modal #mlrsTestBanner {
+        display: none !important;
+      }
+      html body .mlrs-modal .mlrs-stage-card {
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: 4px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage {
+        flex: 1 1 0px !important;
+        min-height: 0 !important;
+        height: auto !important;
+        max-height: 100% !important;
+        padding: 2px !important;
+        overflow: hidden !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage > * {
+        max-height: 100% !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage svg {
+        height: 100% !important;
+        max-height: 100% !important;
+        width: auto !important;
+        max-width: 100% !important;
+        display: block !important;
+      }
+      html body .mlrs-backdrop .mlrs-modal .mlrs-foot,
+      html body .mlrs-modal .mlrs-foot {
+        padding: 3px 8px !important;
+        min-height: 36px !important;
+        max-height: 40px !important;
+      }
+    }
+
+    /* C. Remotes Cockpit / Workbench Step 1..4 Tabs on 667x375 Landscape & 375x667 Portrait:
+          4-column single-row concise tabs with ZERO ellipsis or 3-line overflow! */
+    @media (max-width: 900px), (max-height: 540px) {
+      .shwb-work-card .shwb-tabs {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+        margin-bottom: 6px !important;
+      }
+      .shwb-work-card button.shwb-tab {
+        padding: 4px 4px !important;
+        min-height: 32px !important;
+      }
+      .shwb-work-card button.shwb-tab .shwb-tab-s {
+        display: none !important;
+      }
+      .shwb-work-card button.shwb-tab .shwb-tab-t {
+        font-size: 10.5px !important;
+        font-weight: 800 !important;
+        line-height: 1.15 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: clip !important;
+        display: block !important;
+        -webkit-line-clamp: unset !important;
+        text-align: center !important;
+      }
+    }
+
+
+    /* [V17_FIX_STENCIL_LANDSCAPE_SVG_WORKBENCH_B8_AND_PORTRAIT_DOCTOR] */
+    /* 1. Fix Stencil Designer Short Landscape (844x390 / 667x375): explicit non-collapsing stage & SVG height! */
+    @media (max-height: 540px) {
+      html body .mlrs-backdrop .mlrs-modal .mlrs-body > .mlrs-stage-wrap,
+      html body .mlrs-modal .mlrs-body > .mlrs-stage-wrap {
+        height: calc(100dvh - 80px) !important;
+        max-height: calc(100dvh - 80px) !important;
+        padding: 4px 8px !important;
+      }
+      html body .mlrs-modal .mlrs-stage-card {
+        height: 100% !important;
+        max-height: 100% !important;
+        padding: 4px !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage {
+        flex: 1 1 auto !important;
+        height: calc(100dvh - 96px) !important;
+        max-height: calc(100dvh - 96px) !important;
+        min-height: 180px !important;
+        overflow: hidden !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage > * {
+        height: auto !important;
+        max-height: 100% !important;
+        max-width: 100% !important;
+      }
+      html body .mlrs-modal #mlrsCanvasStage svg {
+        height: calc(100dvh - 106px) !important;
+        max-height: calc(100dvh - 106px) !important;
+        min-height: 170px !important;
+        width: auto !important;
+        max-width: 100% !important;
+        display: block !important;
+      }
+
+      /* 2. Fix Remotes Workbench Short Landscape (667x375 & 844x390) when B8 Lighting Master is selected:
+            Keep stage card header strictly 1 compact row (26px) so #wbSvgMount gets full height and B8 bottom row NEVER clips! */
+      .shwb-stage-card > div:first-child {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 4px !important;
+        max-height: 30px !important;
+        margin-bottom: 3px !important;
+        overflow: hidden !important;
+      }
+      .shwb-stage-card > div:first-child > div:first-child > div:last-child {
+        display: none !important; /* Hide redundant "B8 · 0x125C · 8Z" sub-line on 375px/390px tall screens to give +16px to B8 SVG! */
+      }
+      .shwb-stage-card .shwb-kbadge {
+        white-space: nowrap !important;
+        padding: 2px 6px !important;
+        font-size: 9.5px !important;
+      }
+      html body .shwb-stage-card #wbSvgMount,
+      .shwb-stage-card #wbSvgMount {
+        height: calc(100dvh - 150px) !important;
+        max-height: calc(100dvh - 150px) !important;
+        padding: 2px !important;
+      }
+      html body .shwb-stage-card #wbSvgMount > *,
+      .shwb-stage-card #wbSvgMount > * {
+        height: auto !important;
+        max-height: 100% !important;
+      }
+      html body .shwb-stage-card #wbSvgMount svg,
+      .shwb-stage-card #wbSvgMount svg {
+        height: calc(100dvh - 158px) !important;
+        max-height: calc(100dvh - 158px) !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      /* Compact right-hand Lighting Remote panel header on short landscape so Z1..Z4 rows sit in view immediately! */
+      .shwb-work-card #wbTabContent > div:nth-child(2) {
+        margin-bottom: 6px !important;
+      }
+    }
+
+    /* 3. Fix Portrait Phone Remote Doctor (375x667):
+          Size B8 faceplate cleanly to 186px and compact top header/tabs so BOTH full B8 remote AND Direct Paired Bulb Zones (Z1-Z6) appear together! */
+    @media (max-width: 680px) and (min-height: 541px) {
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-head {
+        padding: 5px 8px !important;
+        gap: 4px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-tabs {
+        padding: 4px 8px !important;
+        gap: 4px !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-doc-body {
+        padding: 6px 8px !important;
+        gap: 6px !important;
+        overflow-y: auto !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-dual-cockpit {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+      }
+      html body .mlrs-doc-modal .mlrs-src-pane-v10 {
+        padding: 6px 8px !important;
+        flex: 0 0 auto !important;
+      }
+      html body .mlrs-doc-modal .mlrs-svg-host {
+        height: 186px !important;
+        min-height: 186px !important;
+        max-height: 190px !important;
+        padding: 2px !important;
+        overflow: hidden !important;
+      }
+      html body .mlrs-doc-modal .mlrs-svg-host > * {
+        height: auto !important;
+        max-height: 182px !important;
+      }
+      html body .mlrs-doc-modal .mlrs-svg-host svg {
+        height: 180px !important;
+        max-height: 182px !important;
+        width: auto !important;
+        max-width: 100% !important;
+      }
+      html body .mlrs-doc-backdrop .mlrs-doc-modal .mlrs-live-bar {
+        padding: 4px 8px !important;
+        font-size: 10.5px !important;
+      }
+    }
+
+
+
+/* [MLRS_IMPECCABLE_V18_OPERATE_DESIGN_SYSTEM] */
+:root, :host {
+  --mlrs-font-sans: "IBM Plex Sans", "Segoe UI Variable Text", "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --mlrs-font-mono: "IBM Plex Mono", "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --mlrs-primary: #0369a1;
+  --mlrs-primary-hover: #075985;
+  --mlrs-ink: #0f172a;
+  --mlrs-muted: #475569;
+  --mlrs-border: #cbd5e1;
+  --mlrs-surface: #ffffff;
+  --mlrs-canvas: #f1f5f9;
+  --mlrs-elev-1: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* 1. Precision Instrument Font Stack */
+body, .app-shell, .mlrs-modal, .mlrs-doc-modal, .shwb-wrap, button, input, select, textarea {
+  font-family: var(--mlrs-font-sans) !important;
+}
+code, pre, .ha-addr-tag, .js-telem, .js-bri-val, .js-cct-val, #wbLiveFeed, #rdLiveReadout {
+  font-family: var(--mlrs-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* 2. Remove Decorative Repeating-Gradient Stripes & Flatten Nested Outer Card Wrappers */
+body, .app-shell, #haOverviewWorkspace, #tab_overview {
+  background-image: none !important;
+  background-color: var(--mlrs-canvas) !important;
+}
+.hb-ov-slate-col,
+.ha-ov-col,
+.ha-ws-bar {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+.ha-hub-rcard .ha-rc-art,
+.mlrs-stack-backing {
+  border: none !important;
+  box-shadow: none !important;
+  background-image: none !important;
+}
+.ha-hub-rcard .ha-rc-art {
+  background: rgba(241, 245, 249, 0.65) !important;
+}
+
+/* 3. Eliminate Zero-Offset Chromatic Glow Shadows & Saturated Violet Gradients */
+.ha-swatch-sq,
+.telem-pill,
+.src-pill,
+.ha-lt-card,
+.ha-lt-card.is-on,
+.ha-hub-rcard,
+.shwb-rchip {
+  box-shadow: var(--mlrs-elev-1) !important;
+}
+.ha-swatch-sq {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.22) !important;
+}
+.ha-hub-rcard.theme-stencil-virt,
+.ha-hub-rcard.theme-stencil-real,
+.ha-hub-rcard.theme-master,
+.ha-hub-rcard.theme-phys {
+  background-image: none !important;
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+.ha-hub-rcard.theme-master .ha-rc-top {
+  background: #f0fdfa !important;
+  border-bottom: 1px solid #ccfbf1 !important;
+}
+.ha-hub-rcard.theme-master .ha-rc-role {
+  color: #0f766e !important;
+  background: transparent !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-top,
+.ha-hub-rcard.theme-stencil-real .ha-rc-top {
+  background: #eff6ff !important;
+  border-bottom: 1px solid #dbeafe !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-role,
+.ha-hub-rcard.theme-stencil-real .ha-rc-role,
+#mlrsTwinHbBadge {
+  color: #1e3a8a !important;
+  background-color: #eff6ff !important;
+  background-image: none !important;
+}
+.shwb-rchip.role-stencil_virt,
+.shwb-rchip.role-virt_pure,
+.shwb-btn.primary-virt,
+.shwb-btn.primary-indigo {
+  background-image: none !important;
+  background-color: #1e3a8a !important;
+  border-color: #172554 !important;
+  color: #ffffff !important;
+}
+.shwb-rchip.role-stencil_virt:not(.active),
+.shwb-rchip.role-virt_pure:not(.active) {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #172554 !important;
+}
+
+/* 4. WCAG AA Contrast Upgrades (>= 4.5:1) */
+.tab-btn.active,
+#mbTabOvLbl,
+.ha-nav-tab.active {
+  color: #075985 !important;
+}
+#ovZonesCount,
+.mbx-nav-badge,
+.brand-tag,
+.ha-brand-tag {
+  background: #e0f2fe !important;
+  color: #075985 !important;
+  font-weight: 700 !important;
+}
+#mlrs-hb-lang-en,
+#haLangEnBtn,
+#btnGuidedBuilder3d,
+button.btn,
+.shwb-btn.primary-teal,
+.shwb-btn.primary-role {
+  background-image: none !important;
+  background-color: #0369a1 !important;
+  border-color: #075985 !important;
+  color: #ffffff !important;
+}
+button.btn.warn,
+button[style*="#ea580c"],
+button[style*="#c2410c"] {
+  background-color: #c2410c !important;
+  color: #ffffff !important;
+}
+.ha-sec-cap,
+.hb-sec-cap,
+#hbOvZonesTitle,
+#hbOvGroupsTitle,
+#hbOvLightRemsHdr,
+#haZonesSectionHdr,
+#haLightingRemsHdr,
+.ha-addr-tag,
+.ha-sl-lbl,
+.ha-sl-val,
+.js-telem,
+.js-sw-name,
+.ha-rc-spec,
+.ha-rc-summary,
+.mc-chip.mc-empty,
+.ha-pwr-pill:not(.is-on),
+#rdBadge {
+  color: #334155 !important;
+}
+.ha-lt-card:not(.is-on) .ha-pwr-pill {
+  background: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+.ha-lt-card.is-on .ha-pwr-pill {
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+
+/* 5. Prevent Light Tile Footer Occlusion & Enforce >= 31px Modal Close Target */
+.ha-lt-card {
+  overflow: hidden !important;
+}
+.ha-lt-foot {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding-top: 6px !important;
+}
+.ha-micro-swatches {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 5px !important;
+  position: static !important;
+  min-width: 0 !important;
+}
+.ha-micro-swatches .ha-sw-dot {
+  position: static !important;
+  flex: 0 0 14px !important;
+  width: 14px !important;
+  height: 14px !important;
+  margin: 0 !important;
+}
+.ha-micro-swatches button.ha-night-chip {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  margin-left: 4px !important;
+  padding: 2px 8px !important;
+  white-space: nowrap !important;
+}
+#mlrsEcoCloseBtn {
+  min-height: 32px !important;
+  padding: 4px 12px !important;
+}
+
+/* 6. Enforce >= 11.5px UI Control Floor & >= 12.5px Body Copy Floor */
+.ha-sl-lbl,
+.ha-sl-val,
+.js-telem,
+.js-sw-name,
+.ha-pwr-pill,
+.ha-mode-tag,
+.ha-night-chip,
+.ha-addr-tag,
+.ha-rc-role,
+.ha-rc-spec,
+.ha-act-chip,
+.ha-stat-chip,
+.mlrs-night-pill,
+.mlrs-night-pill span,
+.mlrs-base-tag-mini,
+.mc-chip,
+.mc-chip span,
+.ha-brand-tag,
+.brand-tag,
+.ha-sec-cap,
+.hb-sec-cap,
+.mbx-ti-sub,
+.src-pill,
+.telem-pill,
+.btn-chip,
+.rtab,
+#rdBadge {
+  font-size: 11.5px !important;
+  line-height: 1.35 !important;
+}
+.mlrs-base-tag-mini {
+  font-size: 11px !important;
+  padding: 1px 5px !important;
+  letter-spacing: 0 !important;
+}
+.ha-rc-summary,
+#hbCenterFoot,
+#rdLiveReadout,
+#toastBar,
+#toastBar b,
+.hb-subbody,
+.mbx-ti-txt {
+  font-size: 12.5px !important;
+  line-height: 1.42 !important;
+}
+
+/* [V19_FINAL_IMPECCABLE_ZERO_PASS] */
+.ha-rc-role {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+/* Flatten any outer container wrapping '.ha-lt-card' so '.ha-lt-card' is strictly Depth-1 (no nested-cards) */
+.app-shell,
+.ha-workspace,
+#haOverviewWorkspace,
+.ha-ov-grid,
+.ha-ov-slate,
+.ha-ov-left,
+.ha-ov-right,
+.hb-ov-grid-parity,
+.hb-ov-slate-col,
+#tab_overview > div {
+  border: none !important;
+  box-shadow: none !important;
+}
+.app-shell {
+  background: var(--mlrs-canvas) !important;
+}
+span > button {
+  background-image: none !important;
+}
+
+
+/* [V23_ZERO_JITTER_AND_UNCUT_WORKBENCH_REMOTES] */
+.ha-rc-top, .hb-rc-top {
+  min-height: 28px !important;
+  max-height: 28px !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  box-sizing: border-box !important;
+}
+#wbSvgMount {
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+#wbSvgMount > * {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+}
+@media (max-height: 540px) {
+  .shwb-strip-card {
+    padding: 4px 8px !important;
+    margin-bottom: 4px !important;
+  }
+  .shwb-strip-card > div:first-child {
+    margin-bottom: 3px !important;
+  }
+  .shwb-chips {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 5px !important;
+    padding-bottom: 2px !important;
+  }
+  .shwb-rchip {
+    padding: 3px 8px !important;
+    flex: 0 0 auto !important;
+  }
+  .shwb-rchip-sub {
+    display: none !important;
+  }
+  .shwb-stage-card {
+    padding: 5px 8px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    max-height: calc(100dvh - 126px) !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  html body .shwb-stage-card #wbSvgMount,
+  .shwb-stage-card #wbSvgMount {
+    flex: 1 1 0px !important;
+    height: calc(100dvh - 166px) !important;
+    max-height: calc(100dvh - 166px) !important;
+    min-height: 135px !important;
+    padding: 2px !important;
+  }
+  html body .shwb-stage-card #wbSvgMount svg,
+  .shwb-stage-card #wbSvgMount svg {
+    height: 100% !important;
+    max-height: calc(100dvh - 172px) !important;
+    width: auto !important;
+    max-width: 100% !important;
+    object-fit: contain !important;
+  }
+  #wbLiveFeed {
+    display: none !important;
+  }
+}
+
+
+/* [MLRS_V24_IMPECCABLE_OPERATE_UX_OVERHAUL] */
+:root, :host {
+  --mlrs-shell-bg: #0f172a;
+  --mlrs-shell-bdr: #1e293b;
+  --mlrs-shell-ink: #f8fafc;
+  --mlrs-shell-muted: #cbd5e1;
+  --mlrs-canvas: #f1f5f9;
+  --mlrs-surface: #ffffff;
+  --mlrs-pedestal: #f8fafc;
+  --mlrs-hairline: #cbd5e1;
+  --mlrs-hairline-soft: #e2e8f0;
+  --mlrs-accent: #0369a1;
+  --mlrs-accent-strong: #075985;
+  --mlrs-rf-teal: #0f766e;
+  --mlrs-rf-tint: #f0fdfa;
+  --mlrs-virt-slate: #1e40af;
+  --mlrs-virt-tint: #eff6ff;
+  --mlrs-elev-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --mlrs-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 1. Committed Precision-Instrument Top Shell Bar (Operate Mode) */
+.mbx-unified-topbar,
+.ha-top-bar {
+  background: var(--mlrs-shell-bg) !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: 1px solid var(--mlrs-shell-bdr) !important;
+  border-radius: 12px !important;
+  color: var(--mlrs-shell-ink) !important;
+  padding: 8px 14px !important;
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.18) !important;
+}
+.mbx-unified-topbar .ha-title,
+.ha-top-bar .ha-title,
+.mbx-brand-title {
+  color: #f8fafc !important;
+  letter-spacing: -0.015em !important;
+  font-weight: 700 !important;
+}
+.mbx-unified-topbar .ha-brand-tag,
+.ha-top-bar .ha-brand-tag {
+  background: #0369a1 !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+/* Top Shell Navigation Tabs: Crisp Dark-Rail Pill Contrast (>= 5.8:1 AA) */
+.mbx-unified-topbar .tab-btn,
+.ha-top-bar .ha-nav-tab,
+.ha-ws-tab {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+  transition: background 0.16s var(--mlrs-ease-out), border-color 0.16s var(--mlrs-ease-out) !important;
+}
+.mbx-unified-topbar .tab-btn:hover,
+.ha-top-bar .ha-nav-tab:hover,
+.ha-ws-tab:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+.mbx-unified-topbar .tab-btn.active,
+.mbx-unified-topbar .tab-btn.active #mbTabOvLbl,
+.ha-top-bar .ha-nav-tab.active,
+.ha-ws-tab.active {
+  background: #0369a1 !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+}
+/* Content-Area .tab-btn.active (e.g. HB Surface Tabs L1728): AA 5.9:1 white on #0369a1 */
+.tab-btn.active {
+  background: #0369a1 !important;
+  background-image: none !important;
+  border-color: #075985 !important;
+  color: #ffffff !important;
+}
+.mbx-unified-topbar #ovZonesCount,
+.mbx-unified-topbar .mbx-nav-badge {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+.mbx-unified-topbar .ha-stat-chip,
+.ha-top-bar .ha-stat-chip {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+/* 2. Section Headers — Generous Rhythm & Clear Typographic Hierarchy */
+.ha-sec-hdr,
+.hb-sec-hdr {
+  padding: 6px 2px 8px 2px !important;
+  margin-bottom: 6px !important;
+  border-bottom: 1px solid var(--mlrs-hairline-soft) !important;
+}
+.ha-sec-cap,
+.hb-sec-cap,
+#hbOvZonesTitle,
+#hbOvGroupsTitle,
+#hbOvLightRemsHdr,
+#haZonesSectionHdr,
+#haLightingRemsHdr {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  color: #1e293b !important;
+}
+
+/* 3. Signature Move: Distilled Progressive-Disclosure Zone Light Cards
+      Default = Calm Luminance + Brightness Bar + Power + Tune button.
+      Expanded (.is-tune-open) = Full 2D Hue Coin, CCT Slider, RGB/CCT Mode & Preset Swatches */
+.ha-lt-card {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+  transition: border-color 0.18s var(--mlrs-ease-out), box-shadow 0.18s var(--mlrs-ease-out) !important;
+}
+.ha-lt-card.is-on {
+  border-color: #94a3b8 !important;
+}
+.ha-lt-hdr {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+}
+.ha-lt-title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  letter-spacing: -0.01em !important;
+}
+.ha-lt-meta-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-top: 2px !important;
+}
+.ha-lt-card:not(.is-tune-open) .ha-mode-tag,
+.ha-lt-card:not(.is-tune-open) .js-sw-name {
+  display: none !important;
+}
+.ha-lt-card:not(.is-tune-open) .ha-hue-coin,
+.ha-lt-card:not(.is-tune-open) .ha-sliders-col .ha-sl-row:nth-of-type(2),
+.ha-lt-card:not(.is-tune-open) .ha-lt-foot {
+  display: none !important;
+}
+.ha-lt-card:not(.is-tune-open) .ha-coin-body {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.ha-lt-card.is-tune-open .ha-coin-body {
+  margin-top: 8px !important;
+  padding-top: 8px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+.ha-lt-card.is-tune-open .ha-lt-foot {
+  margin-top: 8px !important;
+  padding-top: 8px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+.mlrs-tune-btn {
+  appearance: none !important;
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 7px !important;
+  padding: 4px 9px !important;
+  min-height: 30px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+.mlrs-tune-btn:hover,
+.ha-lt-card.is-tune-open .mlrs-tune-btn {
+  background: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #075985 !important;
+}
+.ha-pwr-pill {
+  min-height: 30px !important;
+  padding: 4px 11px !important;
+  border-radius: 8px !important;
+  font-weight: 700 !important;
+}
+
+/* 4. Hardware-Hero Remote & Stencil Gallery Cards (.ha-hub-rcard) */
+.ha-hub-rcard {
+  border-radius: 12px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+  overflow: hidden !important;
+  transition: transform 0.15s var(--mlrs-ease-out), border-color 0.15s var(--mlrs-ease-out) !important;
+}
+.ha-hub-rcard:hover {
+  border-color: #94a3b8 !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-top,
+.ha-hub-rcard.theme-stencil-real .ha-rc-top {
+  background: var(--mlrs-virt-tint) !important;
+  border-bottom: 1px solid #dbeafe !important;
+}
+.ha-hub-rcard.theme-stencil-virt .ha-rc-role,
+.ha-hub-rcard.theme-stencil-real .ha-rc-role,
+#mlrsTwinHbBadge {
+  color: var(--mlrs-virt-slate) !important;
+  background: transparent !important;
+}
+.ha-hub-rcard .ha-rc-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  letter-spacing: -0.01em !important;
+}
+.ha-hub-rcard .ha-rc-foot {
+  background: #f8fafc !important;
+  border-top: 1px solid #f1f5f9 !important;
+  padding: 7px 11px !important;
+}
+.ha-act-chip {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border: 1px solid #0f172a !important;
+  border-radius: 7px !important;
+  font-weight: 600 !important;
+  min-height: 30px !important;
+  padding: 4px 11px !important;
+}
+.ha-act-chip:hover {
+  background: #0369a1 !important;
+  border-color: #0369a1 !important;
+}
+
+/* 5. Distilled Single-Rail Remotes Workbench (remote_studio.js) */
+.shwb-strip-card {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+  padding: 8px 12px !important;
+}
+.shwb-stage-card,
+.shwb-work-card {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  box-shadow: var(--mlrs-elev-card) !important;
+}
+.shwb-rchip.role-stencil_virt,
+.shwb-rchip.role-virt_pure,
+.shwb-btn.primary-virt,
+.shwb-btn.primary-indigo {
+  background-color: #1e40af !important;
+  border-color: #1e3a8a !important;
+  color: #ffffff !important;
+}
+.shwb-rchip.role-stencil_virt:not(.active),
+.shwb-rchip.role-virt_pure:not(.active) {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1e3a8a !important;
+}
+
+  `;
+
+  function promoteCssInto(rootNode) {
+    if (!rootNode) return;
+    const parent = rootNode.head || rootNode;
+    let st = rootNode.getElementById
+      ? rootNode.getElementById("mlrs-responsive-redesign-v10-css")
+      : rootNode.querySelector("#mlrs-responsive-redesign-v10-css");
+    if (!st) {
+      st = document.createElement("style");
+      st.id = "mlrs-responsive-redesign-v10-css";
+      st.textContent = V10_CSS;
+      parent.appendChild(st);
+    } else if (parent.lastElementChild !== st) {
+      /* Always keep V10 as the LAST stylesheet so dynamic modal <style> injections never override it! */
+      parent.appendChild(st);
+    }
+  }
+
+
+  const V15_ZH_STENCIL_MAP = [
+    ["Choose Remote", "选择遥控器"],
+    ["Edit Stencil", "编辑面板贴纸"],
+    ["Test Stencil", "测试面板"],
+    ["Glass Overlay", "玻璃面板贴纸"],
+    ["Draft Auto-Save: On", "草稿自动保存"],
+    ["Draft Auto-Save On", "草稿自动保存"],
+    ["Fullscreen", "全屏"],
+    ["× Close", "× 关闭"],
+    ["✕ Close", "✕ 关闭"],
+    ["Close", "关闭"],
+    ["← Prev", "← 上一项"],
+    ["Next →", "下一项 →"],
+    ["Selected Slot Inspector", "当前按键配置"],
+    ["Expand All", "全部展开"],
+    ["Collapse", "折叠"],
+    ["SELECTED BUTTON / BAR", "当前选中按键 / 滑条"],
+    ["Selected Button / Bar", "当前选中按键 / 滑条"],
+    ["Label & Icon", "标签与图标"],
+    ["Touch & Split", "触控与分段"],
+    ["Zones", "分区关联"],
+    ["Slot Function & Touch Behaviour", "按键功能与触控行为"],
+    ["Selected Slot", "选中按键"],
+    ["Print, SVG & QR Share", "打印 / SVG / 二维码"],
+    ["Next: Test Stencil", "下一步：测试"],
+    ["Save & Apply Stencil", "保存并应用"],
+    ["2.4 GHZ LIGHTING REMOTE CONFIGURATION & ZONE ASSIGNMENT", "2.4 GHz 照明遥控器配置与灯区分配"],
+    ["🩺 Pair / Unlink / Relay Doctor", "🩺 配对 / 解绑 / 射频转发诊断"],
+    ["Unassigned Bulb Zone", "未分配灯具分区"],
+    ["Not paired", "未配对"],
+    ["🔒 Master Locked", "🔒 主控锁定"],
+    ["Load a Showcase Template above or click any stencil slot on the panel to customise.", "在上方加载示例模板，或点击面板上任意按键进行自定义。"]
+  ];
+
+  function applyV15PolishPass(r, tier) {
+    const rawLang = String(
+      (document.documentElement && document.documentElement.getAttribute("lang")) ||
+      (window.MLRS_I18N && window.MLRS_I18N.lang) ||
+      localStorage.getItem("mlrs_lang") || "en"
+    ).toLowerCase();
+    const isZh = rawLang.startsWith("zh");
+    const isCompact = window.innerWidth <= 900 || window.innerHeight <= 540;
+
+    r.querySelectorAll("button.shwb-tab .shwb-tab-t").forEach((el) => {
+      if (!el.hasAttribute("data-v15-orig")) el.setAttribute("data-v15-orig", el.textContent || "");
+      const orig = el.getAttribute("data-v15-orig") || el.textContent || "";
+      const mNum = orig.trim().match(/^([1-4])\./);
+      if (isCompact && mNum) {
+        const idx = Number(mNum[1]);
+        const shortEn = { 1: "1. Hardware", 2: "2. Buttons", 3: "3. Stencil", 4: "4. Validate" };
+        const shortZh = { 1: "1. 硬件角色", 2: "2. 按键映射", 3: "3. 面板贴纸", 4: "4. 验证同步" };
+        const want = isZh ? shortZh[idx] : shortEn[idx];
+        if (want && el.textContent !== want) el.textContent = want;
+      } else if (!isCompact && isZh && mNum) {
+        const idx = Number(mNum[1]);
+        const fullZh = { 1: "1. 硬件与外壳", 2: "2. 按键与滑条映射", 3: "3. 面板贴纸设计", 4: "4. 验证与打印" };
+        if (fullZh[idx] && el.textContent !== fullZh[idx]) el.textContent = fullZh[idx];
+      }
+    });
+
+    if (isZh) {
+      r.querySelectorAll("button, a, span").forEach((el) => {
+        if (el.children.length === 0 && (el.textContent || "").trim() === "🏡 Overview") {
+          el.textContent = "🏡 网关总览";
+        }
+      });
+    }
+    const stBtn = r.querySelector("#wbStageStencilBtn");
+    if (stBtn && isCompact) {
+      const want = isZh ? "🎨 贴纸" : "🎨 Stencil";
+      if (stBtn.textContent !== want) stBtn.textContent = want;
+    }
+
+    r.querySelectorAll(".mlrs-modal").forEach((mod) => {
+      mod.querySelectorAll(".mlrs-head span, .mlrs-head div, .mlrs-head button, .mlrs-head label").forEach((el) => {
+        if (el.children.length === 0) {
+          const t = (el.textContent || "").trim();
+          if (/Glass Overlay|Auto-Save|Fullscreen|玻璃面板|自动保存|全屏/i.test(t)) {
+            el.classList.add("mlrs-v15-hide-mob");
+          }
+        }
+      });
+
+      if (isZh) {
+        if (window.MLRS_I18N && typeof window.MLRS_I18N.apply === "function") {
+          window.MLRS_I18N.apply(mod);
+        }
+        const walker = document.createTreeWalker(mod, NodeFilter.SHOW_TEXT, null);
+        const tNodes = [];
+        while (walker.nextNode()) tNodes.push(walker.currentNode);
+        tNodes.forEach((tn) => {
+          let v = tn.nodeValue;
+          if (!v || !/[A-Za-z]/.test(v)) return;
+          v = v.replace(/Slot\s+(\d+)\s+of\s+(\d+)/gi, "按键 $1 / $2");
+          for (let i = 0; i < V15_ZH_STENCIL_MAP.length; i++) {
+            const [enStr, zhStr] = V15_ZH_STENCIL_MAP[i];
+            if (v.includes(enStr)) v = v.split(enStr).join(zhStr);
+          }
+          if (v !== tn.nodeValue) tn.nodeValue = v;
+        });
+      }
+
+      if (window.innerWidth <= 480) {
+        mod.querySelectorAll(".mlrs-foot button").forEach((b) => {
+          const t = (b.textContent || "").trim();
+          if (/Print,\s*SVG|打印\s*\/\s*SVG/i.test(t)) b.textContent = isZh ? "🖨️ 导出/二维码" : "🖨️ SVG & QR";
+          else if (/Next:.*Test|下一步/i.test(t)) b.textContent = isZh ? "🧪 测试 →" : "🧪 Test →";
+          else if (/Save\s*&\s*Apply|保存并应用/i.test(t)) b.textContent = isZh ? "✅ 保存应用" : "✅ Save";
+        });
+      }
+    });
+  }
+
+  let busy = false;
+  function applyV10() {
+    if (busy) return;
+    busy = true;
+    try {
+      promoteCssInto(document);
+      const haHost = document.querySelector("milight-remote-studio-panel");
+      const haSr = haHost && haHost.shadowRoot;
+      if (haSr) promoteCssInto(haSr);
+
+      const tier = window.innerHeight <= 540 ? "short" : (window.innerWidth <= 1080 ? "tab" : "desk");
+
+      // 1. Clamp Stencil Designer & Workbench SVGs on short landscape so inline height:320px never overflows!
+      const allRoots = [document, haSr].filter(Boolean);
+      for (const r of allRoots) {
+        r.querySelectorAll("#mlrsCanvasStage svg").forEach((svg) => {
+          const tierKey = tier + ":" + window.innerWidth + "x" + window.innerHeight;
+          if (svg.getAttribute("data-v10-tier") !== tierKey) {
+            svg.setAttribute("data-v10-tier", tierKey);
+            svg.style.setProperty("max-width", "100%", "important");
+            svg.style.setProperty("width", "auto", "important");
+            if (tier === "short") {
+              const h = Math.max(180, window.innerHeight - 108);
+              svg.style.setProperty("height", h + "px", "important");
+              svg.style.setProperty("max-height", h + "px", "important");
+            } else if (tier === "tab") {
+              const h = window.innerWidth <= 680 ? 178 : 255;
+              svg.style.setProperty("height", h + "px", "important");
+              svg.style.setProperty("max-height", (h + 4) + "px", "important");
+            } else {
+              svg.style.removeProperty("height");
+              svg.style.removeProperty("max-height");
+            }
+          }
+        });
+        applyV15PolishPass(r, tier);
+        r.querySelectorAll(".shwb-strip-card button").forEach((b) => {
+          const txt = (b.textContent || "").trim().toLowerCase();
+          if (txt.includes("sample") || txt.includes("export") || txt.includes("import") || txt.includes("示例") || txt.includes("导出") || txt.includes("导入")) {
+            b.classList.add("mlrs-v12-hide-short");
+          }
+        });
+        r.querySelectorAll("#wbSvgMount svg").forEach((svg) => {
+          const isPortPhone = window.innerWidth <= 680 && window.innerHeight > 540;
+          const tierKey = tier + ":" + window.innerWidth + "x" + window.innerHeight;
+          if (svg.getAttribute("data-v10-tier") !== tierKey) {
+            svg.setAttribute("data-v10-tier", tierKey);
+            svg.style.setProperty("max-width", "100%", "important");
+            svg.style.setProperty("width", "auto", "important");
+            if (tier === "short") {
+              const mntRect = svg.closest('#wbSvgMount')?.getBoundingClientRect(); const avail = mntRect ? Math.min(mntRect.height - 4, window.innerHeight - mntRect.top - 10) : (window.innerHeight - 180); const wbH = Math.max(128, Math.floor(avail));
+              svg.style.setProperty("height", wbH + "px", "important");
+              svg.style.setProperty("max-height", wbH + "px", "important");
+            } else if (isPortPhone) {
+              svg.style.setProperty("height", "220px", "important");
+              svg.style.setProperty("max-height", "224px", "important");
+            } else {
+              svg.style.removeProperty("height");
+              svg.style.removeProperty("max-height");
+            }
+          }
+        });
+      }
+
+      const docModal = document.querySelector(".mlrs-doc-modal") || (haSr && haSr.querySelector(".mlrs-doc-modal"));
+      if (!docModal) return;
+
+      const isZh = String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase().startsWith("zh");
+      const isHa = Boolean(haHost || window.hass);
+      const isHb = !isHa && Boolean(window.homebridge || document.getElementById("miboxerLinkedBar"));
+      const isTwin = !isHa && !isHb && /twin/i.test(location.pathname || "");
+      const trueLabel = isHa
+        ? (isZh ? "Home Assistant 工作台" : "Home Assistant Studio")
+        : isHb
+          ? (isZh ? "Homebridge 工作台" : "Homebridge Studio")
+          : isTwin
+            ? (isZh ? "3D 智能空间" : "3D Smart Twin")
+            : (isZh ? "ESP32 独立网关" : "ESP32 Standalone Hub");
+
+      const badgeEl = docModal.querySelector(".mlrs-doc-hdr .mlrs-pill");
+      const stampKey = (isZh ? "zh:" : "en:") + trueLabel;
+      if (badgeEl && badgeEl.getAttribute("data-v10-stamp") !== stampKey) {
+        badgeEl.setAttribute("data-v10-stamp", stampKey);
+        badgeEl.textContent = trueLabel;
+      }
+
+      docModal.querySelectorAll(".mlrs-svg-host svg").forEach((svg) => {
+        const host = svg.closest(".mlrs-svg-host");
+        const hostH = host ? host.clientHeight : 0;
+        const isPortPhone = window.innerWidth <= 680 && window.innerHeight > 540;
+        const tierKey = tier + ":" + window.innerWidth + "x" + window.innerHeight + ":" + hostH;
+        if (svg.getAttribute("data-v10-tier") !== tierKey) {
+          svg.setAttribute("data-v10-tier", tierKey);
+          svg.style.setProperty("max-width", "100%", "important");
+          svg.style.setProperty("width", "auto", "important");
+          if (tier === "short") {
+            const fitH = hostH > 80 ? Math.max(130, hostH - 6) : Math.max(145, window.innerHeight - 184);
+            svg.style.setProperty("height", fitH + "px", "important");
+            svg.style.setProperty("max-height", fitH + "px", "important");
+          } else if (isPortPhone) {
+            svg.style.setProperty("height", "180px", "important");
+            svg.style.setProperty("max-height", "182px", "important");
+          } else if (tier === "tab") {
+            svg.style.setProperty("height", "245px", "important");
+            svg.style.setProperty("max-height", "250px", "important");
+          } else {
+            svg.style.removeProperty("height");
+            svg.style.removeProperty("max-height");
+          }
+        }
+      });
+
+      const cockpit = docModal.querySelector(".mlrs-dual-cockpit");
+      const docBody = docModal.querySelector(".mlrs-doc-body");
+      if (cockpit && docBody) {
+        const panes = cockpit.querySelectorAll(".mlrs-stage-pane");
+        if (panes[0] && !panes[0].classList.contains("mlrs-src-pane-v10")) panes[0].classList.add("mlrs-src-pane-v10");
+        if (panes[1] && !panes[1].classList.contains("mlrs-tgt-pane-v10")) panes[1].classList.add("mlrs-tgt-pane-v10");
+        if (!cockpit.getAttribute("data-mob-pane")) {
+          cockpit.setAttribute("data-mob-pane", window.__mlrsDocMobPane || "src");
+        }
+
+        const dots = Array.from(docModal.querySelectorAll(".mlrs-vrail .mlrs-vdot"));
+        const docTabs = docModal.querySelector(".mlrs-doc-tabs");
+        let mobBar = docModal.querySelector(".mlrs-doc-mob-bar");
+        if (!mobBar) {
+          mobBar = document.createElement("div");
+          mobBar.className = "mlrs-doc-mob-bar";
+        }
+        const wantParent = (tier === "short" && docTabs) ? docTabs : docBody;
+        if (mobBar.parentNode !== wantParent) {
+          if (wantParent === docTabs) {
+            const refBtn = docTabs.querySelector("button:last-child");
+            docTabs.insertBefore(mobBar, refBtn || null);
+          } else {
+            docBody.insertBefore(mobBar, cockpit);
+          }
+        }
+
+        const curPane = cockpit.getAttribute("data-mob-pane") || "src";
+        const zoneCount = docModal.querySelectorAll(".mlrs-doc-live-ztile").length;
+        const activeIdx = Math.max(0, dots.findIndex((d) => d.classList.contains("active")));
+        const sig = `${dots.length}:${activeIdx}:${curPane}:${zoneCount}:${isZh}`;
+
+        if (mobBar.getAttribute("data-sig") !== sig) {
+          mobBar.setAttribute("data-sig", sig);
+          const srcLbl = isZh ? "🎛️ 遥控面板" : "��️ Remote";
+          const tgtLbl = isZh ? (zoneCount ? `🎯 分区 (${zoneCount})` : "🎯 目标") : (zoneCount ? `🎯 Zones (${zoneCount})` : "🎯 Targets");
+          const optsHtml = dots.map((d, idx) => {
+            const title = (d.getAttribute("title") || d.textContent || `Remote ${idx + 1}`).trim().replace(/\s+/g, " ");
+            return `<option value="${idx}" ${idx === activeIdx ? "selected" : ""}>${idx + 1}/${dots.length}: ${title}</option>`;
+          }).join("");
+
+          mobBar.innerHTML = `
+            ${dots.length > 0 ? `<select class="mlrs-doc-mob-sel" aria-label="Select Source Remote">${optsHtml}</select>` : ""}
+            <div class="mlrs-doc-mob-seg">
+              <button type="button" class="mlrs-doc-mob-sbtn ${curPane === 'src' ? 'active' : ''}" data-mp="src">${srcLbl}</button>
+              <button type="button" class="mlrs-doc-mob-sbtn ${curPane === 'tgt' ? 'active' : ''}" data-mp="tgt">${tgtLbl}</button>
+            </div>
+          `;
+          const selEl = mobBar.querySelector("select");
+          if (selEl) {
+            selEl.onchange = () => {
+              const targetDot = docModal.querySelectorAll(".mlrs-vrail .mlrs-vdot")[Number(selEl.value)];
+              if (targetDot) targetDot.click();
+            };
+          }
+          mobBar.querySelectorAll(".mlrs-doc-mob-sbtn").forEach((b) => {
+            b.onclick = () => {
+              const mp = b.getAttribute("data-mp");
+              window.__mlrsDocMobPane = mp;
+              cockpit.setAttribute("data-mob-pane", mp);
+              mobBar.querySelectorAll(".mlrs-doc-mob-sbtn").forEach((x) => x.classList.toggle("active", x === b));
+            };
+          });
+        }
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  let timer = null;
+  function scheduleV10() {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      applyV10();
+    }, 50);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { promoteCssInto(document); scheduleV10(); });
+  } else {
+    promoteCssInto(document);
+    scheduleV10();
+  }
+
+  const attachObs = () => {
+    if (!document.body) return;
+    const mo = new MutationObserver((muts) => {
+      if (busy) return;
+      for (const m of muts) {
+        if (m.target && m.target.closest && m.target.closest(".mlrs-doc-mob-bar")) continue;
+        for (const n of m.addedNodes) {
+          if (n && n.nodeType === 1 && !n.classList?.contains("mlrs-doc-mob-bar") && n.id !== "mlrs-responsive-redesign-v10-css") {
+            scheduleV10();
+            return;
+          }
+        }
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.body) attachObs();
+  else window.addEventListener("DOMContentLoaded", attachObs);
+  window.addEventListener("resize", scheduleV10);
+  window.addEventListener("mlrs-lang-changed", scheduleV10);
+})();

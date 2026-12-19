@@ -43,7 +43,8 @@
     {id:'C8',       base:'C8',       finish:'black', cat:'rgbcct', proto:'fut089',  zones:8,   name:'C8 8-Zone Matte Black', sub:'8-Zone RGB+CCT Modern',       layout:'c_wheel', zones:8},
     {id:'C5',       base:'C5',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:4,   name:'C5 4-Zone Matte Black', sub:'4-Zone RGB+CCT Modern',       layout:'c_wheel', zones:4},
     {id:'C4',       base:'C4',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'C4 Slot RGB+CCT',       sub:'1-Zone Vertical Touch Bar',   layout:'c_slot',  kind:'rgb'},
-    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'K6 RGB+CCT LED Knob',   sub:'0-330° Rainbow Rotary Display',layout:'k_display', kind:'k6'},
+    {id:'K6',       base:'K6',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1, wipHidden:true, rotaryWheel:true, noRingSliceStencil:true, name:'K6 Mechanical Rotary Dial (WIP)', sub:'Quarantined pending physical wheel mapping', mount:'puck', w:69, h:69},
+    {id:'VR6',      base:'VR6',      finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   virtualOnly:true, kind:'k6', name:'VR6 Virtual Petal Dial', sub:'Virtual-Only Capacitive Ring Web/3D Dial', mount:'virtual', w:69, h:69},
     {id:'Y3',       base:'Y3',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:3,   name:'Y3 Desk RGB+CCT',       sub:'3-Zone Vertical Stand Remote',layout:'y_desk',  kind:'y3'},
     {id:'S2-W',     base:'S2',       finish:'white', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'S2-W Rainbow Puck',     sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
     {id:'S2-B',     base:'S2',       finish:'black', cat:'rgbcct', proto:'rgb_cct', zones:1,   name:'S2-B Rainbow (Black)',  sub:'1-Zone RGB+CCT Touch Puck',   layout:'s_puck',  kind:'s2', multi:false},
@@ -112,7 +113,7 @@
   // Segmented horizontal bar (used on B1..B4, T1..T4, U1..U3, M4)
   function segBarH(x, y, w, h, n, mode, act){
     const step = w / n, bw = Math.max(1.8, step * 0.62);
-    const rCols = ['#dc2626','#be185d','#9333ea','#6d28d9','#4338ca','#1d4ed8','#0284c7','#0891b2','#0d9488','#16a34a','#65a30d','#ca8a04','#eab308','#f59e0b','#ea580c','#dc2626'];
+    const rCols = ['#dc2626','#be185d','#3730a3','#312e81','#4338ca','#1d4ed8','#0284c7','#0891b2','#0d9488','#16a34a','#65a30d','#ca8a04','#eab308','#f59e0b','#ea580c','#dc2626'];
     let out = `<g class="mbx-hit" data-act="${act}" style="cursor:pointer">`;
     for(let i=0; i<n; i++){
       const t = i / (n - 1);
@@ -1708,8 +1709,8 @@
     // PRESET 2: SCENIC ENVIRONMENTAL ZONES (Motif-Only Zoom + Custom BG Across All Models!)
     // -------------------------------------------------------------------------
     if (presetId === 'env_zones_auto' || presetId === 'quad_accessible' || presetId === 'b8_banded_rows') {
-      const zonePalette = ['#f59e0b', '#38bdf8', '#1e293b', '#10b981', '#fb7185', '#8b5cf6', '#eab308', '#14b8a6'];
-      const innerPalette = ['#d97706', '#0284c7', '#0f172a', '#059669', '#e11d48', '#6d28d9', '#ca8a04', '#0d9488'];
+      const zonePalette = ['#f59e0b', '#38bdf8', '#1e293b', '#10b981', '#fb7185', '#4338ca', '#eab308', '#14b8a6'];
+      const innerPalette = ['#d97706', '#0284c7', '#0f172a', '#059669', '#e11d48', '#312e81', '#ca8a04', '#0d9488'];
       const baseBg = customBg || '#0f172a';
       let out = `<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="${baseBg}"/>`;
       let motif = '';
@@ -2321,7 +2322,7 @@
         brightness:  ['#1e293b', '#475569', '#38bdf8', '#bae6fd', '#fef08a'],
         cct:         ['#f59e0b', '#fbbf24', '#fef9c3', '#bae6fd', '#38bdf8'],
         hue:         ['#ef4444', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#ec4899'],
-        saturation:  ['#ffffff', '#f8fafc', '#fbcfe8', '#f43f5e', '#a855f7'],
+        saturation:  ['#ffffff', '#f8fafc', '#fbcfe8', '#f43f5e', '#4338ca'],
         temperature: ['#0284c7', '#38bdf8', '#10b981', '#f59e0b', '#ef4444'],
         speed:       ['#0f172a', '#0369a1', '#0ea5e9', '#22d3ee', '#67e8f9'],
         height:      ['#334155', '#475569', '#64748b', '#94a3b8', '#e2e8f0'],
@@ -2330,7 +2331,7 @@
         beam_pool:   ['#1e1b4b', '#312e81', '#6366f1', '#fde047', '#fef9c3'],
         water_flow:  ['#0c4a6e', '#0369a1', '#0284c7', '#06b6d4', '#67e8f9'],
         timer:       ['#78350f', '#b45309', '#d97706', '#f59e0b', '#fef3c7'],
-        tempo_beat:  ['#3b0764', '#7e22ce', '#d946ef', '#ec4899', '#22d3ee']
+        tempo_beat:  ['#3b0764', '#7e22ce', '#4338ca', '#ec4899', '#22d3ee']
       };
       const baseCols = (stopsMap[kind] || stopsMap.brightness).slice();
       if (inv) baseCols.reverse();

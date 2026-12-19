@@ -10,6 +10,10 @@
   };
 
   const norm = (s) => String(s || "").replace(/\uFE0F/g, "").replace(/\s+/g, " ").trim();
+  
+  /* [MLRS_EXTRA_ZH_KEYS_V1] */
+  const EXTRA_ZH = {"Stencils": "贴膜工坊", "🎨 Stencils": "🎨 贴膜工坊", "3D Home": "3D 空间", "🏠 3D Home": "🏠 3D 空间", "Overview": "网关总览", "🏡 Overview": "🏡 全屋总览", "← Back to Plugin Settings": "← 返回插件设置", "🧭 Guided Remote Builder": "🧭 遥控配置向导", "🧩 Sample Catalog": "🧩 贴膜与样板库", "💡 Interactive Tour (12)": "💡 交互式导览 (12)", "🔇 Voice Guide: OFF": "🔇 语音导览：关", "🔊 Voice Guide: ON": "🔊 语音导览：开", "🏷️ Labels: All": "🏷️ 标签：全部", "🌙 Dark": "🌙 深色", "☀️ Light": "☀️ 浅色", "🎛️ Smart Tiles": "🎛️ 智能磁贴", "⊞ Split View": "⊞ 同屏分栏", "🏠 3D Space": "🏠 3D 空间", "⚙️ Broker, ESP32 Hub URL & HomeKit Exposure Settings": "⚙️ MQTT 服务器、ESP32 网关地址与 HomeKit 桥接设置", "⚙️ Broker, ESP32 Hub URL & HomeKit Exposure Settings (Saved in config.json)": "⚙️ MQTT 服务器、ESP32 网关地址与 HomeKit 桥接设置 (保存于 config.json)", "Broker, ESP32 Hub URL & HomeKit Exposure Settings": "MQTT 服务器、ESP32 网关地址与 HomeKit 桥接设置"};
+  Object.assign(DICTS['zh-CN'].exact, EXTRA_ZH);
   const NORM_ZH = {};
   const REV_ZH = {};
   Object.entries(DICTS["zh-CN"].exact || {}).forEach(([enStr, zhStr]) => {
@@ -19,6 +23,9 @@
   });
 
   const PATS_ZH = (DICTS["zh-CN"].patterns || []).map(([rx, rep]) => [new RegExp(rx), rep]);
+  PATS_ZH.push([/^⚙️\s*Broker,\s*ESP32 Hub URL.*$/i, "⚙️ MQTT、ESP32 网关与 HomeKit 桥接设置"]);
+  PATS_ZH.push([/^📡\s*Remote Reach:(.*)$/i, "📡 跨生态遥控覆盖：$1"]);
+  PATS_ZH.push([/Petal Hybrid:\s*Zone-1 Whole 3D Home\s*\(6-Petal Ring \+ Split Bars\)/i, "花瓣混控：1区全屋 3D 智能空间 (六瓣环 + 分段条)"]);
   const REV_PATS = [
     [/^功能导览 第 (\d+) \/ (\d+) 步$/, (m) => "GUIDED TIP " + m[1] + " OF " + m[2]],
     [/^1\. 遥控与面板 \((\d+)\)$/, (m) => "1. Remotes (" + m[1] + ")"],
@@ -132,8 +139,8 @@
     const btnEn = document.getElementById("mlrs-hb-lang-en");
     const btnZh = document.getElementById("mlrs-hb-lang-zh");
     if (!btnEn || !btnZh) return;
-    const active = "padding:4px 10px;border:none;cursor:pointer;font-size:12px;font-weight:700;background:#0284c7;color:#fff;";
-    const idle   = "padding:4px 10px;border:none;cursor:pointer;font-size:12px;font-weight:600;background:transparent;color:#475569;";
+    const active = "min-height:34px;padding:6px 12px;border:none;cursor:pointer;font-size:12px;font-weight:700;background:#0284c7;color:#fff;white-space:nowrap;";
+    const idle   = "min-height:34px;padding:6px 12px;border:none;cursor:pointer;font-size:12px;font-weight:600;background:transparent;color:#475569;white-space:nowrap;";
     btnEn.style.cssText = curLang === "en" ? active : idle;
     btnZh.style.cssText = curLang === "zh-CN" ? active : idle;
   }
@@ -209,3 +216,27 @@
     init();
   }
 })();
+
+
+  /* [MLRS_HB_LANG_INFLOW_DOCK_V5] */
+  function dockHbLangPillInFlow() {
+    const pill = document.getElementById("mlrs-hb-lang-pill");
+    const rightRail = document.querySelector("#miboxerLinkedBar .mbx-ut-right") || document.querySelector(".mbx-ut-right");
+    if (pill && rightRail) {
+      pill.style.position = "static";
+      pill.style.top = "auto";
+      pill.style.right = "auto";
+      pill.style.zIndex = "auto";
+      pill.style.margin = "0";
+      pill.style.flexShrink = "0";
+      const widthBtn = document.getElementById("btnToggleWidth");
+      if (pill.parentElement !== rightRail) {
+        if (widthBtn && widthBtn.parentElement === rightRail) rightRail.insertBefore(pill, widthBtn);
+        else rightRail.appendChild(pill);
+      }
+      return true;
+    }
+    return false;
+  }
+  setInterval(dockHbLangPillInFlow, 250);
+  window.addEventListener("DOMContentLoaded", () => setTimeout(dockHbLangPillInFlow, 30));
