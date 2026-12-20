@@ -204,24 +204,26 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
       const cfg = this._readPlatformConfig();
       const p = Number(cfg.twinPort) || 8588;
       const hubUrl = String(cfg.hubUrl || 'http://192.168.7.121').replace(/\/+$/, '');
-      const [settings, studioMeta, remotes, routingDoc, twinStateDoc, realDevsDoc] = await Promise.all([
+      const [settings, aliasesDoc, studioMeta, remotes, routingDoc, twinStateDoc, realDevsDoc] = await Promise.all([
         this._httpGetJson(`${hubUrl}/settings`).catch(() => ({})),
+        this._httpGetJson(`${hubUrl}/aliases`).catch(() => ({})),
         this._httpGetJson(`${hubUrl}/api/remotes/studio_meta`).catch(() => ({})),
         this._fetchOrHealRemotes(hubUrl, p).catch(() => []),
         this._httpGetJson(`http://127.0.0.1:${p}/api/routing`).catch(() => ({})),
         this._httpGetJson(`http://127.0.0.1:${p}/api/state`).catch(() => ({ devices: [] })),
         this._httpGetJson(`http://127.0.0.1:${p}/api/real_devices`).catch(() => ({ devices: [] }))
       ]);
+      const mergedSettings = this._mergeHubAliasesIntoSettings(settings, aliasesDoc);
       return {
         ok: true,
         remote_bindings_summary: this._classifyAndSummarizeBindings({
-          remotes, studioMeta, settings, routingDoc, twinStateDoc, realDevsDoc, gateways: []
+          remotes, studioMeta, settings: mergedSettings, routingDoc, twinStateDoc, realDevsDoc, gateways: []
         })
       };
     });
 
     this._gwStateMem = this._gwStateMem || {};
-    this._hubMetaCache = this._hubMetaCache || { about: {}, settings: {}, studioMeta: {} };
+    this._hubMetaCache = this._hubMetaCache || { about: {}, settings: {}, studioMeta: {}, aliases: {} };
     this.onRequest('/hub-overview', async () => {
       const cfg = this._readPlatformConfig();
       const p = Number(cfg.twinPort) || 8588;
@@ -233,77 +235,134 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
         this._httpGetJson(`http://127.0.0.1:${p}/api/state`, 900).catch(() => ({ devices: [] })),
         this._httpGetJson(`http://127.0.0.1:${p}/api/real_devices`, 900).catch(() => ({ devices: [] })),
         (async () => {
-          const [ab, st] = await Promise.all([
-            this._httpGetJson(`${hubUrl}/about`, 1500).catch(() => null),
-            this._httpGetJson(`${hubUrl}/settings`, 1800).catch(() => null)
+          const [ab, st, al] = await Promise.all([
+            this._httpGetJson(`${hubUrl}/about`, 1600).catch(() => null),
+            this._httpGetJson(`${hubUrl}/settings`, 2200).catch(() => null),
+            this._httpGetJson(`${hubUrl}/aliases`, 2200).catch(() => null)
           ]);
           const [sm, rems] = await Promise.all([
-            this._httpGetJson(`${hubUrl}/api/remotes/studio_meta`, 1600).catch(() => null),
+            this._httpGetJson(`${hubUrl}/api/remotes/studio_meta`, 1800).catch(() => null),
             this._fetchOrHealRemotes(hubUrl, p).catch(() => [])
           ]);
           if (ab && typeof ab === 'object' && Object.keys(ab).length) this._hubMetaCache.about = ab;
           if (st && typeof st === 'object' && Object.keys(st).length) this._hubMetaCache.settings = st;
+          if (al && typeof al === 'object' && (Array.isArray(al) ? al.length : (Array.isArray(al.aliases) && al.aliases.length))) {
+            this._hubMetaCache.aliases = al;
+          }
           if (sm && typeof sm === 'object' && Object.keys(sm).length) this._hubMetaCache.studioMeta = sm;
+          const effSettings = (st && Object.keys(st).length) ? st : (this._hubMetaCache.settings || {});
+          const effAliases = (al && (Array.isArray(al) ? al.length : (Array.isArray(al.aliases) && al.aliases.length)))
+            ? al
+            : (this._hubMetaCache.aliases || {});
           return {
             about: ab || this._hubMetaCache.about || {},
-            settings: (st && Object.keys(st).length) ? st : (this._hubMetaCache.settings || {}),
+            settings: this._mergeHubAliasesIntoSettings(effSettings, effAliases),
+            aliasesDoc: effAliases,
             studioMeta: (sm && Object.keys(sm).length) ? sm : (this._hubMetaCache.studioMeta || {}),
             remotes: rems
           };
         })()
       ]);
-      const { about, settings, studioMeta, remotes } = hubBundle;
+      const { about, settings, aliasesDoc, studioMeta, remotes } = hubBundle;
 
-      // Build paired bulb zones from settings.group_id_aliases or configured device_ids
+      // D1: Build canonical alias lookup from ESP32 /aliases + settings.group_id_aliases + studio_meta
+      const aliasLookup = {};
+      const registerAlias = (name, devType, devId, gId) => {
+        const clean = String(name || '').trim();
+        if (!clean || !devId || !gId) return;
+        const dt = String(devType || 'fut089').toLowerCase();
+        aliasLookup[`${dt}:${devId}:${gId}`] = clean;
+        if (!aliasLookup[`${devId}:${gId}`]) aliasLookup[`${devId}:${gId}`] = clean;
+      };
+      const rawAliasList = Array.isArray(aliasesDoc)
+        ? aliasesDoc
+        : (aliasesDoc && Array.isArray(aliasesDoc.aliases) ? aliasesDoc.aliases : []);
       const rawGateways = [];
+      const seenKeys = new Set();
+
+      for (const a of rawAliasList) {
+        if (!a || typeof a !== 'object') continue;
+        const devId = typeof a.device_id === 'string'
+          ? (parseInt(a.device_id.replace(/^0x/i, ''), 16) || Number(a.device_id) || 0)
+          : Number(a.device_id || 0);
+        const gId = Number(a.group_id || 0);
+        const devType = String(a.device_type || a.remote_type || 'fut089').toLowerCase();
+        const nm = String(a.alias || '').trim();
+        if (devId > 0 && gId > 0) {
+          registerAlias(nm, devType, devId, gId);
+          const k = `${devType}:${devId}:${gId}`;
+          if (!seenKeys.has(k)) {
+            seenKeys.add(k);
+            rawGateways.push({ alias: nm, device_id: devId, device_type: devType, group_id: gId });
+          }
+        }
+      }
+
       const aliases = (settings && settings.group_id_aliases && typeof settings.group_id_aliases === 'object')
         ? settings.group_id_aliases
         : {};
-      const seenKeys = new Set();
-
       for (const [aliasName, info] of Object.entries(aliases)) {
         if (Array.isArray(info) && info.length >= 3) {
           const [devType, rawId, grpId] = info;
           const devId = typeof rawId === 'string' ? (parseInt(rawId.replace(/^0x/i, ''), 16) || Number(rawId) || 0) : Number(rawId || 0);
           const gId = Number(grpId || 0);
+          const dt = String(devType || 'fut089').toLowerCase();
           if (devId > 0 && gId > 0) {
-            const k = `${devType}:${devId}:${gId}`;
+            registerAlias(aliasName, dt, devId, gId);
+            const k = `${dt}:${devId}:${gId}`;
             if (!seenKeys.has(k)) {
               seenKeys.add(k);
-              rawGateways.push({ alias: aliasName, device_id: devId, device_type: String(devType || 'fut089'), group_id: gId });
+              rawGateways.push({ alias: aliasName, device_id: devId, device_type: dt, group_id: gId });
             }
           }
         }
       }
 
-      // Fallback: inspect /gateways list or master remote 0x125C zones 1..8 if group_id_aliases is empty
+      // Fallback: inspect /gateways list if /aliases and group_id_aliases are both empty
       if (rawGateways.length === 0) {
-        const gwResp = await this._httpGetJson(`${hubUrl}/gateways`).catch(() => ({}));
+        const gwResp = await this._httpGetJson(`${hubUrl}/gateways`, 2000).catch(() => ({}));
         const gwArr = Array.isArray(gwResp) ? gwResp : (Array.isArray(gwResp.gateways) ? gwResp.gateways : []);
         for (const g of gwArr) {
           const d = g.device || g;
           const devId = Number(d.device_id || 0);
           const gId = Number(d.group_id || 0);
-          const devType = String(d.device_type || d.remote_type || 'fut089');
+          const devType = String(d.device_type || d.remote_type || 'fut089').toLowerCase();
           if (devId > 0 && gId > 0) {
             const k = `${devType}:${devId}:${gId}`;
             if (!seenKeys.has(k)) {
               seenKeys.add(k);
-              rawGateways.push({ alias: d.alias || '', device_id: devId, device_type: devType, group_id: gId, inlineState: g.state || null });
+              const resolvedNm = aliasLookup[k] || aliasLookup[`${devId}:${gId}`] || d.alias || '';
+              rawGateways.push({ alias: resolvedNm, device_id: devId, device_type: devType, group_id: gId, inlineState: g.state || null });
             }
           }
         }
       }
 
+      // Ban "${remote.name} Z${z}" fallback: resolve canonical alias or clean "Zone N" only
       if (rawGateways.length === 0 && Array.isArray(remotes) && remotes.length > 0) {
         const master = remotes.find((r) => Number(r.device_id) === 0x125C) || remotes[0];
         const devId = Number(master.device_id || parseInt(String(master.hex_id || '0x125C').replace(/^0x/i, ''), 16) || 0x125C);
         const devType = String(master.protocol || master.remote_type || 'fut089').toLowerCase();
         const maxZ = Math.min(8, Math.max(1, Number(master.zones || 8)));
+        const zNames = (master.zone_names && typeof master.zone_names === 'object') ? master.zone_names : {};
         for (let z = 1; z <= maxZ; z++) {
-          rawGateways.push({ alias: `${master.name || 'Zone'} Z${z}`, device_id: devId, device_type: devType, group_id: z });
+          const canonical = aliasLookup[`${devType}:${devId}:${z}`] || aliasLookup[`${devId}:${z}`] || zNames[String(z)] || zNames[z] || `Zone ${z}`;
+          rawGateways.push({ alias: canonical, device_id: devId, device_type: devType, group_id: z });
         }
       }
+
+      const remoteNames = (Array.isArray(remotes) ? remotes : []).map((r) => String((r && (r.name || r.alias)) || '').trim()).filter(Boolean);
+      const sanitizeZoneTitle = (rawTitle, devType, devId, gId) => {
+        const canon = aliasLookup[`${String(devType || 'fut089').toLowerCase()}:${devId}:${gId}`] || aliasLookup[`${devId}:${gId}`];
+        const s = String(rawTitle || '').trim();
+        const looksLikeRemoteZ = !s || /remote\s*[-·]?\s*z(?:one)?\s*\d+/i.test(s) || remoteNames.some((rn) => {
+          const esc = rn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp('^' + esc + '\\s*[-·]?\\s*z(?:one)?\\s*\\d+$', 'i').test(s);
+        });
+        if (canon) return canon;
+        if (looksLikeRemoteZ) return `Zone ${gId}`;
+        return s;
+      };
 
       const gateways = new Array(rawGateways.length);
       let gwCursor = 0;
@@ -327,7 +386,7 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
           }
           gateways[idx] = {
             device: {
-              alias: item.alias || `${hx} Zone ${item.group_id}`,
+              alias: sanitizeZoneTitle(item.alias, item.device_type, item.device_id, item.group_id),
               device_id: item.device_id,
               device_type: item.device_type,
               group_id: item.group_id
@@ -842,6 +901,28 @@ _shadowPath() {
       fs.writeFileSync(p + '.tmp', JSON.stringify({ updated_at: Math.floor(Date.now() / 1000), remotes: list }, null, 2));
       fs.renameSync(p + '.tmp', p);
     } catch (_) {}
+  }
+
+  _mergeHubAliasesIntoSettings(settings, aliasesDoc) {
+    const out = Object.assign({}, (settings && typeof settings === 'object') ? settings : {});
+    const merged = Object.assign({}, (out.group_id_aliases && typeof out.group_id_aliases === 'object') ? out.group_id_aliases : {});
+    const list = Array.isArray(aliasesDoc)
+      ? aliasesDoc
+      : (aliasesDoc && Array.isArray(aliasesDoc.aliases) ? aliasesDoc.aliases : []);
+    for (const a of list) {
+      if (!a || typeof a !== 'object') continue;
+      const nm = String(a.alias || '').trim();
+      const devId = typeof a.device_id === 'string'
+        ? (parseInt(a.device_id.replace(/^0x/i, ''), 16) || Number(a.device_id) || 0)
+        : Number(a.device_id || 0);
+      const gId = Number(a.group_id || 0);
+      const dt = String(a.device_type || a.remote_type || 'fut089').toLowerCase();
+      if (nm && devId > 0 && gId > 0) {
+        merged[nm] = [dt, devId, gId];
+      }
+    }
+    out.group_id_aliases = merged;
+    return out;
   }
 
   _classifyAndSummarizeBindings({ remotes, studioMeta, settings, routingDoc, twinStateDoc, realDevsDoc, gateways }) {

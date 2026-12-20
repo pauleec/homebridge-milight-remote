@@ -481,7 +481,7 @@ class UniversalHapBinder {
 
     const isOffCmd = (mode === 'close' || act === 'off' || act === 'zone_off');
     const isNightCmd = (act === 'night_mode' || act === 'off_hold');
-    const isAnalog = ['brightness', 'slider', 'kelvin', 'color_temp', 'saturation', 'temperature'].includes(act);
+    const isAnalog = ['brightness', 'slider', 'kelvin', 'color_temp', 'saturation', 'temperature', 'hue'].includes(act);
     const ch = [];
 
     if (ht.lockIid) {
@@ -561,8 +561,25 @@ class UniversalHapBinder {
         if (isAnalog) ch.push({ iid: ht.humThrIid, value: Math.max(25, Math.min(85, pct)) });
       }
     } else if (ht.actIid && ht.rotIid) {
-      // Fanv2
+      // Fanv2 — D30: N-speed quantization (100/N), optional Off (0%) notch, fanTestBucket & 1.2s dedupe
+      const fc = (ruleSpec && ruleSpec.fanConfig) || {};
+      const rawN = fc.speedCount || (ruleSpec && ruleSpec.fanSpeedCount) || 6;
+      const smooth = String(rawN).toLowerCase() === 'smooth';
+      const nSpd = Math.max(2, Math.min(12, smooth ? 6 : (Number(rawN) || 6)));
+      const incOff = fc.includeOff !== undefined ? Boolean(fc.includeOff) : (ruleSpec && ruleSpec.includeOff !== undefined ? Boolean(ruleSpec.includeOff) : true);
+      const qFan = (inPct) => {
+        const p = Math.max(0, Math.min(100, Number(inPct) || 0));
+        if (smooth) return { bucket: Math.round(p), pct: Math.round(p), isOff: p === 0 };
+        if (incOff) {
+          const idx = Math.min(nSpd, Math.floor((p * (nSpd + 1)) / 100.0001));
+          return idx === 0 ? { bucket: 0, pct: 0, isOff: true } : { bucket: idx, pct: Math.round((idx * 100) / nSpd), isOff: false };
+        }
+        const k = Math.min(nSpd, Math.max(1, Math.floor((p * nSpd) / 100.0001) + 1));
+        return { bucket: k, pct: Math.round((k * 100) / nSpd), isOff: false };
+      };
+      const testB = (ruleSpec && ruleSpec.fanTestBucket !== undefined && ruleSpec.fanTestBucket !== null) ? Number(ruleSpec.fanTestBucket) : null;
       if (isOffCmd) {
+        st.lastFanBucket = 0; st.lastFanBucketTs = Date.now();
         ch.push({ iid: ht.actIid, value: 0 });
       } else if (act === 'mode' && ht.swingIid) {
         st.swing = st.swing ? 0 : 1;
@@ -570,17 +587,41 @@ class UniversalHapBinder {
         ch.push({ iid: ht.swingIid, value: st.swing });
       } else if (act === 'mode_speed_up' || act === 'speed_up' || act === 'mode_speed_down' || act === 'speed_down') {
         const up = act.includes('up');
-        st.speed = Math.max(17, Math.min(100, st.speed + (up ? 17 : -17)));
+        const stepPct = Math.round(100 / nSpd);
+        st.speed = Math.max(stepPct, Math.min(100, st.speed + (up ? stepPct : -stepPct)));
         ch.push({ iid: ht.actIid, value: 1 });
         ch.push({ iid: ht.rotIid, value: st.speed });
+      } else if (testB !== null) {
+        const tb = Math.max(0, Math.min(nSpd, Math.round(testB)));
+        if (tb === 0) {
+          st.speed = 0; st.lastFanBucket = 0; st.lastFanBucketTs = Date.now();
+          ch.push({ iid: ht.actIid, value: 0 });
+        } else {
+          st.speed = Math.round((tb * 100) / nSpd);
+          st.lastFanBucket = tb; st.lastFanBucketTs = Date.now();
+          ch.push({ iid: ht.actIid, value: 1 });
+          ch.push({ iid: ht.rotIid, value: st.speed });
+        }
       } else if (isAnalog) {
-        st.speed = Math.max(10, Math.min(100, pct));
+        const effPct = act === 'hue' ? Math.round(((deg === 360 ? 360 : (deg % 360)) / 360) * 100) : pct;
+        const q = qFan(effPct);
+        const now = Date.now();
+        if (st.lastFanBucket === q.bucket && (now - (st.lastFanBucketTs || 0)) < 1200) {
+          return; // Dedupe inside same speed bucket within 1.2s
+        }
+        st.lastFanBucket = q.bucket; st.lastFanBucketTs = now;
+        if (q.isOff) {
+          st.speed = 0;
+          ch.push({ iid: ht.actIid, value: 0 });
+        } else {
+          st.speed = q.pct;
+          ch.push({ iid: ht.actIid, value: 1 });
+          ch.push({ iid: ht.rotIid, value: st.speed });
+        }
+      } else if (isNightCmd) {
+        st.speed = Math.round(100 / nSpd);
         ch.push({ iid: ht.actIid, value: 1 });
         ch.push({ iid: ht.rotIid, value: st.speed });
-      } else if (isNightCmd) {
-        st.speed = 17;
-        ch.push({ iid: ht.actIid, value: 1 });
-        ch.push({ iid: ht.rotIid, value: 17 });
       } else {
         ch.push({ iid: ht.actIid, value: 1 });
       }

@@ -1422,11 +1422,27 @@ span > button {
   </aside>
 </div>
 
-<script src="/miboxer_catalog.js?v=1796088314"></script>
-<script src="/remote_studio.js"></script>
-<script src="/three.min.js"></script>
-<script src="/models/GLTFLoader.js"></script>
-<script src="/models/SkeletonUtils.js"></script>
+<script>
+(function shimStaticEmbedFetch() {
+  const qs = window.__TWIN_FORCED_SEARCH__ || window.location.search || '';
+  const isStatic = /[?&]static=1\b/.test(qs) || /\/smart-twin\//.test(window.location.pathname || '');
+  if (!isStatic || typeof window.fetch !== 'function' || window.__twinStaticFetchShimmed) return;
+  window.__twinStaticFetchShimmed = true;
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function(input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    if (/\/api\/remotes\/custom_models\b/i.test(url)) {
+      return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    return origFetch(input, init);
+  };
+})();
+</script>
+<script src="./miboxer_catalog.js?v=wave10_4"></script>
+<script src="./remote_studio.js?v=wave10_4"></script>
+<script src="./models/three.min.js?v=wave10_4"></script>
+<script src="./models/GLTFLoader.js?v=wave10_4"></script>
+<script src="./models/SkeletonUtils.js?v=wave10_4"></script>
 <script>
 function createIsometric25DFallback3D(opts) {
   const vp = opts.viewport;
@@ -1833,19 +1849,43 @@ function createCutawaySmartHome3D(opts) {
   const w0 = vp.clientWidth || 960, h0 = vp.clientHeight || 580;
   const isEmbedMode = /[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search || '');
   let renderer = null;
+  let webglAvailable = false;
   if (!window.__FORCE_NO_WEBGL__ && typeof THREE !== 'undefined' && typeof THREE.WebGLRenderer === 'function') {
     try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isEmbedMode,
+      const probe = document.createElement('canvas');
+      const gl = probe.getContext('webgl2', { failIfMajorPerformanceCaveat: false })
+        || probe.getContext('webgl', { failIfMajorPerformanceCaveat: false })
+        || probe.getContext('experimental-webgl');
+      webglAvailable = Boolean(gl);
+    } catch (_p) {
+      webglAvailable = false;
+    }
+  }
+  if (webglAvailable) {
+    // Tier 1: Antialiased WebGL context
+    try {
+      const r1 = new THREE.WebGLRenderer({
+        antialias: true,
         powerPreference: 'high-performance',
         failIfMajorPerformanceCaveat: false,
         preserveDrawingBuffer: true
       });
-      if (!renderer || !renderer.getContext || !renderer.getContext()) {
+      if (r1 && r1.getContext && r1.getContext()) renderer = r1;
+    } catch (_e1) {
+      renderer = null;
+    }
+    // Tier 2: Non-antialiased WebGL fallback before ever touching 2D canvas
+    if (!renderer) {
+      try {
+        const r2 = new THREE.WebGLRenderer({
+          antialias: false,
+          failIfMajorPerformanceCaveat: false,
+          preserveDrawingBuffer: true
+        });
+        if (r2 && r2.getContext && r2.getContext()) renderer = r2;
+      } catch (_e2) {
         renderer = null;
       }
-    } catch (_webglErr) {
-      renderer = null;
     }
   }
   if (!renderer) {
@@ -1853,14 +1893,15 @@ function createCutawaySmartHome3D(opts) {
   }
 
   const scene = new THREE.Scene();
+  window.__TWIN_SCENE__ = scene;
   scene.background = new THREE.Color(opts.darkDefault ? 0x0f172a : 0xbae6fd);
-  const camera = new THREE.PerspectiveCamera(42, w0 / h0, 0.1, 130);
-  renderer.setPixelRatio(isEmbedMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+  const camera = new THREE.PerspectiveCamera(40, w0 / h0, 0.1, 130);
+  renderer.setPixelRatio(isEmbedMode ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(w0, h0);
   renderer.shadowMap.enabled = !isEmbedMode;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  renderer.domElement.setAttribute('data-twin-renderer', 'webgl');
+  renderer.domElement.setAttribute('data-twin-renderer', 'webgl-three');
   renderer.domElement.setAttribute('data-spatial-3d', '1');
   vp.appendChild(renderer.domElement);
   renderer.domElement.addEventListener('webglcontextlost', function(ev) {
@@ -1896,13 +1937,51 @@ function createCutawaySmartHome3D(opts) {
   }
 
   const rc = new THREE.Raycaster(), pt = new THREE.Vector2();
+  renderer.domElement.style.touchAction = 'none';
+  renderer.domElement.style.userSelect = 'none';
+  renderer.domElement.style.webkitUserSelect = 'none';
   renderer.domElement.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+  const activePtrs = new Map();
+  let pinchDist0 = 0;
+  let pinchMid0 = null;
+
   renderer.domElement.addEventListener('pointerdown', function(e) {
-    dragging = true; dragBtn = e.button;
-    prevX = downX = e.clientX; prevY = downY = e.clientY;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 1) {
+      dragging = true; dragBtn = e.button;
+      prevX = downX = e.clientX; prevY = downY = e.clientY;
+    } else if (activePtrs.size === 2) {
+      dragging = false;
+      const pts = Array.from(activePtrs.values());
+      pinchDist0 = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      pinchMid0 = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+    }
     try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
   });
   renderer.domElement.addEventListener('pointermove', function(e) {
+    if (!activePtrs.has(e.pointerId)) return;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size >= 2) {
+      const pts = Array.from(activePtrs.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+      if (pinchDist0 > 0) {
+        const dScale = pinchDist0 - dist;
+        radius = Math.max(5.5, Math.min(40, radius + dScale * 0.045));
+      }
+      if (pinchMid0) {
+        const dx = mid.x - pinchMid0.x, dy = mid.y - pinchMid0.y;
+        const panScale = curRadius * 0.0018;
+        const right = new THREE.Vector3(Math.cos(curTheta), 0, -Math.sin(curTheta));
+        const fwd = new THREE.Vector3(-Math.sin(curTheta), 0, -Math.cos(curTheta));
+        target.addScaledVector(right, -dx * panScale);
+        target.addScaledVector(fwd, dy * panScale);
+      }
+      pinchDist0 = dist;
+      pinchMid0 = mid;
+      return;
+    }
     if (!dragging) return;
     const dx = e.clientX - prevX, dy = e.clientY - prevY;
     prevX = e.clientX; prevY = e.clientY;
@@ -1917,20 +1996,81 @@ function createCutawaySmartHome3D(opts) {
       phi = Math.max(0.18, Math.min(Math.PI * 0.46, phi - dy * 0.0065));
     }
   });
-  renderer.domElement.addEventListener('pointerup', function(e) {
-    dragging = false;
+  function onPtrEnd(e) {
+    const wasSingle = activePtrs.size === 1 && dragging;
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) { pinchDist0 = 0; pinchMid0 = null; }
+    if (activePtrs.size === 0) dragging = false;
     try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
-    if (Math.hypot(e.clientX - downX, e.clientY - downY) <= 5) {
+    if (wasSingle && Math.hypot(e.clientX - downX, e.clientY - downY) <= 6) {
       const r = renderer.domElement.getBoundingClientRect();
       pt.x = ((e.clientX - r.left) / r.width) * 2 - 1;
       pt.y = -((e.clientY - r.top) / r.height) * 2 + 1;
       rc.setFromCamera(pt, camera);
       const hits = rc.intersectObjects(pickables, false);
       if (hits.length && hits[0].object.userData.tid) {
-        if (window.openGadgetPopCard) window.openGadgetPopCard(hits[0].object.userData.tid); onToggleDevice(hits[0].object.userData.tid);
+        if (window.openGadgetPopCard) window.openGadgetPopCard(hits[0].object.userData.tid);
+        onToggleDevice(hits[0].object.userData.tid);
       }
     }
-  });
+  }
+  renderer.domElement.addEventListener('pointerup', onPtrEnd);
+  renderer.domElement.addEventListener('pointercancel', onPtrEnd);
+
+  // D4: Explicit non-passive touch listeners so iOS Safari/Chrome WKWebView never scrolls outer page during 3D orbit/pinch
+  let tPrevX = 0, tPrevY = 0, tPinch0 = 0, tMid0 = null;
+  renderer.domElement.addEventListener('touchstart', function(e) {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      tPrevX = e.touches[0].clientX; tPrevY = e.touches[0].clientY;
+    } else if (e.touches.length >= 2) {
+      const a = e.touches[0], b = e.touches[1];
+      tPinch0 = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1;
+      tMid0 = { x: (a.clientX + b.clientX) * 0.5, y: (a.clientY + b.clientY) * 0.5 };
+    }
+  }, { passive: false });
+  renderer.domElement.addEventListener('touchmove', function(e) {
+    e.preventDefault();
+    if (activePtrs.size > 0) return; // handled by PointerEvents already; preventDefault alone stops page scroll
+    if (e.touches.length === 1) {
+      const dx = e.touches[0].clientX - tPrevX, dy = e.touches[0].clientY - tPrevY;
+      tPrevX = e.touches[0].clientX; tPrevY = e.touches[0].clientY;
+      theta -= dx * 0.0075;
+      phi = Math.max(0.18, Math.min(Math.PI * 0.46, phi - dy * 0.0065));
+    } else if (e.touches.length >= 2) {
+      const a = e.touches[0], b = e.touches[1];
+      const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY) || 1;
+      const mid = { x: (a.clientX + b.clientX) * 0.5, y: (a.clientY + b.clientY) * 0.5 };
+      if (tPinch0 > 0) radius = Math.max(5.5, Math.min(40, radius + (tPinch0 - dist) * 0.045));
+      if (tMid0) {
+        const dx = mid.x - tMid0.x, dy = mid.y - tMid0.y;
+        const panScale = curRadius * 0.0018;
+        const right = new THREE.Vector3(Math.cos(curTheta), 0, -Math.sin(curTheta));
+        const fwd = new THREE.Vector3(-Math.sin(curTheta), 0, -Math.cos(curTheta));
+        target.addScaledVector(right, -dx * panScale);
+        target.addScaledVector(fwd, dy * panScale);
+      }
+      tPinch0 = dist; tMid0 = mid;
+    }
+  }, { passive: false });
+
+  window.__TWIN_CAM__ = function() {
+    return { theta: theta, phi: phi, radius: radius, curTheta: curTheta, curPhi: curPhi, curRadius: curRadius };
+  };
+  window.__TWIN_MESH_STATE__ = function() {
+    const f = typeof stateMap !== 'undefined' ? stateMap.get('z4_fan') : null;
+    const b = typeof stateMap !== 'undefined' ? stateMap.get('z2_blinds') : null;
+    const c = typeof stateMap !== 'undefined' ? stateMap.get('z1_curtains') : null;
+    const l = typeof stateMap !== 'undefined' ? stateMap.get('lounge_cove') : null;
+    return {
+      labelMode: window.__labelMode || 'smart',
+      visibleLabels: document.querySelectorAll('.m3d-clbl.vis').length,
+      fan: { active: Boolean(f && f.active), speed: Number((f && f.speed) || 0), rotY: Number(fanG ? fanG.rotation.y : 0), vel: Number(anim ? anim.fv : 0) },
+      blinds: { position: Number((b && b.position) || 0), scaleY: Number(blindM ? blindM.scale.y : 1) },
+      curtains: { position: Number((c && c.position) || 0) },
+      loungeLight: { on: Boolean(l && l.on), bri: Number((l && l.bri) || 0) }
+    };
+  };
   vp.addEventListener('wheel', function(e) {
     e.preventDefault(); e.stopPropagation();
     const step = Math.max(-3.0, Math.min(3.0, (e.deltaMode === 1 ? e.deltaY * 0.65 : e.deltaY * 0.022)));
@@ -2285,17 +2425,18 @@ function createCutawaySmartHome3D(opts) {
     var gltfCache = new Map();
 
     function loadCached(url) {
-      if (!gltfCache.has(url)) {
-        gltfCache.set(url, new Promise(function (resolve) {
+      var cleanUrl = String(url || '').replace(/^\/models\//, './models/');
+      if (!gltfCache.has(cleanUrl)) {
+        gltfCache.set(cleanUrl, new Promise(function (resolve) {
           gltfLoader.load(
-            url,
-            function (g) { window.__twinMeshyLoaded.push(url); resolve(g); },
+            cleanUrl,
+            function (g) { window.__twinMeshyLoaded.push(cleanUrl); resolve(g); },
             undefined,
-            function (err) { console.warn('[Twin3D-Meshy]', url, err); resolve(null); }
+            function (err) { console.warn('[Twin3D-Meshy]', cleanUrl, err); resolve(null); }
           );
         }));
       }
-      return gltfCache.get(url);
+      return gltfCache.get(cleanUrl);
     }
 
     async function mountGlb(url, targetGroup, opts) {
@@ -2400,7 +2541,7 @@ function createCutawaySmartHome3D(opts) {
       });
     }
 
-    fetch('/models/manifest.json').then(function (r) { return r.ok ? r.json() : { models: {} }; }).catch(function () { return { models: {} }; }).then(async function (mf) {
+    fetch('./models/manifest.json').then(function (r) { return r.ok ? r.json() : { models: {} }; }).catch(function () { return { models: {} }; }).then(async function (mf) {
       var M = (mf && mf.models) || {};
       if (M.sofa) {
         var sW = await mountGlb(M.sofa, scene, { targetSize: [2.28, 0.88, 0.98], position: [-3.8, 0.18, -0.85], autoAlignLongAxis: true, tid: 'lounge_cove' });
@@ -2600,9 +2741,10 @@ function createCutawaySmartHome3D(opts) {
   function pulseBadge(id, note) {
     if (note) activeActionNote[id] = { text: note, until: Date.now() + 3500 };
     const el = lblEls[id]; if (!el) return;
+    const node = el.lbl || el;
     if (el._pt) clearTimeout(el._pt);
-    if (el && el.classList) el.classList.remove('pulse-act'); void el.offsetWidth; el.classList.add('pulse-act');
-    el._pt = setTimeout(function(){ if (el && el.classList) el.classList.remove('pulse-act'); }, 850);
+    if (node && node.classList) { node.classList.remove('pulse-act'); void node.offsetWidth; node.classList.add('pulse-act'); }
+    el._pt = setTimeout(function(){ if (node && node.classList) node.classList.remove('pulse-act'); }, 850);
   }
 
   const anim = { c: 0.85, b: 0.70, g: 0, gt: 0, fv: 0, sp: 0 };
@@ -3075,31 +3217,117 @@ function createCutawaySmartHome3D(opts) {
     renderer.setSize(vp.clientWidth, vp.clientHeight);
   });
 
-  try { window.parent.postMessage({ type: 'TWIN_READY', renderer: 'webgl' }, '*'); } catch (_) {}
+  setTimeout(function() {
+    try { window.parent.postMessage({ type: 'TWIN_READY', renderer: 'webgl-three', children: scene.children.length }, '*'); } catch (_) {}
+  }, 40);
   return {
-    rendererType: 'webgl',
+    rendererType: 'webgl-three',
     setCam: setCam,
     setPreset: function(presetKey) {
+      const vwNow = vp.clientWidth || window.innerWidth || 960;
+      const vhNow = vp.clientHeight || window.innerHeight || 540;
+      const asp = vwNow / Math.max(1, vhNow);
+      const isPortrait = asp < 0.95;
+      const isNarrow = vwNow <= 520 || asp < 1.15;
+      camera.fov = isPortrait ? 48 : 40;
+      camera.aspect = asp;
+      camera.updateProjectionMatrix();
       const m = {
-        whole:   [-4.8, 13.4, 15.8, -0.35, 0.45, 0.65],
-        lounge:  [-3.2, 9.8, 7.6, -2.1, 0.3, -1.4],
-        suite:   [4.4, 9.8, 7.8, 2.1, 0.3, -1.4],
-        kitchen: [-3.4, 9.5, 9.8, -2.1, 0.3, 1.4],
-        top:     [0.01, 21.5, 1.2, 0, 0.2, 0.2],
+        whole:   isPortrait ? [-3.2, 15.4, 20.2, -0.35, 0.45, 0.9] : (isNarrow ? [-3.4, 13.8, 17.6, -0.35, 0.45, 0.85] : [-3.0, 11.4, 14.8, -0.35, 0.45, 0.85]),
+        lounge:  [-3.8, 8.2, 6.8, -3.5, 0.5, -0.8],
+        suite:   [-5.2, 8.4, 2.8, -4.8, 0.5, -3.4],
+        kitchen: [2.4, 8.4, 6.4, 1.5, 0.5, -0.6],
+        top:     [0.01, 20.5, 1.4, -0.3, 0.2, 0.8],
       };
       const c = m[presetKey] || m.whole;
       setCam(c[0], c[1], c[2], c[3], c[4], c[5]);
     },
+    resizeNow: function() {
+      const vwNow = vp.clientWidth || window.innerWidth || 960;
+      const vhNow = vp.clientHeight || window.innerHeight || 540;
+      if (vwNow < 20 || vhNow < 20) return;
+      camera.__lastOffsetKey = '';
+      camera.fov = (vwNow / Math.max(1, vhNow)) < 0.95 ? 48 : 40;
+      camera.aspect = vwNow / vhNow;
+      camera.updateProjectionMatrix();
+      renderer.setSize(vwNow, vhNow);
+      vp.__layoutCacheTs = 0;
+      vp.__lastLblTs = 0;
+    },
     setAmbience: function(sceneName) {
-      if (typeof sendCmd === 'function') sendCmd('scene_mode', { scene: sceneName });
+      if (typeof stateMap !== 'undefined') {
+        const cur = stateMap.get('scene_mode') || { id: 'scene_mode', kind: 'scene' };
+        stateMap.set('scene_mode', Object.assign({}, cur, { scene: sceneName, on: sceneName !== 'day' }));
+      }
+      if (!/[?&]static=1\b/.test(location.search) && !location.pathname.includes('smart-twin/')) {
+        if (typeof sendCmd === 'function') sendCmd('scene_mode', { scene: sceneName });
+      }
     },
     setLabelsMode: function(mode) {
-      window.__labelMode = mode === 'off' ? 'clean' : (mode === 'rooms' || mode === 'focused' ? 'smart' : 'all');
+      window.__labelMode = mode === 'off' || mode === 'clean' ? 'clean' : (mode === 'all' || mode === 'on' ? 'all' : 'smart');
+      vp.__lastLblTs = 0;
     },
     syncExternalDevice: function(devPatch) {
-      if (!devPatch || !devPatch.id || typeof stateMap === 'undefined') return;
-      const cur = stateMap.get(devPatch.id) || { id: devPatch.id, name: devPatch.name || devPatch.id, room: devPatch.room || 'Living Room', kind: devPatch.kind || 'rgb_cct' };
-      stateMap.set(devPatch.id, Object.assign({}, cur, devPatch));
+      if (!devPatch || typeof stateMap === 'undefined') return;
+      const rawId = String(devPatch.id || '');
+      const rawKind = String(devPatch.kind || '').toLowerCase();
+      const rawNm = String(devPatch.name || '').toLowerCase();
+      const rawRm = String(devPatch.room || '').toLowerCase();
+      let tid = stateMap.has(rawId) ? rawId : '';
+      if (!tid) {
+        if (rawKind === 'fan' || /\bfan\b/.test(rawId + ' ' + rawNm)) tid = 'z4_fan';
+        else if (rawKind === 'curtain' || /curtain|drape/.test(rawId + ' ' + rawNm)) tid = 'z1_curtains';
+        else if (rawKind === 'cover' || /blind|shade|roller|venetian|vertical|awning/.test(rawId + ' ' + rawNm)) tid = 'z2_blinds';
+        else if (rawKind === 'climate' || /split|ac|thermo|hvac/.test(rawId + ' ' + rawNm)) tid = 'z3_ac';
+        else if (rawKind === 'radiator' || /radiator/.test(rawId + ' ' + rawNm)) tid = 'z5_radiator';
+        else if (/garage/.test(rawId + ' ' + rawNm)) tid = 'z6_garage';
+        else if (/gate/.test(rawId + ' ' + rawNm)) tid = 'z7_gate';
+        else if (/sprinkler|lawn/.test(rawId + ' ' + rawNm)) tid = 'z8_sprinklers';
+        else if (/purifier/.test(rawId + ' ' + rawNm)) tid = 'bed_purifier';
+        else if (/humid/.test(rawId + ' ' + rawNm)) tid = 'study_humid';
+        else if (rawKind === 'lock' || /lock|alarm|security/.test(rawId + ' ' + rawNm)) tid = 'home_alarm';
+        else if (rawRm === 'bedroom' || /bed|suite|upstair/.test(rawNm)) tid = 'bed_pendant';
+        else if (rawRm === 'entry' || /entrance|fence|budha|buddha|drive|patio|outdoor/.test(rawNm)) tid = 'z0_driveway';
+        else tid = 'lounge_cove';
+      }
+      const cur = stateMap.get(tid) || { id: tid, name: devPatch.name || tid, room: devPatch.room || 'Living Room', kind: rawKind || 'rgb_cct' };
+      const patch = Object.assign({}, devPatch, { id: tid });
+      if (tid === 'z4_fan' || tid === 'z3_ac' || tid === 'z5_radiator' || tid === 'z8_sprinklers' || tid === 'bed_purifier' || tid === 'study_humid') {
+        const isAct = devPatch.active !== undefined ? Boolean(devPatch.active) : Boolean(devPatch.on);
+        patch.active = isAct;
+        patch.on = isAct;
+        if (tid === 'z4_fan') patch.speed = Number(devPatch.speed !== undefined ? devPatch.speed : (isAct ? (cur.speed || 65) : 0));
+        if (tid === 'z3_ac' && devPatch.mode) patch.hvacMode = devPatch.mode;
+      } else if (tid === 'z1_curtains' || tid === 'z2_blinds' || tid === 'z6_garage' || tid === 'z7_gate') {
+        const pos = devPatch.position !== undefined ? Number(devPatch.position) : (devPatch.on ? 100 : 0);
+        patch.position = Math.max(0, Math.min(100, pos));
+        patch.open = patch.position > 5;
+        patch.on = patch.open;
+      } else if (tid === 'home_alarm') {
+        patch.mode = devPatch.locked === false ? 'disarmed' : (devPatch.mode || 'stay');
+      } else {
+        patch.on = devPatch.on !== undefined ? Boolean(devPatch.on) : Boolean(cur.on);
+        if (devPatch.bri !== undefined) patch.bri = Number(devPatch.bri);
+        if (devPatch.rgb && typeof devPatch.rgb === 'object') {
+          const r = Number(devPatch.rgb.r || 0) / 255, g = Number(devPatch.rgb.g || 0) / 255, b = Number(devPatch.rgb.b || 0) / 255;
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn;
+          const sPct = mx > 0 ? Math.round((df / mx) * 100) : 0;
+          if (sPct > 18) {
+            let hDeg = 0;
+            if (df > 0) {
+              if (mx === r) hDeg = ((g - b) / df + (g < b ? 6 : 0)) * 60;
+              else if (mx === g) hDeg = ((b - r) / df + 2) * 60;
+              else hDeg = ((r - g) / df + 4) * 60;
+            }
+            patch.colorMode = 'hs'; patch.hue = Math.round(hDeg); patch.sat = sPct;
+          } else {
+            patch.colorMode = 'ct';
+          }
+        }
+      }
+      stateMap.set(tid, Object.assign({}, cur, patch));
+      vp.__lastLblTs = 0;
+      if (typeof pulseBadge === 'function') pulseBadge(tid, (patch.active !== undefined ? patch.active : (patch.open !== undefined ? patch.open : patch.on)) ? 'ON' : 'OFF');
     },
     zoomBy: zoomBy,
     pulseBadge: pulseBadge,
@@ -3458,6 +3686,8 @@ async function sendCmd(id, patch) {
     if (typeof stateMap !== 'undefined' && stateMap.has(id)) {
       stateMap.set(id, Object.assign({}, stateMap.get(id), patch));
     }
+    const isStaticEmbed = /[?&]static=1\b/.test(location.search || '') || location.pathname.includes('smart-twin/');
+    if (isStaticEmbed) return;
     await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ id }, patch)) });
   } catch (_) {}
 }
@@ -4437,18 +4667,48 @@ function openDockStencilStudio() {
 
 async function boot() {
   const _isEmbBoot = /[?&]embed=1\b/.test(window.location.search || '');
+  const _isStaticEmbed = /[?&]static=1\b/.test(window.location.search || '') || window.location.pathname.includes('smart-twin/');
+  const _seedStaticDefaults = () => {
+    const defaults = [
+      { id: 'scene_mode',    name: 'Scene Ambience', room: 'Home',        kind: 'scene',   scene: 'sunset', on: true },
+      { id: 'lounge_cove',   name: 'Main Downlights', room: 'Living Room', kind: 'rgb_cct', on: true, bri: 92, ct: 260, colorMode: 'ct' },
+      { id: 'bed_pendant',   name: 'Bedside Lamps',   room: 'Master Suite',kind: 'rgb_cct', on: true, bri: 68, hue: 14, sat: 78, colorMode: 'hs' },
+      { id: 'z0_driveway',   name: 'Entrance Lamps',  room: 'Driveway',    kind: 'rgb_cct', on: true, bri: 76, ct: 320, colorMode: 'ct' },
+      { id: 'z1_curtains',   name: 'Living Curtains', room: 'Living Room', kind: 'curtains',on: true, position: 70 },
+      { id: 'z2_blinds',     name: 'Study Blinds',    room: 'Study',       kind: 'blinds',  on: true, position: 55 },
+      { id: 'z3_ac',         name: 'Split AC',        room: 'Master Suite',kind: 'ac',      on: true, temp: 22, mode: 'cool' },
+      { id: 'z4_fan',        name: 'Lounge Fan',      room: 'Living Room', kind: 'fan',     active: true, on: true, speed: 65 },
+      { id: 'z5_radiator',   name: 'Suite Radiator',  room: 'Master Suite',kind: 'heater',  on: false, temp: 20 },
+      { id: 'z6_garage',     name: 'Garage & EV',     room: 'Garage',      kind: 'garage',  on: true, position: 0 },
+      { id: 'z7_gate',       name: 'Driveway Gate',   room: 'Driveway',    kind: 'gate',    on: true, position: 0 },
+      { id: 'z8_sprinklers', name: 'Lawn Sprinklers', room: 'Garden',      kind: 'valve',   on: false, active: false },
+      { id: 'bed_purifier',  name: 'Air Purifier',    room: 'Master Suite',kind: 'purifier',on: true, speed: 50 },
+      { id: 'study_humid',   name: 'Kitchen Spots',   room: 'Kitchen',     kind: 'rgb_cct', on: true, bri: 84, ct: 240, colorMode: 'ct' },
+      { id: 'home_alarm',    name: 'Home Security',   room: 'Entry',       kind: 'security',on: true, mode: 'stay', stateCode: 0 },
+      { id: 'lounge_hps1',   name: 'Presence Radar',  room: 'Living Room', kind: 'sensor',  on: true, active: true },
+      { id: 'entry_pir1',    name: 'Entry Motion',    room: 'Entry',       kind: 'sensor',  on: true, active: false },
+    ];
+    defaults.forEach((d) => { if (!stateMap.has(d.id)) stateMap.set(d.id, d); });
+  };
   const _fastFetchJson = (url, ms) => {
     const ac = new AbortController();
     const tid = setTimeout(() => ac.abort(), ms || 1500);
     return fetch(url, { signal: ac.signal }).then((r) => r.ok ? r.json() : null).catch(() => null).finally(() => clearTimeout(tid));
   };
-  const [stRaw, rListRaw, hubInfo] = await Promise.all([
-    _fastFetchJson('/api/state', 2500),
-    _fastFetchJson('/api/remotes', 2500),
-    _fastFetchJson('/api/hub_info', 1200)
-  ]);
-  const st = stRaw || {};
-  const rList = Array.isArray(rListRaw) ? rListRaw : [];
+  let st = {}, rList = [], hubInfo = null;
+  if (_isStaticEmbed) {
+    _seedStaticDefaults();
+  } else {
+    const [stRaw, rListRaw, hubInfoRaw] = await Promise.all([
+      _fastFetchJson('/api/state', 2500),
+      _fastFetchJson('/api/remotes', 2500),
+      _fastFetchJson('/api/hub_info', 1200)
+    ]);
+    st = stRaw || {};
+    rList = Array.isArray(rListRaw) ? rListRaw : [];
+    hubInfo = hubInfoRaw;
+    if (!Array.isArray(st.devices) || !st.devices.length) _seedStaticDefaults();
+  }
   if (hubInfo && hubInfo.hubUrl) window.__TWIN_HUB_URL = hubInfo.hubUrl;
   // Only query direct ESP32 Hub IP if hubUrl is an explicit IP (never block on milight-hub.local mDNS!)
   let hubList = [];
@@ -4552,15 +4812,20 @@ async function boot() {
   if (initIdx < 0) initIdx = remotes.findIndex((r) => String(r.hex_id || r.hex || '').toUpperCase() === '0X3DB8');
   if (initIdx < 0) initIdx = remotes.findIndex((r) => !hiddenBoot.has(String(r.hex_id || r.hex || '').toUpperCase()));
   if (initIdx >= 0) selRem = initIdx;
-  if (window.eng && typeof eng.setCam === 'function') {
-    eng.setCam(0.6, 16.2, 20.5, 0.6, 0.4, 1.2);
+  if (window.eng && typeof eng.setPreset === 'function') {
+    eng.setPreset('whole');
+  } else if (window.eng && typeof eng.setCam === 'function') {
+    eng.setCam(-3.0, 11.4, 14.8, -0.35, 0.45, 0.85);
   }
-  renderSidebar(true);
-  renderCoachStep(false);
-  await new Promise((r) => setTimeout(r, 60));
-  renderDock();
+  if (!_isEmbBoot) {
+    renderSidebar(true);
+    renderCoachStep(false);
+    await new Promise((r) => setTimeout(r, 60));
+    renderDock();
+  }
   await new Promise((r) => setTimeout(r, 60));
 
+  if (_isStaticEmbed) return;
   const es = new EventSource('/api/stream');
   es.addEventListener('init', (e) => {
     const hadDevs = stateMap.size > 0;
@@ -4666,6 +4931,10 @@ if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search
       if (window.eng && window.eng.setLabelsMode) window.eng.setLabelsMode(d.mode);
     } else if (d.type === 'TWIN_SET_LABELS' && d.mode) {
       if (window.eng && window.eng.setLabelsMode) window.eng.setLabelsMode(d.mode);
+    } else if (d.type === 'TWIN_RESET_CAM') {
+      if (window.eng && window.eng.setPreset) window.eng.setPreset('whole');
+    } else if (d.type === 'TWIN_RESIZE') {
+      if (window.eng && window.eng.resizeNow) window.eng.resizeNow();
     } else if (d.type === 'TWIN_SET_CAM' && d.preset) {
       if (window.eng && window.eng.setPreset) window.eng.setPreset(d.preset);
     } else if (d.type === 'TWIN_SET_AMBIENCE' && d.scene) {
@@ -4673,6 +4942,10 @@ if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search
       if (typeof sendCmd === 'function') sendCmd('scene_mode', { scene: d.scene });
     } else if (d.type === 'TWIN_SYNC_DEVICE' && d.device) {
       if (window.eng && window.eng.syncExternalDevice) window.eng.syncExternalDevice(d.device);
+    } else if (d.type === 'TWIN_SYNC_ALL' && Array.isArray(d.devices)) {
+      if (window.eng && window.eng.syncExternalDevice) {
+        d.devices.forEach(function(item) { window.eng.syncExternalDevice(item); });
+      }
     }
   });
   window.addEventListener('DOMContentLoaded', function() { setTimeout(window.syncTwinTopLabelBtn, 60); });
@@ -5847,11 +6120,25 @@ body.dark #mlrsHdrViewSeg {
 </script>
 
 <style id="twinEmbedFinalLock">
+  html.is-embed-mode,
+  html.is-embed-mode body {
+    touch-action: none !important;
+    overscroll-behavior: none !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    overflow: hidden !important;
+  }
   html.is-embed-mode body[data-mlrs-mob-view] #vp,
-  html.is-embed-mode #vp { display: block !important; width: 100vw !important; height: 100vh !important; min-height: 100vh !important; }
+  html.is-embed-mode #vp { display: block !important; width: 100vw !important; height: 100vh !important; min-height: 100vh !important; touch-action: none !important; overscroll-behavior: none !important; }
+  html.is-embed-mode #vp canvas { touch-action: none !important; user-select: none !important; -webkit-user-select: none !important; }
   html.is-embed-mode body[data-mlrs-mob-view] aside,
   html.is-embed-mode .app > aside,
-  html.is-embed-mode aside { display: none !important; }
+  html.is-embed-mode aside,
+  html.is-embed-mode #remDock,
+  html.is-embed-mode #remDock[data-mob-drawer],
+  html.is-embed-mode #remDock.mlrs-dock-compact,
+  html.is-embed-mode #gadgetPopCard,
+  html.is-embed-mode #popCard { display: none !important; }
 </style>
 </body>
 </html>

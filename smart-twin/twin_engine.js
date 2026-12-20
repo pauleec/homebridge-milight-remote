@@ -1338,10 +1338,21 @@ class SmartHomeTwinEngine extends EventEmitter {
     for (const rule of (this.routing.realRules || [])) {
       if (rule.enabled === false) continue;
       const rOk = (!rule.remoteHex || rule.remoteHex === '*' || String(rule.remoteHex).toUpperCase() === String(remoteHex).toUpperCase());
-      const zOk = (rule.zone === '*' || Number(rule.zone) === Number(z));
+      const isZA = Boolean(rule.zoneAgnostic || (rule.ruleSpec && rule.ruleSpec.zoneAgnostic));
+      const zOk = isZA || rule.zone === '*' || Number(rule.zone) === Number(z);
+      const arc = Number(rule.activeRoomCount || 0);
+      const modeBOk = !(arc >= 2 && rule.panelMode === 'room_switcher' && Number(z) > arc);
       const gAct = (gesture === 'double' || gesture === 'triple') ? `${act}_${gesture}` : act;
-      const aOk = (rule.control === '*' || rule.control === gAct || (gesture === 'single' && rule.control === act));
-      if (rOk && zOk && aOk) { this.executeSingleRealRule(rule, act, val, normPct); fired.push(rule.name || rule.id); }
+      const isDualLeft = Boolean(rule.dualSlider || (rule.ruleSpec && rule.ruleSpec.dualSlider));
+      const dualLeftOk = isDualLeft && ['kelvin', 'color_temp', 'saturation', 'sat_bar', 'left_slider'].includes(String(rule.control || '').toLowerCase()) && ['kelvin', 'color_temp', 'saturation'].includes(String(act || '').toLowerCase());
+      const aOk = (rule.control === '*' || rule.control === gAct || (gesture === 'single' && rule.control === act) || dualLeftOk);
+      if (rOk && zOk && modeBOk && aOk) {
+        const effNormPct = (act === 'hue' && val !== undefined && !isNaN(Number(val)))
+          ? Math.round((((Number(val) === 360 ? 360 : (Number(val) % 360)) / 360) * 100))
+          : normPct;
+        this.executeSingleRealRule(rule, act, val, effNormPct);
+        fired.push(rule.name || rule.id);
+      }
     }
     return fired;
   }
@@ -1510,8 +1521,28 @@ class SmartHomeTwinEngine extends EventEmitter {
       } else if (req.method === 'GET' && u.pathname === '/api/real_devices') {
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ devices: await this.listRealHomebridgeDevices(u.searchParams.get('sandboxes') === '1'), externalHomeKitLan: this.externalHomeKitLan || [] }));
       } else if (req.method === 'POST' && u.pathname === '/api/test_rule') {
-        const b = await readJson(); if (b && b.rule) this.executeSingleRealRule(b.rule, b.rule.control === '*' ? 'on' : (b.rule.control || 'on'), (b.rule.ruleSpec && typeof b.rule.ruleSpec.testPct === 'number') ? Math.round((b.rule.ruleSpec.testPct / 100) * 255) : 180);
-        res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" }); res.end(JSON.stringify({ ok: true }));
+        const b = await readJson();
+        if (!b || !b.rule) {
+          res.writeHead(400, { 'Content-Type': 'application/json', "Connection": "close" });
+          res.end(JSON.stringify({ ok: false, error: 'Missing rule payload' }));
+        } else {
+          const rs = b.rule.ruleSpec || {};
+          const direct = String(rs.blindDirectCmd || '').toLowerCase();
+          const hasFanB = (rs.fanTestBucket !== undefined && rs.fanTestBucket !== null);
+          const fanN = Math.max(2, Math.min(12, Number((rs.fanConfig && rs.fanConfig.speedCount) || rs.fanSpeedCount || 6) || 6));
+          const effCtrl = direct === 'up' ? 'on' : (direct === 'down' ? 'off' : (direct === 'stop' ? 'stop' : (b.rule.control === '*' ? 'on' : (b.rule.control || 'on'))));
+          const effPct = hasFanB
+            ? (Number(rs.fanTestBucket) <= 0 ? 0 : Math.round((Number(rs.fanTestBucket) * 100) / fanN))
+            : ((typeof rs.blindTargetPct === 'number') ? rs.blindTargetPct : ((typeof rs.testPct === 'number') ? rs.testPct : null));
+          const rawVal = direct === 'up' ? 255 : (direct === 'down' ? 0 : (effPct !== null ? Math.round((effPct / 100) * 255) : 180));
+          this.executeSingleRealRule(b.rule, effCtrl, rawVal, effPct !== null ? effPct : undefined);
+          const tName = (b.rule.hapTarget && b.rule.hapTarget.name) || rs.deviceName || b.rule.entity_id || 'target';
+          const svc = hasFanB
+            ? (Number(rs.fanTestBucket) <= 0 ? (`HAP fan.turn_off → ${tName}`) : (`HAP fan.set_percentage(${effPct}%) → ${tName}`))
+            : (direct ? (`HAP cover.${direct} → ${tName}`) : (effPct !== null ? (`HAP TargetPosition(${effPct}%) → ${tName}`) : (`HAP ${effCtrl} → ${tName}`)));
+          res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close" });
+          res.end(JSON.stringify({ ok: true, service: svc, pct: effPct }));
+        }
       } else if (req.method === 'GET' && (u.pathname === '/miboxer_catalog.js' || u.pathname === '/remote_studio.js')) {
         const jsFile = path.join(__dirname, u.pathname.slice(1));
         fs.readFile(jsFile, 'utf8', (err, jsTxt) => {
