@@ -243,8 +243,14 @@ class MiLightStudioHubPlatform {
     this.mqtt.subscribe(this.config.registryTopic || 'milight/remotes_registry/#');
     if (this.exposeLights) {
       this.mqtt.subscribe('milight/state/#');
+      this.mqtt.subscribe('milight/studio/groups_sync');
     }
     this.mqtt.on('message', (topic, payload, isRetained) => {
+      if (topic === 'milight/studio/groups_sync' && !isRetained && this.exposeLights) {
+        this._forcePruneCustomGroupsOnce = true;
+        this._syncHubLights().catch((e) => this.log.debug(`[Mi-Light Studio Hub] Hot group sync skipped: ${e.message}`));
+        return;
+      }
       if (topic.startsWith('milight/remotes_registry/')) {
         this._handleRegistry(payload);
       } else if (this.exposeLights && topic.startsWith('milight/state/')) {
@@ -490,12 +496,16 @@ class MiLightStudioHubPlatform {
     if (!activeUuids || activeUuids.size === 0) return;
     this._missingUuidStrikes = this._missingUuidStrikes || new Map();
     for (const u of activeUuids) this._missingUuidStrikes.delete(u);
+    const forceCustom = Boolean(this._forcePruneCustomGroupsOnce);
+    this._forcePruneCustomGroupsOnce = false;
+    this._forcePruneCustomGroupsActive = forceCustom;
     for (const [uuid, acc] of Array.from(this.accessories.entries())) {
       const sn = acc.getService(this.api.hap.Service.AccessoryInformation)?.getCharacteristic(this.api.hap.Characteristic.SerialNumber)?.value || '';
       if ((String(sn).startsWith('MLS-') || String(sn).startsWith('MLSG-')) && !activeUuids.has(uuid)) {
+        const isCustomGrpAcc = String(sn).startsWith('MLSG-CUSTOM-');
         const strikes = (this._missingUuidStrikes.get(uuid) || 0) + 1;
         this._missingUuidStrikes.set(uuid, strikes);
-        if (strikes < 5) continue; // Require 5 consecutive full syncs (~5 min) missing before ever removing an aid!
+        if (!(isCustomGrpAcc && this._forcePruneCustomGroupsActive) && strikes < 5) continue;
         this._missingUuidStrikes.delete(uuid);
         for (const [gk, ge] of Array.from(this.lightGroupMap.entries())) {
           if (ge.uuid === uuid) this.lightGroupMap.delete(gk);
@@ -620,7 +630,7 @@ class MiLightStudioHubPlatform {
 
     if (caps.ct) {
       const ctChar = svc.getCharacteristic(C.ColorTemperature);
-      ctChar.setProps({ minValue: 140, maxValue: 500 });
+      ctChar.setProps({ minValue: 153, maxValue: 370 });
       if (ctChar.value === undefined || ctChar.value === null || ctChar.value < 153) {
         ctChar.updateValue(clampNum(entry.state.ct || 250, 153, 370));
       }
@@ -677,6 +687,7 @@ class MiLightStudioHubPlatform {
 
     // Priority 1: CCT-only bulb ColorTemperature write
     if (hasCtWrite && entry.caps.ct) {
+      p.ct = clampNum(Math.round(Number(p.ct) || 250), 153, 370);
       entry.state.ct = p.ct;
       entry.state.sat = 0;
       entry.state.colorMode = 'ct';
@@ -729,15 +740,18 @@ class MiLightStudioHubPlatform {
           } catch (_) {}
         }
 
+        entry.ignoreInboundUntil = Date.now() + 3500;
         if (cmdObj.color_temp !== undefined) {
+          cmdObj.color_temp = clampNum(Math.round(Number(cmdObj.color_temp) || 250), 153, 370);
           if (curMode !== 'color_temp') {
             const whiteStep = { state: 'ON', command: 'set_white' };
             if (cmdObj.level !== undefined) whiteStep.level = cmdObj.level;
             await httpJsonRequest(url, 'PUT', whiteStep, 3500);
-            await new Promise((r) => setTimeout(r, 560));
+            await new Promise((r) => setTimeout(r, 300));
           }
           await httpJsonRequest(url, 'PUT', cmdObj, 3500);
-          await new Promise((r) => setTimeout(r, 550));
+          entry.ignoreInboundUntil = Date.now() + 2500;
+          await new Promise((r) => setTimeout(r, 220));
         } else if (cmdObj.hue !== undefined || cmdObj.saturation !== undefined) {
           if (curMode === 'color_temp' && cmdObj.hue !== undefined && cmdObj.saturation !== undefined) {
             const hueStep = { state: 'ON', hue: cmdObj.hue };
@@ -813,21 +827,59 @@ class MiLightStudioHubPlatform {
       }
     }
 
-    // 3. User-Created Custom Groups from Web2 (`+ Group`, e.g., "Downstairs Lights")
+    // 3. User-Created Custom Composed Groups (supports Nested `group:<id>` DAGs + Hybrid `hap:<id>` lights!)
     const customGroups = (houseOrg && Array.isArray(houseOrg.custom_groups)) ? houseOrg.custom_groups : [];
+    const flattenCgKeys = (grpObj, visitedSet) => {
+      const seen = visitedSet || new Set();
+      const gidLow = String((grpObj && grpObj.id) || (grpObj && grpObj.name) || '').trim().toLowerCase();
+      if (gidLow) {
+        if (seen.has(gidLow)) return [];
+        seen.add(gidLow);
+      }
+      const out = [];
+      const added = new Set();
+      const raws = (grpObj && Array.isArray(grpObj.member_keys)) ? grpObj.member_keys : [];
+      for (const mk of raws) {
+        const s = String(mk || '').trim();
+        if (!s) continue;
+        if (s.toLowerCase().startsWith('group:')) {
+          const ref = s.slice(6).trim().toLowerCase();
+          const child = customGroups.find((g) => g && (String(g.id || '').trim().toLowerCase() === ref || String(g.name || '').trim().toLowerCase() === ref));
+          if (child) {
+            for (const ck of flattenCgKeys(child, new Set(seen))) {
+              if (!added.has(ck)) { added.add(ck); out.push(ck); }
+            }
+          }
+        } else if (!added.has(s)) {
+          added.add(s);
+          out.push(s);
+        }
+      }
+      return out;
+    };
+
     for (const cg of customGroups) {
       if (isReservedVoiceAllLights(cg, this.config || {})) continue;
       if (!cg || !cg.id || !cg.name || !Array.isArray(cg.member_keys)) continue;
-      const mSet = new Set(cg.member_keys.map((k) => String(k)));
+      // Skip duplicate auto-injected Indoor Lights / All Lights if Section 1 & 2 already built them cleanly
+      const nmLow = String(cg.name || '').trim().toLowerCase();
+      if ((cg.id === 'sync_all_lights' || nmLow === 'all lights') && groups.some((g) => g.key === 'group:all')) continue;
+      if ((cg.id === 'sync_indoor_lights' || nmLow === 'indoor lights') && groups.some((g) => g.key === 'group:area:indoor')) continue;
+
+      const flatKeys = flattenCgKeys(cg);
+      const mSet = new Set(flatKeys);
+      const hapTargets = flatKeys.filter((k) => k.toLowerCase().startsWith('hap:')).map((k) => k.slice(4));
       const cgMembers = zones.filter((z) => mSet.has(z.webKey) || mSet.has(z.key));
-      if (cgMembers.length >= 1) {
+
+      if (cgMembers.length >= 1 || hapTargets.length >= 1) {
         const cleanTitle = safeGroupName(cg.name);
         if (cleanTitle) {
           groups.push({
             key: `group:custom:${cg.id}`,
             serialId: `CUSTOM-${String(cg.id).toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`,
             alias: cleanTitle,
-            members: cgMembers
+            members: cgMembers,
+            hapTargets
           });
         }
       }
@@ -892,6 +944,7 @@ class MiLightStudioHubPlatform {
     } else {
       entry.alias = g.alias;
       entry.members = g.members;
+    entry.hapTargets = Array.isArray(g.hapTargets) ? g.hapTargets : [];
       entry.acc = acc;
       entry.svc = svc;
       entry.caps = caps;
@@ -913,6 +966,25 @@ class MiLightStudioHubPlatform {
 
   async _sendHubGroupBatchCommand(groupEntry, cmdObj) {
     const members = Array.isArray(groupEntry.members) ? groupEntry.members : [];
+    const hapTargets = Array.isArray(groupEntry.hapTargets) ? groupEntry.hapTargets : [];
+    if (members.length === 0 && hapTargets.length === 0) return;
+
+    if (hapTargets.length > 0) {
+      const twinPort = Number((this.config && this.config.twinPort) || 8588);
+      const isOnCmd = String(cmdObj.state || cmdObj.status || 'ON').toUpperCase() !== 'OFF';
+      for (const hk of hapTargets) {
+        const parts = String(hk).split(':');
+        const aid = Number(parts[0]) || undefined;
+        httpJsonRequest(`http://127.0.0.1:${twinPort}/api/test_rule`, 'POST', {
+          hapTarget: { key: hk, aid },
+          action: isOnCmd ? 'on' : 'off',
+          brightness: cmdObj.level,
+          hue: cmdObj.hue,
+          saturation: cmdObj.saturation,
+          color_temp: cmdObj.color_temp
+        }, 1800).catch(() => {});
+      }
+    }
     if (members.length === 0) return;
 
     const C = this.api.hap.Characteristic;
@@ -978,13 +1050,22 @@ class MiLightStudioHubPlatform {
 
       for (let i = 0; i < remMembers.length; i++) {
         const m = remMembers[i];
+        const zEnt = this.lightZoneMap.get(m.key);
         try {
+          if (isTurningOn && cmdObj.color_temp !== undefined && (!zEnt || zEnt.state.colorMode !== 'ct')) {
+            await httpJsonRequest(`${this.hubUrl}/gateways/${m.hex}/${m.remoteType}/${m.groupId}`, 'PUT', { state: 'ON', command: 'set_white' }, 3500);
+            await new Promise((r) => setTimeout(r, 250));
+            if (zEnt) { zEnt.state.colorMode = 'ct'; zEnt.state.sat = 0; }
+          }
           await httpJsonRequest(`${this.hubUrl}/gateways/${m.hex}/${m.remoteType}/${m.groupId}?fmt=normalized`, 'PUT', normUpdate, 3500);
+          if (zEnt && isTurningOn && cmdObj.color_temp !== undefined) {
+            zEnt.state.ct = clampNum(Math.round(Number(cmdObj.color_temp)), 153, 370);
+          }
         } catch (e) {
           this.log.warn(`[Mi-Light Studio Hub] Group member command failed on "${m.alias}": ${e.message}`);
         }
         if (i < remMembers.length - 1) {
-          await new Promise((r) => setTimeout(r, 55));
+          await new Promise((r) => setTimeout(r, 85));
         }
       }
     }

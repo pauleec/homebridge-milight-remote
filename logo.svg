@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="MiBOXER">
+  <rect x="4" y="24" width="120" height="80" rx="20" ry="20" fill="#ffffff" stroke="#cbd5e1" stroke-width="4"/>
+  <text x="64" y="73" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-weight="900" font-size="25" letter-spacing="0.3">
+    <tspan fill="#e11d48">Mi</tspan><tspan fill="#0f172a">BOXER</tspan>
+  </text>
+</svg>
