@@ -540,14 +540,16 @@ class SmartHomeTwinEngine extends EventEmitter {
     const underSvg = underEl.querySelector('svg');
     if (!stageEl || !overSvg) return;
     let vbX = 0, vbY = 0, vbW = 0, vbH = 0;
-    try {
-      const bb = overSvg.getBBox();
-      if (bb && bb.width > 10 && bb.height > 10) {
-        const pad = 4;
-        vbX = bb.x - pad; vbY = bb.y - pad;
-        vbW = bb.width + pad * 2; vbH = bb.height + pad * 2;
-      }
-    } catch (_) {}
+    if (overSvg.isConnected && (typeof overSvg.getClientRects !== 'function' || overSvg.getClientRects().length > 0)) {
+      try {
+        const bb = overSvg.getBBox();
+        if (bb && bb.width > 10 && bb.height > 10) {
+          const pad = 4;
+          vbX = bb.x - pad; vbY = bb.y - pad;
+          vbW = bb.width + pad * 2; vbH = bb.height + pad * 2;
+        }
+      } catch (_) {}
+    }
     if (!vbW || !vbH) {
       const parts = String(overSvg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
       if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
@@ -2020,7 +2022,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
           const ext = path.extname(safeName).toLowerCase();
           const mime = ext === '.glb' ? 'model/gltf-binary' : (ext === '.json' ? 'application/json' : 'application/javascript; charset=utf-8');
-          res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': ext === '.json' ? 'no-cache' : 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' });
+          res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': (ext === '.json' || ext === '.js' || ext === '.html') ? 'no-cache' : 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' });
           fs.createReadStream(fp).pipe(res);
           return;
         }
