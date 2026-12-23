@@ -1566,6 +1566,7 @@ function createIsometric25DFallback3D(opts) {
     lounge:  { yaw: 0.42, zoom: 1.42, panX: -1.8, panZ: -1.1, topPlan: false, focus: 'Living Room' },
     suite:   { yaw: 0.78, zoom: 1.42, panX: 1.9,  panZ: -1.1, topPlan: false, focus: 'Master Suite' },
     kitchen: { yaw: 0.35, zoom: 1.40, panX: -1.6, panZ: 1.4,  topPlan: false, focus: 'Kitchen & Study' },
+    patio:   { yaw: 0.45, zoom: 1.08, panX: 1.8,  panZ: 4.8,  topPlan: false, focus: 'Patio & Exterior' },
     top:     { yaw: 0.0,  zoom: 1.06, panX: 0,    panZ: 0.2,  topPlan: true,  focus: null },
   };
 
@@ -3486,6 +3487,7 @@ function createCutawaySmartHome3D(opts) {
         lounge:  [-3.8, 8.2, 6.8, -3.5, 0.5, -0.8],
         suite:   [-5.2, 8.4, 2.8, -4.8, 0.5, -3.4],
         kitchen: [2.4, 8.4, 6.4, 1.5, 0.5, -0.6],
+        patio:   isPortrait ? [2.6, 11.4, 16.6, 2.0, 1.5, 6.0] : [2.4, 9.8, 14.8, 2.0, 1.5, 5.8],
         top:     [0.01, 20.5, 1.4, -0.3, 0.2, 0.8],
       };
       const c = m[presetKey] || m.whole;
@@ -5461,7 +5463,7 @@ if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search
     } else if (d.type === 'TWIN_SET_REMOTE_FOCUS') {
       window.__remoteFocus = d.active ? { active: true, room: d.room || 'all', deviceIds: Array.isArray(d.deviceIds) ? d.deviceIds.slice() : [] } : null;
       if (d.active && d.room && d.room !== 'all' && window.eng && window.eng.setPreset) {
-        const presetMap = { master: 'suite', suite: 'suite', lounge: 'lounge', kitchen: 'kitchen', patio: 'kitchen' };
+        const presetMap = { master: 'suite', suite: 'suite', lounge: 'lounge', kitchen: 'kitchen', patio: 'patio' };
         window.eng.setPreset(presetMap[d.room] || d.room);
       } else if (!d.active && window.eng && window.eng.setPreset) {
         window.eng.setPreset('whole');

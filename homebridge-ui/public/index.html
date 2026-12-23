@@ -7366,6 +7366,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         onFocusedModeChange: function(isFocused) {
           var t3 = document.getElementById('tab_3d');
           if (t3) t3.setAttribute('data-3d-focused-mode', isFocused ? '1' : '0');
+          var cam = document.getElementById('hb3dCameraBar');
+          var seg = document.getElementById('hb3dMobSegBar');
+          var dk = document.getElementById('hb3dRoomDeck');
+          if (cam) cam.style.display = isFocused ? 'none' : '';
+          if (seg) seg.style.display = isFocused ? 'none' : '';
+          if (dk) dk.style.display = isFocused ? 'none' : '';
         },
         onSendTo3d: function(msg) { postToTwin(msg); },
         onSendLiveRf: async function(entry, act, val, z) {
@@ -7552,6 +7558,12 @@ window.addEventListener('DOMContentLoaded', initUi);
               onFocusedModeChange: function(isFocused) {
           var t3 = document.getElementById('tab_3d');
           if (t3) t3.setAttribute('data-3d-focused-mode', isFocused ? '1' : '0');
+          var cam = document.getElementById('hb3dCameraBar');
+          var seg = document.getElementById('hb3dMobSegBar');
+          var dk = document.getElementById('hb3dRoomDeck');
+          if (cam) cam.style.display = isFocused ? 'none' : '';
+          if (seg) seg.style.display = isFocused ? 'none' : '';
+          if (dk) dk.style.display = isFocused ? 'none' : '';
         },
         onSendTo3d: function(msg) { postToTwin(msg); }
             });
