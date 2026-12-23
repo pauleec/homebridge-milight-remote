@@ -270,6 +270,7 @@ class SmartHomeTwinEngine extends EventEmitter {
     <div class="layer" id="overLayer"></div>
   </div>
   <a class="order-cta" id="twinOrderCta" data-twin-order-cta="1" href="#"></a>
+  <div id="twinActionHudHost" style="width:100%;max-width:540px;flex-shrink:0"></div>
   <div class="foot" id="statusBar">Tap any button or slide to control live</div>
 </div>
 <script>
@@ -386,6 +387,10 @@ class SmartHomeTwinEngine extends EventEmitter {
   const overEl = document.getElementById('overLayer');
   const stBar = document.getElementById('statusBar');
   const tb = document.getElementById('twinToolbar');
+  const cueEng = () => window.MiBoxerCueEngine || (Cat && Cat.MiBoxerCueEngine) || null;
+  const hudHost = document.getElementById('twinActionHudHost');
+  const actionHud = (hudHost && cueEng() && cueEng().createActionHud) ? cueEng().createActionHud(hudHost, { isZh: () => twLang === 'zh', dark: true, showProfileBtn: false }) : null;
+  let prevTempModeOn = false;
   const vsmBadge = document.createElement('div');
   vsmBadge.style.cssText = 'display:flex;gap:6px;justify-content:center;align-items:center;margin:4px 0;flex-wrap:wrap;';
   vsmBadge.innerHTML = '<span data-vsm-mode-pill="1" style="display:none;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(37,99,235,.22);color:#e0f2fe;border:1px solid rgba(96,165,250,.45)"></span><span data-vsm-timer="1" style="display:none;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(14,116,144,.28);color:#bae6fd;border:1px solid rgba(125,211,252,.5)"></span>';
@@ -414,12 +419,25 @@ class SmartHomeTwinEngine extends EventEmitter {
           tm.style.display = st.countdownSec > 0 ? 'inline-flex' : 'none';
           if (st.countdownSec > 0) tm.textContent = '60S OFF: ' + st.countdownSec + 's';
         }
+        if (actionHud && st) {
+          if (st.tempMode) {
+            prevTempModeOn = true;
+            const rem = Math.max(400, (st.tempMode.expiresAt || (Date.now() + 3000)) - Date.now());
+            actionHud.startCountdown(rem, twLang === 'zh' ? st.tempMode.labelZh : st.tempMode.label, twLang === 'zh' ? st.tempMode.revertLabelZh : st.tempMode.revertLabel);
+          } else if (prevTempModeOn) {
+            prevTempModeOn = false;
+            actionHud.clearCountdown(twT('↩ Default Brightness Mode', '↩ 默认亮度模式'));
+          }
+        }
       }
     }) : null;
   }
   let vsm = makeVsm(activeModelId);
+  let rotCtrl = null;
   window.__twinVsm = vsm;
+  window.__twinRotary = null;
   function renderStage() {
+    if (rotCtrl && typeof rotCtrl.destroy === 'function') { try { rotCtrl.destroy(); } catch (_) {} rotCtrl = null; window.__twinRotary = null; }
     document.body.classList.toggle('night', night);
     if (!Cat || !Cat.renderModelSvg) { overEl.innerHTML = '<div>Catalog unavailable</div>'; return; }
     if (isSt && peel > 0) {
@@ -437,40 +455,82 @@ class SmartHomeTwinEngine extends EventEmitter {
       touchZones: isSt ? (REM.touchZones || REM.touch_zones) : null,
       luminousPreview: isSt && night
     });
-    if (vsm) vsm.setSvgEl(overEl.querySelector('svg'));
+    const overSvg = overEl.querySelector('svg');
+    if (vsm) vsm.setSvgEl(overSvg);
+    if (overSvg && Cat && typeof Cat.attachCircularRotaryTwist === 'function' && /K0|K1|K2|K3|K5|K6|FUT087/i.test(String(activeModelId || ''))) {
+      rotCtrl = Cat.attachCircularRotaryTwist(overSvg, {
+        modelId: activeModelId,
+        vsm,
+        actionHud,
+        onStep: (dir, deg) => {
+          const ce = cueEng(); if (ce) ce.unlock();
+          if (!vsm) return;
+          const res = vsm.press('rotary_step', dir, activeZone, { dialAngleDeg: deg });
+          const stNow = vsm.getState ? vsm.getState() : null;
+          const lbl = (res && res.ledText)
+            ? (activeModelId + ' · ' + res.ledText)
+            : (res && res.action === 'kelvin' ? ('🎡 CCT ' + (res.kelvin || (2700 + Math.round((res.value || 0) * 38))) + 'K') : ('○↻ Brightness ' + (res && res.value !== undefined ? res.value : 0) + '%'));
+          if (stBar) stBar.textContent = (res && res.emitRf ? '● ' : '◉ ') + lbl;
+          if (actionHud && !(stNow && stNow.tempMode)) actionHud.show(lbl);
+          if (res && res.emitRf) sendAct(res.action, res.value, res.groupId !== undefined ? res.groupId : activeZone);
+        }
+      });
+      window.__twinRotary = rotCtrl;
+    }
     overEl.querySelectorAll('[data-zone]').forEach(el => {
       el.style.cursor = 'pointer';
       el.onclick = () => {
+        if (overSvg && overSvg.getAttribute('data-rotary-suppress-click') === '1') return;
+        const ce = cueEng(); if (ce) ce.unlock();
         activeZone = Number(el.getAttribute('data-zone')) || 1;
         if (vsm) vsm.press('zone_' + activeZone, activeZone, activeZone);
+        if (actionHud) actionHud.show('🔘 Zone ' + activeZone + ' Armed · ' + activeModelId);
         renderStage();
       };
     });
-    overEl.querySelectorAll('[data-action],[data-pad-key]').forEach(el => {
+    let lastTapMs = 0, lastTapAct = '';
+    overEl.querySelectorAll('[data-act],[data-action],[data-pad-key]').forEach(el => {
+      if (el.hasAttribute('data-zone')) return;
       el.style.cursor = 'pointer';
-      let ht = null, held = false;
+      let ht = null, ct = null, held = false;
       el.onpointerdown = (ev) => {
+        const ce = cueEng(); if (ce) ce.unlock();
         pulseFeedback(ev);
         held = false;
+        ct = setTimeout(() => { if (overSvg && overSvg.getAttribute('data-rotary-twisting') === '1') return; if (ce) ce.play('button_hold_charge'); }, 160);
         ht = setTimeout(() => {
+          if (overSvg && (overSvg.getAttribute('data-rotary-twisting') === '1' || overSvg.getAttribute('data-rotary-suppress-click') === '1')) return;
           held = true;
-          const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || 'on';
+          const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || el.getAttribute('data-act') || 'on';
+          if (ce) ce.play('button_hold_latch');
           if (vsm) {
-            const r = vsm.press(act, el.getAttribute('data-val'), activeZone, { hold: true });
+            const r = vsm.press(act, el.getAttribute('data-val'), activeZone, { hold: true, suppressCue: true });
             if (r && !r.emitRf) stBar.textContent = '◉ Local: ' + (r.reason || r.ringMode || '0 RF');
           } else sendAct(act + '_hold', undefined, activeZone);
+          if (actionHud && !(vsm && vsm.getState && vsm.getState().tempMode)) actionHud.show('⏱️ Hold Latched · ' + act);
         }, 600);
       };
-      const clearH = () => { if (ht) { clearTimeout(ht); ht = null; } };
+      const clearH = () => { if (ct) { clearTimeout(ct); ct = null; } if (ht) { clearTimeout(ht); ht = null; } };
       el.onpointerup = clearH; el.onpointercancel = clearH; el.onpointerleave = clearH;
       el.onclick = () => {
+        if (overSvg && overSvg.getAttribute('data-rotary-suppress-click') === '1') return;
         if (held) { held = false; return; }
-        const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || 'on';
+        const ce = cueEng();
+        const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || el.getAttribute('data-act') || 'on';
         const val = el.getAttribute('data-val');
+        const nowT = Date.now();
+        const isDbl = (act === lastTapAct && (nowT - lastTapMs) < 360);
+        lastTapMs = nowT; lastTapAct = act;
+        if (isDbl && ce) ce.play('button_double_push');
+        else if (ce && /^(brightness|kelvin|saturation|color_temp|level)$/i.test(act)) ce.play('slider_scrub_tick', { valuePct: val !== null ? Number(val) : 50 });
+        else if (ce && /^hue$/i.test(act)) ce.play('wheel_hue_tick', { hueDeg: val !== null ? Number(val) : 180 });
         if (vsm) {
-          const r = vsm.press(act, val !== null ? Number(val) : undefined, activeZone);
+          const r = vsm.press(act, val !== null ? Number(val) : undefined, activeZone, { suppressCue: isDbl });
           if (r && !r.emitRf) stBar.textContent = '◉ Local: ' + (r.reason || r.ringMode || '0 RF');
         } else sendAct(act, val !== null ? Number(val) : undefined, activeZone);
+        if (actionHud && !(vsm && vsm.getState && vsm.getState().tempMode)) {
+          actionHud.show(isDbl ? ('👆👆 2× Push · ' + act) : ('👆 ' + act + (val !== null ? (' ' + val) : '')));
+        }
       };
     });
   }
@@ -520,6 +580,16 @@ class SmartHomeTwinEngine extends EventEmitter {
     const hdrActs = document.getElementById('hdrActs');
     if (hdrActs) {
       hdrActs.querySelectorAll('.tw-hdr-btn').forEach(x => x.remove());
+      const ceB = cueEng();
+      if (ceB) {
+        const bc = document.createElement('button');
+        bc.type = 'button'; bc.className = 'btn tw-hdr-btn';
+        bc.setAttribute('data-cue-profile-btn', '1'); bc.setAttribute('data-cue-compact', '1');
+        bc.textContent = ceB.getProfileMeta(undefined, twLang === 'zh').icon;
+        bc.title = twT('Sound & Haptics', '触感音效与震动');
+        bc.onclick = () => ceB.openAuditionPopover(bc, { isZh: () => twLang === 'zh' });
+        hdrActs.appendChild(bc);
+      }
       const bl = document.createElement('button');
       bl.type = 'button'; bl.id = 'twinLangBtn'; bl.setAttribute('data-twin-lang-btn', '1');
       bl.className = 'btn tw-hdr-btn'; bl.textContent = twLang === 'zh' ? 'EN' : '中文';
