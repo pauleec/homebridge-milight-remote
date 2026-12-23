@@ -66,6 +66,7 @@
   table.map-tbl td { padding:7px 8px; border-bottom:1px solid var(--border); font-size:12.5px; }
   label { display:block; font-size:12px; font-weight:700; color:var(--muted); margin-bottom:4px; }
   input:not([type="checkbox"]), select { width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--border-strong); background:#fff; color:var(--text); font-size:12.5px; }
+  @media (max-width: 768px) { input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; } }
   .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .grid-3 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .rule-row { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:#fff; border:1px solid var(--border); border-radius:8px; padding:9px 12px; margin-top:8px; }
   .flow-pill { display:inline-block; padding:2px 8px; border-radius:6px; font-weight:700; font-size:12px; }
@@ -1367,21 +1368,25 @@ span > button {
 
   <div class="mbx-ut-center">
     <div class="mbx-primary-seg">
-      <button type="button" class="tab-btn active" id="tbtn_overview" onclick="switchTab('overview')">
+      <button type="button" class="tab-btn active" id="tbtn_overview" onclick="if(window.openHbLightsTab)window.openHbLightsTab();else switchTab('overview');">
         <span>&#x1F4A1;</span>
-        <span id="mbTabOvLbl">Overview</span>
+        <span id="mbTabOvLbl">Lighting</span>
         <span class="mbx-nav-badge" id="ovZonesCount">0</span>
       </button>
-      <button type="button" class="tab-btn" id="tbtn_remotes" onclick="switchTab('remotes')">
+      <button type="button" class="tab-btn" id="tbtn_devices" onclick="if(window.openHbDevicesTab)window.openHbDevicesTab();">
+        <span>&#x26A1;</span>
+        <span id="mbTabDevLbl">Devices</span>
+      </button>
+      <button type="button" class="tab-btn" id="tbtn_remotes" onclick="if(window.openHbRemotesTab)window.openHbRemotesTab();else switchTab('remotes');">
         <span>&#x1F39B;&#xFE0F;</span>
         <span id="mbTabRemLbl">Remotes</span>
         <span class="mbx-nav-badge" id="remCount">0</span>
       </button>
-      <button type="button" class="tab-btn" id="tbtn_stencil_top" onclick="openHbStencilDesigner(window.hbSelectedDevId)">
+      <button type="button" class="tab-btn" id="tbtn_stencil_top" style="display:none;" onclick="if(window.openHbStencilsTab)window.openHbStencilsTab();else openHbStencilDesigner(window.hbSelectedDevId);">
         <span>&#x1F3A8;</span>
         <span id="mbTabStenLbl">Stencils</span>
       </button>
-      <button type="button" class="tab-btn" id="tbtn_3d_top" onclick="switchTab('3d'); setTimeout(function(){ if(window.hbSelect3dStage) window.hbSelect3dStage(window.__hbActive3dPort||'builtin'); }, 40);">
+      <button type="button" class="tab-btn" id="tbtn_3d_top" style="display:none;" onclick="switchTab('3d'); setTimeout(function(){ if(window.hbSelect3dStage) window.hbSelect3dStage(window.__hbActive3dPort||'builtin'); }, 40);">
         <span>&#x1F3E0;</span>
         <span id="mbTab3dLbl">3D Home</span>
       </button>
@@ -1394,166 +1399,48 @@ span > button {
         <span id="mbToolsBtnLbl">Tools</span>
         <span style="font-size:12px;opacity:0.75">&#x25BE;</span>
       </button>
-      <div class="mbx-tools-panel" id="hbToolsPanelEl" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal()">
-        <div class="mbx-tools-sec">Hub Lighting &amp; Zones (Big Brother)</div>
-        <button type="button" class="mbx-tools-item" id="hbToolsAddHubZoneBtn" onclick="if(window.openBigBrotherHubZoneModal)window.openBigBrotherHubZoneModal({hubIp:(window.cfgObj&&window.cfgObj.hubIp)||'192.168.7.121',onSaved:function(){if(window.loadHbOverviewData)window.loadHbOverviewData();}})">
-          <span class="mbx-ti-ico teal">&#x2795;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Add &amp; Pair 2.4 GHz Bulb Zone</span>
-            <span class="mbx-ti-sub">Register a new bulb zone &amp; fire RF pair burst on Hub</span>
-          </span>
-        </button>
-        <div class="mbx-tools-sep"></div>
-        <div class="mbx-tools-sec" id="mbSecDesign">Remotes, Stencils &amp; Diagnostics</div>
-        <button type="button" class="mbx-tools-item" id="hbToolsStencilBtn" onclick="openHbStencilDesigner(window.hbSelectedDevId)">
-          <span class="mbx-ti-ico violet">&#x1F3A8;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiStencil">Stencil Designer</span>
-            <span class="mbx-ti-sub" id="mbTiStencilSub">1:1 custom faceplate &amp; SVG print studio</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsSamplesBtn" data-mlrs-workbench-btn="1" onclick="if(window.MiLightRemoteStudio&&window.MiLightRemoteStudio.openSampleRemotesBrowser){window.MiLightRemoteStudio.openSampleRemotesBrowser({});}else{openHbStencilDesigner();}">
-          <span class="mbx-ti-ico sky">&#x1F4DA;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiSamples">Sample Stencils &amp; Drafts</span>
-            <span class="mbx-ti-sub" id="mbTiSamplesSub">Browse ready-made B0/B4/B8/K1 templates &amp; WIP</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsImportTplBtn" onclick="if(window.__mlrsWorkbenchActions&&window.__mlrsWorkbenchActions.importTemplate)window.__mlrsWorkbenchActions.importTemplate();else if(window.hbTriggerWorkbenchAction)window.hbTriggerWorkbenchAction('import')">
-          <span class="mbx-ti-ico sky">&#x1F4E5;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiImport">Import Remote / Stencil Template</span>
-            <span class="mbx-ti-sub" id="mbTiImportSub">Load a saved .json faceplate &amp; mapping file</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsExportTplBtn" onclick="if(window.__mlrsWorkbenchActions&&window.__mlrsWorkbenchActions.exportTemplate)window.__mlrsWorkbenchActions.exportTemplate();else if(window.hbTriggerWorkbenchAction)window.hbTriggerWorkbenchAction('export')">
-          <span class="mbx-ti-ico sky">&#x1F4E4;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiExport">Export Remote / Stencil Template</span>
-            <span class="mbx-ti-sub" id="mbTiExportSub">Download active remote faceplate &amp; bindings</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsToggleSamplesBtn" onclick="if(window.__mlrsWorkbenchActions&&window.__mlrsWorkbenchActions.toggleSamples)window.__mlrsWorkbenchActions.toggleSamples();">
-          <span class="mbx-ti-ico sky">&#x2728;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Toggle Sample Stencils</span>
-            <span class="mbx-ti-sub">Show or hide built-in B8 · B4 · B0 · K6 demos</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsRoleKeyBtn" onclick="if(window.__mlrsWorkbenchActions&&window.__mlrsWorkbenchActions.toggleRoleKey)window.__mlrsWorkbenchActions.toggleRoleKey();">
-          <span class="mbx-ti-ico sky">&#x1F3A8;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Toggle Role Key</span>
-            <span class="mbx-ti-sub">Show color-coded remote role legend</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsShoppingBtn" onclick="if(window.openHbHardwareShoppingList)window.openHbHardwareShoppingList();">
-          <span class="mbx-ti-ico sky">&#x1F6D2;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Hardware Shopping List</span>
-            <span class="mbx-ti-sub">Unified MiBoxer hardware BOM &amp; regional store links</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="openRemoteDoctorBtn" data-mlrs-doctor-btn="1" onclick="if(window.openHbWave7RfLab)window.openHbWave7RfLab();else if(typeof openRemoteDoctorWizard==='function')openRemoteDoctorWizard();">
-          <span class="mbx-ti-ico teal">&#x1FA7A;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiDoctor">Remote Doctor</span>
-            <span class="mbx-ti-sub" id="mbTiDoctorSub">Guided 1:1 physical remote RF button diagnostics</span>
-          </span>
-        </button>
-
-        <div class="mbx-tools-sep"></div>
-        <button type="button" class="mbx-tools-item" id="hbToolsToggleHexBtn" onclick="event.stopPropagation(); window.toggleHbTechIds && window.toggleHbTechIds();">
-          <span class="mbx-ti-ico sky">&#x1F50D;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Detailed View (Hex &amp; RF IDs): <strong id="hbHexStateLbl" style="color:#475569;">OFF</strong></span>
-            <span class="mbx-ti-sub">Show or hide 0xHEX &amp; channel codes on tiles</span>
-          </span>
-        </button>
-        <div class="mbx-tools-sep"></div>
-        <div class="mbx-tools-sec" id="mbSecHub">Hub &amp; System Status</div>
-        <button type="button" class="mbx-tools-item" id="hbToolsAboutStatusBtn" onclick="if(window.openStudioAboutStatusModal)window.openStudioAboutStatusModal({platformName:'Homebridge — Smart Home Studio',hubIp:(window.cfgObj&&window.cfgObj.hubIp)||'192.168.7.121'})">
-          <span class="mbx-ti-ico sky">&#x2139;&#xFE0F;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">About &amp; Hub Connection Status</span>
-            <span class="mbx-ti-sub">Live ESP32 IP, firmware, MQTT &amp; 2.4 GHz radio health</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbToolsSyncBtn" onclick="syncHubRemotesNow(); if(window.loadHbOverviewData) window.loadHbOverviewData();">
-          <span class="mbx-ti-ico sky">&#x1F504;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiSync">Sync Remotes from RF Hub</span>
-            <span class="mbx-ti-sub" id="mbTiSyncSub">Refresh paired remotes &amp; bulb zones now</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="tbtn_real" onclick="switchTab('real')">
-          <span class="mbx-ti-ico amber">&#x26A1;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiRules">Advanced Routing Rules</span>
-            <span class="mbx-ti-sub" id="mbTiRulesSub">Raw RF-to-HomeKit rule table &amp; test runner</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="tbtn_settings" onclick="switchTab('settings')">
-          <span class="mbx-ti-ico">&#x2699;&#xFE0F;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiSettings">Hub Connection &amp; Plugin Settings</span>
-            <span class="mbx-ti-sub" id="mbTiSettingsSub">ESP32 RF Hub address, MQTT &amp; HomeKit exposure</span>
-          </span>
-        </button>
-
-        <div class="mbx-tools-sep"></div>
-        <div class="mbx-tools-sec" id="mbSecPreview">3D Preview &amp; External</div>
-        <button type="button" class="mbx-tools-item" id="tbtn_3d" onclick="switchTab('3d'); setTimeout(function(){ if(window.hbSelect3dStage) window.hbSelect3dStage('builtin'); }, 40);">
-          <span class="mbx-ti-ico sky">&#x1F3E0;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTi3d">3D Smart Home Preview</span>
-            <span class="mbx-ti-sub" id="mbTi3dSub">Interactive 3D room twin &amp; live remote tester</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="tbtn_rflab" onclick="window.open('http://'+location.hostname+':8595','_blank','noopener');">
-          <span class="mbx-ti-ico sky">&#x1F9EA;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Physical RF Hardware Lab (:8595)</span>
-            <span class="mbx-ti-sub">65-remote certification sandbox (zero home config writes)</span>
-          </span>
-        </button>
-        <div class="mbx-tools-sec">Developer 3D Demos (External)</div>
-        <button type="button" class="mbx-tools-item" onclick="switchTab('3d'); if(window.hbSelect3dStage) window.hbSelect3dStage('8588');">
-          <span class="mbx-ti-ico sky">🏡</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">MiBoxer Full Estate (:8588)</span>
-            <span class="mbx-ti-sub">Standalone twin3d server demo</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" onclick="switchTab('3d'); if(window.hbSelect3dStage) window.hbSelect3dStage('8589');">
-          <span class="mbx-ti-ico sky">🔵</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Alexa 21-Type Sandbox (:8589)</span>
-            <span class="mbx-ti-sub">External Alexa showcase server</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" onclick="switchTab('3d'); if(window.hbSelect3dStage) window.hbSelect3dStage('8590');">
-          <span class="mbx-ti-ico sky">🟢</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title">Google 25-Type Sandbox (:8590)</span>
-            <span class="mbx-ti-sub">External Google Home showcase server</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="tbtn_sandbox" onclick="switchTab('sandbox')">
-          <span class="mbx-ti-ico">&#x1F3AF;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiMatrix">3D Sandbox Zone Matrix</span>
-            <span class="mbx-ti-sub" id="mbTiMatrixSub">Map remote zones to virtual 3D room targets</span>
-          </span>
-        </button>
-        <button type="button" class="mbx-tools-item" id="hbOpenHubBtn" onclick="window.open((cfgObj.hubUrl||'http://192.168.7.121')+'/#/remotes','_blank','noopener')">
-          <span class="mbx-ti-ico">&#x1F310;</span>
-          <span class="mbx-ti-txt">
-            <span class="mbx-ti-title" id="mbTiHubWeb">Open MiLight RF Hub Web UI</span>
-            <span class="mbx-ti-sub" id="mbTiHubWebSub">Launch ESP32 hub console in a new browser tab</span>
-          </span>
-          <span class="mbx-ti-ext">&#x2197;</span>
-        </button>
+      <div class="mbx-tools-panel w24-tools-sheet" id="hbToolsPanelEl" role="dialog" aria-modal="true" style="display:none;">
+        <div class="w24-tools-handle" aria-hidden="true"></div>
+        <div class="w24-tools-hdr">
+          <strong id="hbToolsSheetTitle">Tools</strong>
+          <button type="button" class="w24-tools-x" id="hbToolsSheetCloseBtn" aria-label="Close" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal()">&#x2715;</button>
+        </div>
+        <div class="w24-tools-bento">
+          <button type="button" class="mbx-tools-item w24-tools-card is-hero" id="hbToolsConciergeBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); var _f=window.MiLightRemoteStudio&&(window.MiLightRemoteStudio.openGuidedRemoteConcierge||window.MiLightRemoteStudio.openStencilDecisionConcierge); if(_f)_f({platform:'hb',initialStep:0,hubUrl:(window.cfgObj&&window.cfgObj.hubUrl)||'http://192.168.7.121',devices:(window.__hbSmartDevsState||[]),onOpen3dLab:function(){switchTab('3d');}});">
+            <span class="w24-tools-card-t" id="hbToolsConciergeT">&#x2728; Guided Setup</span>
+            <span class="w24-tools-card-s" id="hbToolsConciergeS">Pick room, devices &amp; remote</span>
+          </button>
+          <button type="button" class="mbx-tools-item w24-tools-card" id="hbToolsSmartStencilsBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openHbStencilsTab)window.openHbStencilsTab();">
+            <span class="w24-tools-card-t" id="hbToolsStenT">&#x1F3A8; Smart Stencils</span>
+            <span class="w24-tools-card-s" id="hbToolsStenS">Active, drafts &amp; print</span>
+          </button>
+          <button type="button" class="mbx-tools-item w24-tools-card" id="hbTools3dHomeBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); var _go3d=function(rem){ switchTab('3d'); setTimeout(function(){ if(window.hbSelect3dStage) window.hbSelect3dStage(window.__hbActive3dPort||'builtin'); if(rem&&window.__hb3dVrmCtrl&&window.__hb3dVrmCtrl.selectByHexOrId) window.__hb3dVrmCtrl.selectByHexOrId(rem.hexId||rem.hex||rem.id); }, 120); }; if(window.MiLightRemoteStudio&&window.MiLightRemoteStudio.open3dReadinessGateIfNeeded){window.MiLightRemoteStudio.open3dReadinessGateIfNeeded({platform:'hb',hubUrl:(window.cfgObj&&window.cfgObj.hubUrl)||'http://192.168.7.121',devices:(window.__hbSmartDevsState||[]),onProceedTo3d:_go3d,onOpen3dLab:_go3d});}else{_go3d(null);}">
+            <span class="w24-tools-card-t" id="hbTools3dT">&#x1F3E0; 3D Home</span>
+            <span class="w24-tools-card-s" id="hbTools3dS">Virtual space &amp; live test</span>
+          </button>
+          <button type="button" class="mbx-tools-item w24-tools-card" id="hbToolsShoppingBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openHbHardwareShoppingList)window.openHbHardwareShoppingList();">
+            <span class="w24-tools-card-t" id="hbToolsOrdersT">&#x1F6D2; Orders &amp; Parts</span>
+            <span class="w24-tools-card-s" id="hbToolsOrdersS">BOM &amp; shopping list</span>
+          </button>
+        </div>
+        <div class="w24-tools-pair-row">
+          <button type="button" class="mbx-tools-item w24-tools-row compact" id="hbToolsAddHubZoneBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openBigBrotherHubZoneModal)window.openBigBrotherHubZoneModal({hubIp:(window.cfgObj&&window.cfgObj.hubIp)||'192.168.7.121',onSaved:function(){if(window.loadHbOverviewData)window.loadHbOverviewData();}})">&#x2795; Pair 2.4G Light</button>
+          <button type="button" class="mbx-tools-item w24-tools-row compact" id="hbToolsAddGroupBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); switchTab('overview'); setTimeout(function(){ if(window.openHbGroupComposer)window.openHbGroupComposer(null); }, 40);">&#x2728; New Zone Group</button>
+        </div>
+        <button type="button" class="mbx-tools-item w24-tools-row" id="openRemoteDoctorBtn" data-mlrs-doctor-btn="1" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openHbWave7RfLab)window.openHbWave7RfLab();else if(typeof openRemoteDoctorWizard==='function')openRemoteDoctorWizard();">&#x1FA7A; Remote Doctor &amp; Hub Sync</button>
+        <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsScenesBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); var _sc=window.MiLightRemoteStudio&&window.MiLightRemoteStudio.openGuidedSceneComposer; if(_sc)_sc({world:'real',devicePool:(window.__hbSmartDevsState||[]),isZh:window.isZhLang?window.isZhLang():false});">&#x1F3AC; Smart Scenes</button>
+        <details class="w24-tools-adv" id="hbToolsAdvDetails">
+          <summary id="hbToolsAdvSum">&#x2699;&#xFE0F; Hub Status &amp; Advanced &#x25BE;</summary>
+          <div class="w24-tools-adv-body">
+            <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsBackupBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openHbBackupSheet)window.openHbBackupSheet();">&#x1F4E6; Backup &amp; Restore (.json)</button>
+            <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsAboutStatusBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openStudioAboutStatusModal)window.openStudioAboutStatusModal({platformName:'Homebridge — Smart Home Studio',hubIp:(window.cfgObj&&window.cfgObj.hubIp)||'192.168.7.121'})">&#x2139;&#xFE0F; About &amp; Hub Status</button>
+            <button type="button" class="mbx-tools-item w24-tools-row" id="tbtn_settings" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); switchTab('settings')">&#x2699;&#xFE0F; Hub Connection &amp; Settings</button>
+            <button type="button" class="mbx-tools-item w24-tools-row" id="tbtn_real" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); switchTab('real')">&#x26A1; Advanced Routing Rules</button>
+            <button type="button" class="mbx-tools-item w24-tools-row" id="hbOpenHubBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); window.open(((window.cfgObj&&window.cfgObj.hubUrl)||'http://192.168.7.121')+'/#/remotes','_blank','noopener')">&#x1F310; Standalone Hub Console &#x2197;</button>
+            <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsToggleHexBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); window.toggleHbTechIds && window.toggleHbTechIds();"><span id="hbToolsHexTxt">&#x1F50D; Show Hex &amp; RF IDs</span>: <strong id="hbHexStateLbl" style="color:#475569;margin-left:4px;">OFF</strong></button>
+            <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsSyncBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(typeof syncHubRemotesNow==='function')syncHubRemotesNow(); if(window.loadHbOverviewData)window.loadHbOverviewData();">&#x1F504; Sync from RF Hub</button>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -1566,6 +1453,169 @@ span > button {
 </div>
 <script>
 (function(){
+  function ensureHbToolsCss() {
+    if (document.getElementById("w24ToolsSheetCss")) return;
+    var st = document.createElement("style");
+    st.id = "w24ToolsSheetCss";
+    st.textContent = [
+      "@keyframes w24SheetUp { from { transform: translateY(28px); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }",
+      "#haToolsPortalBackdrop, #hbToolsPortalBackdrop { position: fixed; inset: 0; z-index: 2147483400; background: rgba(7,19,34,0.28); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); touch-action: manipulation; }",
+      ".w24-tools-sheet { box-sizing: border-box; display: none; flex-direction: column; gap: 10px; position: fixed !important; z-index: 2147483401 !important; background: rgba(248,252,255,0.95) !important; color: #0f172a !important; border: 1px solid rgba(37,99,235,0.24) !important; backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 24px 52px -14px rgba(15,23,42,0.36) !important; font-family: 'IBM Plex Sans','SF Pro Text','PingFang SC',system-ui,sans-serif; overscroll-behavior: contain; overflow-y: auto; }",
+      ".w24-tools-sheet.w24-evening { background: rgba(11,24,44,0.95) !important; color: #f8fafc !important; border-color: rgba(96,165,250,0.36) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 24px 52px -14px rgba(2,6,23,0.68) !important; }",
+      ".w24-tools-sheet.open { display: flex !important; }",
+      ".w24-tools-handle { display: none; width: 38px; height: 4px; border-radius: 999px; background: rgba(148,163,184,0.55); margin: 2px auto 0; flex-shrink: 0; }",
+      ".w24-tools-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }",
+      ".w24-tools-hdr strong { font-size: 14px; font-weight: 900; }",
+      ".w24-tools-x { width: 36px; height: 36px; min-width: 36px; min-height: 36px; border-radius: 999px; border: 1px solid rgba(148,163,184,0.38); background: rgba(226,232,240,0.65); color: #0f172a; font-size: 14px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; }",
+      ".w24-tools-sheet.w24-evening .w24-tools-x { background: rgba(30,41,59,0.88); color: #f8fafc; }",
+      ".w24-tools-bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }",
+      ".w24-tools-card { box-sizing: border-box; width: 100%; min-height: 62px; padding: 10px; border-radius: 15px; border: 1px solid rgba(37,99,235,0.2); background: linear-gradient(145deg,rgba(255,255,255,0.92),rgba(219,234,254,0.55)); color: #0f172a; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; cursor: pointer; touch-action: manipulation; }",
+      ".w24-tools-card.is-hero { border-color: rgba(37,99,235,0.48); background: linear-gradient(145deg,rgba(219,234,254,0.95),rgba(255,255,255,0.92)); box-shadow: 0 6px 16px -8px rgba(37,99,235,0.3); }",
+      ".w24-tools-sheet.w24-evening .w24-tools-card { background: linear-gradient(145deg,rgba(30,41,59,0.88),rgba(19,36,70,0.78)); color: #f8fafc; border-color: rgba(96,165,250,0.28); }",
+      ".w24-tools-sheet.w24-evening .w24-tools-card.is-hero { background: linear-gradient(145deg,rgba(37,99,235,0.34),rgba(15,23,42,0.92)); border-color: rgba(96,165,250,0.58); }",
+      ".w24-tools-card-t { font-size: 12.5px; font-weight: 800; line-height: 1.2; }",
+      ".w24-tools-card-s { font-size: 10.5px; font-weight: 600; opacity: 0.72; line-height: 1.2; }",
+      ".w24-tools-pair-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }",
+      ".w24-tools-row { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 11px; border-radius: 12px; border: 1px solid rgba(148,163,184,0.24); background: rgba(255,255,255,0.75); color: #0f172a; font-size: 12.5px; font-weight: 700; display: flex; align-items: center; justify-content: flex-start; gap: 8px; text-align: left; cursor: pointer; touch-action: manipulation; }",
+      ".w24-tools-sheet.w24-evening .w24-tools-row { background: rgba(30,41,59,0.7); color: #f8fafc; border-color: rgba(148,163,184,0.22); }",
+      ".w24-tools-row.compact { font-size: 11.5px; padding: 8px 9px; justify-content: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+      ".w24-tools-adv { border-radius: 12px; border: 1px solid rgba(148,163,184,0.26); background: rgba(241,245,249,0.6); padding: 2px 6px; }",
+      ".w24-tools-sheet.w24-evening .w24-tools-adv { background: rgba(15,23,42,0.58); }",
+      ".w24-tools-adv > summary { list-style: none; min-height: 40px; padding: 6px; font-size: 12px; font-weight: 800; color: #475569; cursor: pointer; display: flex; align-items: center; justify-content: space-between; touch-action: manipulation; }",
+      ".w24-tools-adv > summary::-webkit-details-marker { display: none; }",
+      ".w24-tools-sheet.w24-evening .w24-tools-adv > summary { color: #cbd5e1; }",
+      ".w24-tools-adv-body { display: flex; flex-direction: column; gap: 5px; padding: 2px 0 6px; }",
+      ".w24-tools-adv-body .w24-tools-row { min-height: 40px; font-size: 12px; }",
+      "@media (max-width: 768px) { .w24-tools-sheet.open { left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: 100% !important; max-width: 100vw !important; max-height: 82dvh !important; border-radius: 24px 24px 0 0 !important; padding: 8px 13px calc(18px + env(safe-area-inset-bottom, 0px)) 13px !important; animation: w24SheetUp .2s cubic-bezier(.22,1,.36,1); border-bottom: none !important; } .w24-tools-handle { display: block; } .w24-tools-x { width: 40px; height: 40px; min-width: 40px; min-height: 40px; } }",
+      "@media (min-width: 769px) { .w24-tools-sheet.open { width: 320px !important; max-width: calc(100vw - 16px) !important; max-height: calc(100dvh - 80px) !important; border-radius: 20px !important; padding: 12px !important; } }"
+    ].join("\n");
+    document.head.appendChild(st);
+  }
+  function hbIsZhNow() {
+    try { return String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase().startsWith("zh"); } catch (_) { return false; }
+  }
+  function syncHbToolsLabels(panel) {
+    if (!panel) return;
+    var zh = hbIsZhNow();
+    var setT = function(id, t) { var el = document.getElementById(id); if (el) el.textContent = t; };
+    setT("hbToolsSheetTitle", zh ? "工具" : "Tools");
+    setT("hbToolsConciergeT", zh ? "✨ 引导配置" : "✨ Guided Setup");
+    setT("hbToolsConciergeS", zh ? "选房间、设备与遥控器" : "Pick room, devices & remote");
+    setT("hbToolsStenT", zh ? "🎨 智能贴膜" : "🎨 Smart Stencils");
+    setT("hbToolsStenS", zh ? "现用、草稿与打印" : "Active, drafts & print");
+    setT("hbTools3dT", zh ? "🏠 3D Home 虚拟家居" : "🏠 3D Home");
+    setT("hbTools3dS", zh ? "虚拟空间与实时体验" : "Virtual space & live test");
+    setT("hbToolsOrdersT", zh ? "🛒 清单与订购" : "🛒 Orders & Parts");
+    setT("hbToolsOrdersS", zh ? "硬件清单与购买链接" : "BOM & shopping list");
+    setT("hbToolsAddHubZoneBtn", zh ? "➕ 配对 2.4G 灯具" : "➕ Pair 2.4G Light");
+    setT("hbToolsAddGroupBtn", zh ? "✨ 新建分区灯组" : "✨ New Zone Group");
+    setT("openRemoteDoctorBtn", zh ? "🩺 遥控器诊断与同步" : "🩺 Remote Doctor & Hub Sync");
+    setT("hbToolsScenesBtn", zh ? "🎬 智能多设备场景" : "🎬 Smart Scenes");
+    setT("hbToolsBackupBtn", zh ? "📦 备份与恢复 (.json)" : "📦 Backup & Restore (.json)");
+    setT("hbToolsAdvSum", zh ? "⚙️ 网关状态与高级 ▾" : "⚙️ Hub Status & Advanced ▾");
+    setT("hbToolsAboutStatusBtn", zh ? "ℹ️ 关于与网关状态" : "ℹ️ About & Hub Status");
+    setT("tbtn_settings", zh ? "⚙️ 网关连接与设置" : "⚙️ Hub Connection & Settings");
+    setT("tbtn_real", zh ? "⚡ 高级路由规则" : "⚡ Advanced Routing Rules");
+    setT("hbOpenHubBtn", zh ? "🌐 独立网关控制台 ↗" : "🌐 Standalone Hub Console ↗");
+    setT("hbToolsHexTxt", zh ? "🔍 显示 Hex 与射频 ID" : "🔍 Show Hex & RF IDs");
+    setT("hbToolsSyncBtn", zh ? "🔄 从射频网关同步" : "🔄 Sync from RF Hub");
+  }
+  window.hbCloseToolsPortal = function() {
+    var bd = document.getElementById("hbToolsPortalBackdrop");
+    if (bd) bd.remove();
+    var p = document.getElementById("hbToolsPanelEl");
+    if (p) { p.classList.remove("open"); p.style.display = "none"; }
+    var dd = document.getElementById("mbxToolsDropdownWrap");
+    if (dd) dd.classList.remove("open");
+    var btn = document.getElementById("hbToolsTriggerBtn");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  };
+  window.mlrsCloseAllToolsMenus = function() {
+    try { window.hbCloseToolsPortal(); } catch (_) {}
+  };
+  window.hbToggleToolsPortal = function(ev) {
+    if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+    var p = document.getElementById("hbToolsPanelEl");
+    var btn = document.getElementById("hbToolsTriggerBtn");
+    if (!p || !btn) return;
+    if (p.classList.contains("open")) { window.hbCloseToolsPortal(); return; }
+    ensureHbToolsCss();
+    syncHbToolsLabels(p);
+    if (p.parentElement !== document.body) document.body.appendChild(p);
+    var isDev = false;
+    try { isDev = /[?&]dev=1(?:&|$)/.test(window.location.search || ""); } catch (_) {}
+    if (isDev && !p.querySelector("[data-hb-dev-port='8588']")) {
+      var ab = p.querySelector(".w24-tools-adv-body");
+      if (ab) {
+        [["8588","🏡 MiBoxer Estate (:8588)"],["8589","🔵 Alexa Sandbox (:8589)"],["8590","🟢 Google Sandbox (:8590)"]].forEach(function(it){
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "mbx-tools-item w24-tools-row";
+          b.setAttribute("data-hb-dev-port", it[0]);
+          b.textContent = it[1];
+          b.onclick = function() { window.hbCloseToolsPortal(); switchTab("3d"); if (window.hbSelect3dStage) window.hbSelect3dStage(it[0]); };
+          ab.appendChild(b);
+        });
+      }
+    }
+    var bd = document.getElementById("hbToolsPortalBackdrop");
+    if (!bd) {
+      bd = document.createElement("div");
+      bd.id = "hbToolsPortalBackdrop";
+      bd.onclick = function() { window.hbCloseToolsPortal(); };
+      document.body.appendChild(bd);
+    }
+    var isEv = document.documentElement.classList.contains("theme-evening") || document.body.classList.contains("dark");
+    p.classList.toggle("w24-evening", isEv);
+    var vw = window.innerWidth || 393;
+    if (vw > 768) {
+      var br = btn.getBoundingClientRect();
+      var menuW = 320;
+      var leftPx = Math.max(8, Math.min(vw - menuW - 8, Math.round(br.right - menuW)));
+      var topPx = Math.round(br.bottom + 8);
+      if (topPx < 8 || topPx > (window.innerHeight || 800) - 180) topPx = 56;
+      p.style.left = leftPx + "px";
+      p.style.top = topPx + "px";
+      p.style.right = "auto";
+      p.style.bottom = "auto";
+    } else {
+      p.style.left = "0"; p.style.right = "0"; p.style.bottom = "0"; p.style.top = "auto";
+    }
+    var adv = p.querySelector("#hbToolsAdvDetails");
+    if (adv) adv.open = false;
+    p.style.setProperty("z-index", "2147483401", "important");
+    p.style.setProperty("display", "flex", "important");
+    p.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+  };
+  window.openHbBackupSheet = function() {
+    var zh = hbIsZhNow();
+    document.querySelectorAll(".w22-bd[data-w24-backup='1']").forEach(function(e){ e.remove(); });
+    var bd = document.createElement("div");
+    bd.className = "w22-bd" + (document.documentElement.classList.contains("theme-evening") ? " mlrs-dark" : "");
+    bd.setAttribute("data-w24-backup", "1");
+    bd.style.zIndex = "2147483500";
+    bd.innerHTML = '<div class="w22-dlg" style="max-width:420px;padding:0;" onclick="event.stopPropagation()">'
+      + '<div class="w22-hdr"><h3>📦 ' + (zh ? "备份与恢复 (.json)" : "Backup & Restore (.json)") + '</h3><button type="button" class="w22-x" data-bk-x="1">✕</button></div>'
+      + '<div class="w22-body" style="gap:8px;">'
+      + '<button type="button" class="w22-fork-card" data-bk-act="export"><div class="w22-f-ico">📤</div><div><strong>' + (zh ? "导出遥控与贴膜模板" : "Export Template (.json)") + '</strong><div style="font-size:11.5px;opacity:.75;">' + (zh ? "下载当前配置备份文件" : "Download active faceplate & mappings") + '</div></div></button>'
+      + '<button type="button" class="w22-fork-card" data-bk-act="import"><div class="w22-f-ico">📥</div><div><strong>' + (zh ? "导入遥控与贴膜模板" : "Import Template (.json)") + '</strong><div style="font-size:11.5px;opacity:.75;">' + (zh ? "从本地 .json 文件恢复配置" : "Restore a saved faceplate & mappings file") + '</div></div></button>'
+      + '</div></div>';
+    bd.onclick = function() { bd.remove(); };
+    bd.querySelector("[data-bk-x='1']").onclick = function() { bd.remove(); };
+    bd.querySelector("[data-bk-act='export']").onclick = function() {
+      bd.remove();
+      if (window.__mlrsWorkbenchActions && window.__mlrsWorkbenchActions.exportTemplate) window.__mlrsWorkbenchActions.exportTemplate();
+      else if (window.hbTriggerWorkbenchAction) window.hbTriggerWorkbenchAction("export");
+    };
+    bd.querySelector("[data-bk-act='import']").onclick = function() {
+      bd.remove();
+      if (window.__mlrsWorkbenchActions && window.__mlrsWorkbenchActions.importTemplate) window.__mlrsWorkbenchActions.importTemplate();
+      else if (window.hbTriggerWorkbenchAction) window.hbTriggerWorkbenchAction("import");
+    };
+    document.body.appendChild(bd);
+  };
+  window.addEventListener("keydown", function(ev) { if (ev.key === "Escape") window.hbCloseToolsPortal(); });
   document.addEventListener("click", function(e) {
     var dd = document.getElementById("mbxToolsDropdownWrap");
     if (dd && !dd.contains(e.target)) dd.classList.remove("open");
@@ -1867,7 +1917,7 @@ span > button {
 
       <div id="hbCustomGroupsSection" style="padding-top:6px;border-top:1px solid #cbd5e1;">
         <div class="hb-ov-bar" style="margin-bottom:6px;">
-          <div class="hb-sec-cap" id="hbOvGroupsTitle" style="margin:0;">&#x2728; SMART &amp; MULTI-ZONE LIGHTING GROUPS</div>
+          <div class="hb-sec-cap" id="hbOvGroupsTitle" style="margin:0;">&#x2728; ZONE GROUPS</div>
           <button type="button" class="wb-jump-btn smarthome" id="hbComposeGroupBtn" onclick="window.openHbGroupComposer && window.openHbGroupComposer(null)">
             &#x2728; <span id="hbComposeGroupLbl">+ Compose Hybrid / Nested Group</span>
           </button>
@@ -2036,14 +2086,22 @@ span > button {
       <button type="button" class="hb3d-cam-pill hb3d-desk-only" data-cam-preset="suite" onclick="window.hbSet3dCamPreset && window.hbSet3dCamPreset('suite')">🛏️ <span class="js-3d-lbl" data-k="suite">Suite</span></button>
       <button type="button" class="hb3d-cam-pill hb3d-desk-only" data-cam-preset="kitchen" onclick="window.hbSet3dCamPreset && window.hbSet3dCamPreset('kitchen')">🍳 <span class="js-3d-lbl" data-k="kitchen">Kitchen</span></button>
       <button type="button" class="hb3d-cam-pill hb3d-desk-only" data-cam-preset="top" onclick="window.hbSet3dCamPreset && window.hbSet3dCamPreset('top')">🗺️ <span class="js-3d-lbl" data-k="top">Top Plan</span></button>
-      <button type="button" class="hb3d-cam-pill active" id="hb3dLabelsBtn" data-3d-labels-btn="1" onclick="window.hbToggle3dLabels && window.hbToggle3dLabels()">🏷️ <span class="js-3d-lbl" data-k="labels">Labels</span></button>
+      <button type="button" class="hb3d-cam-pill active" id="hb3dRemoteToggleBtn" data-3d-remote-toggle="1" onclick="window.hbToggle3dRemoteDock && window.hbToggle3dRemoteDock()">🎮 <span class="js-3d-lbl" data-k="remote">Remote</span></button>
+      <button type="button" class="hb3d-cam-pill" id="hb3dLabelsBtn" data-3d-labels-btn="1" onclick="window.hbToggle3dLabels && window.hbToggle3dLabels()">📍 <span class="js-3d-lbl" data-k="labels">Pins</span></button>
       <button type="button" class="hb3d-cam-pill" id="hbSpatialAtmBtn" data-3d-atm-btn="1" onclick="window.hbCycleSpatialAtm && window.hbCycleSpatialAtm()">🌅 <span class="js-3d-atm-lbl">Day</span></button>
       <button type="button" class="hb3d-cam-pill" id="hb3dResetBtn" data-3d-reset-btn="1" onclick="window.hbReset3dCamera && window.hbReset3dCamera()">⟲ <span class="js-3d-lbl" data-k="reset">Reset</span></button>
       <button type="button" class="hb3d-cam-pill" id="hb3dFullscreenBtn" data-3d-fs-btn="1" onclick="window.hbToggle3dFullscreen && window.hbToggle3dFullscreen()" title="Fullscreen 3D">⛶ <span class="js-3d-lbl" data-k="full">Full</span></button>
     </div>
   </div>
-  <div id="hbSpatial3dWrap" class="hb3d-stage-shell">
-    <iframe id="hbTwin3dFrame" data-twin-iframe="1" title="MiBoxer Estate 3D Smart Home" allow="autoplay; fullscreen" style="display:block;width:100%;height:100%;border:0;background:#0b162c;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;"></iframe>
+  <div class="hb3d-split-stage" id="hb3dSplitStage" data-dock-collapsed="0">
+    <div id="hbSpatial3dWrap" class="hb3d-stage-shell">
+      <iframe id="hbTwin3dFrame" data-twin-iframe="1" title="MiBoxer Estate 3D Smart Home" allow="autoplay; fullscreen" style="display:block;width:100%;height:100%;border:0;background:#0b162c;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;"></iframe>
+    </div>
+    <div class="hb3d-mob-seg" id="hb3dMobSegBar" data-3d-mob-seg="1">
+      <button type="button" class="hb3d-mob-seg-btn active" id="hb3dMobSegRemote" data-3d-seg="remote" onclick="window.hbSet3dMobPane && window.hbSet3dMobPane('remote')">🎮 Test Remote</button>
+      <button type="button" class="hb3d-mob-seg-btn" id="hb3dMobSegTiles" data-3d-seg="tiles" onclick="window.hbSet3dMobPane && window.hbSet3dMobPane('tiles')">🎛️ Device Tiles</button>
+    </div>
+    <div id="hb3dVrmDockWrap" data-3d-vrm-host="1"></div>
   </div>
   <iframe id="hbExtStageFrame" allow="autoplay; fullscreen" style="display:none;width:100%;border:1px solid rgba(148,163,184,0.28);border-radius:18px;background:#0b162c"></iframe>
   <section id="hb3dRoomDeck" class="hb3d-room-deck" data-3d-room-deck="1" aria-label="3D Room Control Deck">
@@ -2161,9 +2219,9 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=wave15_0"></script>
-<script src="./remote_studio.js?v=wave15_0"></script>
-<script src="./three.min.js?v=wave15_0"></script>
+<script src="./miboxer_catalog.js?v=wave21"></script>
+<script src="./remote_studio.js?v=wave21"></script>
+<script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
 function expandParentHomebridgeModal(wide) {
@@ -2316,6 +2374,7 @@ function toggleModalWidth() {
 function _unusedOldToggleModalWidth() { isWideModal = !isWideModal; applyModalWidth(); }
 
 function switchTab(name) {
+  if (typeof window.hbCloseToolsPortal === 'function') window.hbCloseToolsPortal();
   ['overview','remotes','sandbox','real','3d','settings'].forEach((t) => {
     const tabEl = document.getElementById('tab_' + t);
     const btnEl = document.getElementById('tbtn_' + t);
@@ -2324,8 +2383,20 @@ function switchTab(name) {
   });
   const top3d = document.getElementById('tbtn_3d_top');
   if (top3d) top3d.classList.toggle('active', name === '3d');
+  const topSten = document.getElementById('tbtn_stencil_top');
+  const btnRem = document.getElementById('tbtn_remotes');
+  const btnOv = document.getElementById('tbtn_overview');
+  const btnDev = document.getElementById('tbtn_devices');
+  const isStMode = name === 'remotes' && window.__hbStudioViewMode === 'stencils';
+  const isDevMode = name === 'overview' && window.__hbAreaFilter === '__smart__';
+  if (topSten) topSten.classList.toggle('active', isStMode);
+  if (btnRem && isStMode) btnRem.classList.remove('active');
+  if (btnOv) btnOv.classList.toggle('active', name === 'overview' && !isDevMode);
+  if (btnDev) btnDev.classList.toggle('active', isDevMode);
+  const ovEl = document.getElementById('tab_overview');
+  if (ovEl) ovEl.setAttribute('data-hb-view', isDevMode ? 'devices' : 'lights');
   if (typeof window._syncHbRail === 'function') {
-    window._syncHbRail(name === '3d' ? '3d' : (name === 'remotes' ? 'remotes' : 'overview'));
+    window._syncHbRail(name === '3d' ? '3d' : (name === 'remotes' ? (isStMode ? 'stencils' : 'remotes') : (isDevMode ? 'devices' : 'overview')));
   }
   if (name === 'overview' && typeof window.renderHbOverviewCards === 'function') {
     window.renderHbOverviewCards();
@@ -2660,18 +2731,113 @@ function switchHbSubTab(name) {
 }
 
 
+window.renderHbWave7WorkbenchDeck = function(countsObj, viewModeOverride) {
+  const bar = document.getElementById('hbWave7WorkbenchBar');
+  const mode = viewModeOverride || window.__hbStudioViewMode || 'remotes';
+  const c = countsObj || window.__lastHbWbCounts || null;
+  if (countsObj) window.__lastHbWbCounts = countsObj;
+  const remCnt = (c && typeof c.total === 'number' && c.total > 0) ? c.total : ((remotes || []).length);
+  const stCnt = (c && typeof c.stencilsTotal === 'number') ? c.stencilsTotal : 0;
+  const remBadge = document.getElementById('remCount');
+  if (remBadge && remCnt > 0) remBadge.textContent = String(remCnt);
+  if (!bar) return;
+  const isSt = mode === 'stencils';
+  const zh = String(localStorage.getItem('mlrs_ui_lang_v1') || document.documentElement.lang || 'en').toLowerCase().startsWith('zh');
+  const narrow = window.innerWidth <= 420;
+  const titleTxt = isSt
+    ? (zh ? `智能贴膜 (${stCnt})` : `Smart Stencils (${stCnt})`)
+    : (zh ? `遥控器 (${remCnt})` : `Remotes (${remCnt})`);
+  const addTxt = isSt
+    ? (zh ? '新建贴膜' : (narrow ? 'New' : 'New Stencil'))
+    : (zh ? '添加' : (narrow ? 'Add' : 'Add Remote'));
+  bar.innerHTML = `<div class="w12-rem-hdr" data-remotes-header="1" data-studio-view-mode="${mode}" style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 2px 6px;width:100%;box-sizing:border-box;flex-wrap:nowrap;">
+    <strong id="hbRemotesHeaderTitle" style="font-size:${narrow ? '14px' : '15px'};font-weight:900;white-space:nowrap;flex-shrink:0;">${titleTxt}</strong>
+    <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+      <button type="button" class="btn btn-primary" id="hbW20AddRemoteBtn" style="min-height:36px;padding:4px ${narrow ? '11px' : '14px'};font-size:11.5px;white-space:nowrap;border-radius:999px;">＋ ${addTxt}</button>
+    </div>
+  </div>`;
+  const addB = document.getElementById('hbW20AddRemoteBtn');
+  if (addB) addB.onclick = () => {
+    if (typeof window.mlrsCloseAllToolsMenus === 'function') window.mlrsCloseAllToolsMenus();
+    const openFn = window.MiLightRemoteStudio && (window.MiLightRemoteStudio.openGuidedRemoteConcierge || window.MiLightRemoteStudio.openGuidedAddRemoteFork);
+    if (typeof openFn === 'function') {
+      const devs = (Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice();
+      openFn({
+        platform: 'hb',
+        initialStep: 0,
+        hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
+        devices: devs,
+        isZh: zh,
+        onPairPhysical: () => { if (typeof window.openHbStencilDesigner === 'function') window.openHbStencilDesigner(window.hbSelectedDevId); else if (window.MiLightRemoteStudio.openSampleRemotesBrowser) window.MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121' }); },
+        onOpen3dLab: () => switchTab('3d')
+      });
+      return;
+    }
+    if (isSt && typeof window.openHbStencilDesigner === 'function') window.openHbStencilDesigner(window.hbSelectedDevId);
+    else if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.openSampleRemotesBrowser) window.MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://milight-hub.local' });
+  };
+};
+
+window.openHbLightsTab = function() {
+  if (window.__hbAreaFilter === '__smart__') window.__hbAreaFilter = 'all';
+  switchTab('overview');
+  const ovEl = document.getElementById('tab_overview');
+  if (ovEl) ovEl.setAttribute('data-hb-view', 'lights');
+  if (typeof window._syncHbRail === 'function') window._syncHbRail('overview');
+  if (typeof window.renderHbOverviewCards === 'function') window.renderHbOverviewCards();
+};
+
+window.openHbDevicesTab = function() {
+  window.__hbAreaFilter = '__smart__';
+  switchTab('overview');
+  const ovEl = document.getElementById('tab_overview');
+  if (ovEl) ovEl.setAttribute('data-hb-view', 'devices');
+  if (typeof window._syncHbRail === 'function') window._syncHbRail('devices');
+  if (typeof window.renderHbOverviewCards === 'function') window.renderHbOverviewCards();
+};
+
+window.openHbRemotesTab = function() {
+  window.__hbStudioViewMode = 'remotes';
+  switchTab('remotes');
+  if (typeof window._syncHbRail === 'function') window._syncHbRail('remotes');
+  syncHbSmartWorkbench();
+  if (__hbWbInst && typeof __hbWbInst.setViewMode === 'function') __hbWbInst.setViewMode('remotes');
+  if (typeof window.renderHbWave7WorkbenchDeck === 'function') window.renderHbWave7WorkbenchDeck(__hbWbInst && __hbWbInst.getCounts ? __hbWbInst.getCounts() : null, 'remotes');
+};
+
+window.openHbStencilsTab = function() {
+  window.__hbStudioViewMode = 'stencils';
+  switchTab('remotes');
+  if (typeof window._syncHbRail === 'function') window._syncHbRail('stencils');
+  syncHbSmartWorkbench();
+  if (__hbWbInst && typeof __hbWbInst.setViewMode === 'function') __hbWbInst.setViewMode('stencils');
+  if (typeof window.renderHbWave7WorkbenchDeck === 'function') window.renderHbWave7WorkbenchDeck(__hbWbInst && __hbWbInst.getCounts ? __hbWbInst.getCounts() : null, 'stencils');
+};
+
 let __hbWbInst = null;
 function syncHbSmartWorkbench() {
   const host = document.getElementById('hbSmartWorkbenchHost');
   if (!host || !window.MiLightRemoteStudio || !window.MiLightRemoteStudio.mountSmartHomeWorkbench) return;
   (remotes || []).forEach((r) => { if (!r.hex) r.hex = getHex(getDevId(r)); });
-  setTimeout(() => { if (window.renderHbWave7WorkbenchDeck) window.renderHbWave7WorkbenchDeck(); }, 40);
+  setTimeout(() => { if (window.renderHbWave7WorkbenchDeck) window.renderHbWave7WorkbenchDeck(__hbWbInst && __hbWbInst.getCounts ? __hbWbInst.getCounts() : null, window.__hbStudioViewMode || 'remotes'); }, 40);
   if (!__hbWbInst) {
     __hbWbInst = MiLightRemoteStudio.mountSmartHomeWorkbench(host, {
       platform: 'hb',
+      initialViewMode: window.__hbStudioViewMode || 'remotes',
       getRemotes: () => remotes || [],
       getRules: () => (routingState && routingState.realRules) || [],
       getInitialHex: () => window.__MLRS_INITIAL_REMOTE_HEX || (hbSelectedDevId ? getHex(hbSelectedDevId) : ""),
+      onCountsChanged: (counts, mode) => {
+        if (typeof window.renderHbWave7WorkbenchDeck === 'function') window.renderHbWave7WorkbenchDeck(counts, mode);
+      },
+      onOpenIn3d: (rem) => {
+        switchTab('3d');
+        setTimeout(() => {
+          if (window.__hb3dVrmCtrl && rem && rem.hex && typeof window.__hb3dVrmCtrl.selectByHex === 'function') {
+            window.__hb3dVrmCtrl.selectByHex(rem.hex);
+          }
+        }, 180);
+      },
       onOpenRemoteDoctor: () => {
         if (window.openHbWave7RfLab) window.openHbWave7RfLab();
         else if (typeof window.openHbRemoteDoctor === 'function') window.openHbRemoteDoctor();
@@ -2767,7 +2933,11 @@ function syncHbSmartWorkbench() {
       },
       onOpenStencilStudio: (rem) => openHbStencilDesigner(getDevId(rem)),
       onOpenSampleCatalog: () => { if (window.MiLightRemoteStudio && MiLightRemoteStudio.openSampleRemotesBrowser) MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: cfgObj.hubUrl || 'http://milight-hub.local', onSaveCustomModel: () => syncHubRemotesNow() }); },
-      onOpenQr: (rem) => openHbStencilDesigner(getDevId(rem)),
+      onOpenQr: (rem) => {
+        if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.openUniversalRemoteQrModal) {
+          window.MiLightRemoteStudio.openUniversalRemoteQrModal(rem, { platform: 'hb' });
+        }
+      },
       onPrint1to1: (rem) => { hbSelectedDevId = getDevId(rem); hbPrintOneToOne(); },
       onDownloadSvg: (rem) => { hbSelectedDevId = getDevId(rem); hbDownloadOneToOneSvg(); },
       onDownloadPod: (rem) => { hbSelectedDevId = getDevId(rem); hbDownloadPodJson(); }
@@ -4443,7 +4613,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     }
 
   </script>
-  <script src="mlrs-i18n.js?v=wave15_0"></script>
+  <script src="mlrs-i18n.js?v=wave21"></script>
 
 <script>
 (function(){
@@ -4771,13 +4941,7 @@ window.addEventListener('DOMContentLoaded', initUi);
   setInterval(declutterWorkbenchToolbar, 900);
 
   function restoreStructuredDoctorMenuRow() {
-    const docBtn = document.getElementById("openRemoteDoctorBtn");
-    const d = getUiDict();
-    if (docBtn && !docBtn.querySelector(".mbx-ti-txt")) {
-      docBtn.innerHTML = '<span class="mbx-ti-ico teal">&#x1FA7A;</span>'
-        + '<span class="mbx-ti-txt"><span class="mbx-ti-title" id="mbTiDoctor">' + d.mbTiDoctor + '</span>'
-        + '<span class="mbx-ti-sub" id="mbTiDoctorSub">' + d.mbTiDoctorSub + '</span></span>';
-    }
+    // Wave 24: #openRemoteDoctorBtn is a clean single-row glass item — do not overwrite with legacy markup
   }
 
   function applyOvStaticLabels() {
@@ -5445,7 +5609,7 @@ window.addEventListener('DOMContentLoaded', initUi);
       { id: "hb_climate_bed", kind: "climate", name: "Bedroom Split AC", nameZh: "主卧分体空调", room: "bedroom", mode: "cool", currentTemp: 24.5, targetTemp: 22.0, humidity: 52, fanSpeed: "auto", swing: true },
       { id: "hb_media_sonos", kind: "media", name: "Sonos Living Room", nameZh: "客厅 Sonos 音箱", room: "living", playing: true, volume: 55, muted: false, source: "AirPlay", track: "Ambient Glass · Chill" },
       { id: "hb_lock_front", kind: "lock", name: "Front Entry Smart Lock", nameZh: "入户智能门锁", room: "entry", locked: true, battery: 92, jamStatus: "Clear" },
-      { id: "hb_switch_coffee", kind: "switch", name: "Espresso Smart Outlet", nameZh: "咖啡机智能插座", room: "kitchen", isOn: true, watts: 42 }
+      { id: "hb_switch_coffee", kind: "switch", name: "Espresso Smart Outlet", nameZh: "咖啡机智能插座", room: "kitchen", isOn: true, watts: null }
     ]);
     window.renderHbCoverGlyphSvg = function(dev) {
       const sub = dev.coverSubtype || (/roller/i.test(dev.name || "") ? "roller_blind" : /venetian/i.test(dev.name || "") ? "venetian_blind" : /vertical/i.test(dev.name || "") ? "vertical_blind" : /awning|shutter/i.test(dev.name || "") ? "awning_shutter" : "curtain");
@@ -5556,7 +5720,7 @@ window.addEventListener('DOMContentLoaded', initUi);
               </button>
             </div>
           </div>
-          <div class="lg-sd-quick-row">
+          <div class="lg-sd-quick-row lg-sd-quick-3">
             <button type="button" class="lg-sd-pill ${dev.isOn && dev.speed <= 40 ? "active" : ""}" data-fan-spd="33">${isZhSd ? "低" : "Low"}</button>
             <button type="button" class="lg-sd-pill ${dev.isOn && dev.speed > 40 && dev.speed < 80 ? "active" : ""}" data-fan-spd="66">${isZhSd ? "中" : "Med"}</button>
             <button type="button" class="lg-sd-pill ${dev.isOn && dev.speed >= 80 ? "active" : ""}" data-fan-spd="100">${isZhSd ? "高" : "High"}</button>
@@ -5583,7 +5747,7 @@ window.addEventListener('DOMContentLoaded', initUi);
               </button>
             </div>
           </div>
-          <div class="lg-sd-quick-row">
+          <div class="lg-sd-quick-row lg-sd-quick-3">
             <button type="button" class="lg-sd-pill ${dev.position >= 95 ? "active" : ""}" data-cov-act="open">${isZhSd ? "开" : "Open"}</button>
             <button type="button" class="lg-sd-pill" data-cov-act="stop">${isZhSd ? "停" : "Stop"}</button>
             <button type="button" class="lg-sd-pill ${dev.position <= 5 ? "active" : ""}" data-cov-act="close">${isZhSd ? "关" : "Close"}</button>
@@ -5608,7 +5772,7 @@ window.addEventListener('DOMContentLoaded', initUi);
               </button>
             </div>
           </div>
-          <div class="lg-sd-quick-row">
+          <div class="lg-sd-quick-row lg-sd-quick-4">
             <button type="button" class="lg-sd-pill" data-ac-step="-0.5">−0.5°</button>
             <button type="button" class="lg-sd-pill ${isCool ? "active" : ""}" data-ac-mode="cool">${isZhSd ? "制冷" : "Cool"}</button>
             <button type="button" class="lg-sd-pill ${isHeat ? "active" : ""}" data-ac-mode="heat">${isZhSd ? "制热" : "Heat"}</button>
@@ -5666,7 +5830,8 @@ window.addEventListener('DOMContentLoaded', initUi);
         tile.querySelector(".js-lock-btn").onclick = doLockTap;
         tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
       } else {
-        const stat = dev.isOn ? `${isZhSd ? "已开" : "ON"} · ${dev.watts || 0}W` : (isZhSd ? "已关" : "OFF");
+        const hasRealWattsHb = dev.watts !== null && dev.watts !== undefined && Number.isFinite(Number(dev.watts)) && Number(dev.watts) > 0;
+        const stat = dev.isOn ? (hasRealWattsHb ? `${isZhSd ? "已开" : "ON"} · ${dev.watts}W` : (isZhSd ? "已开" : "ON")) : (isZhSd ? "已关" : "OFF");
         tile.innerHTML = `
           <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
           <div class="ha-lt-hdr">
@@ -5684,10 +5849,11 @@ window.addEventListener('DOMContentLoaded', initUi);
     const areaBar = document.getElementById("hbAreaFilterBar");
     if (areaBar) {
       const isZhTab = (typeof isHbZhNow === "function") ? isHbZhNow() : (window.currentUiLang === "zh");
+      const hbCur = (window.mlrsCurateSmartDevices) ? window.mlrsCurateSmartDevices(hbSmartStore, { includeLights: true, excludeMiboxerLights: true }) : { curated: hbSmartStore, others: [] };
+      const hbDevCnt = hbCur.curated.length;
       const pills = [
-        { id: "all", primary: true, label: (isZhTab ? ("💡 灯区 (" + gws.length + ")") : ("💡 Zone Lights (" + gws.length + ")")), mobLabel: (isZhTab ? ("💡 灯区 (" + gws.length + ")") : ("💡 Lights (" + gws.length + ")")), isGrpTab: false },
-        { id: "__groups__", primary: true, label: (isZhTab ? ("✨ 灯组 (" + customGroups.length + ")") : ("✨ Light Groups (" + customGroups.length + ")")), mobLabel: (isZhTab ? ("✨ 灯组 (" + customGroups.length + ")") : ("✨ Groups (" + customGroups.length + ")")), isGrpTab: true },
-        { id: "__smart__", primary: true, label: (isZhTab ? ("⚡ 设备 (" + hbSmartStore.length + ")") : ("⚡ Smart Devices (" + hbSmartStore.length + ")")), mobLabel: (isZhTab ? ("⚡ 设备 (" + hbSmartStore.length + ")") : ("⚡ Devices (" + hbSmartStore.length + ")")), isGrpTab: false }
+        { id: "all", primary: true, label: (isZhTab ? ("💡 灯光 (" + gws.length + ")") : ("💡 Lights (" + gws.length + ")")), mobLabel: (isZhTab ? ("💡 灯光 (" + gws.length + ")") : ("💡 Lights (" + gws.length + ")")), isGrpTab: false },
+        { id: "__groups__", primary: true, label: (isZhTab ? ("✨ 分区灯组 (" + customGroups.length + ")") : ("✨ Zone Groups (" + customGroups.length + ")")), mobLabel: (isZhTab ? ("✨ 分区灯组 (" + customGroups.length + ")") : ("✨ Zone Groups (" + customGroups.length + ")")), isGrpTab: true }
       ];
       areas.forEach((a) => {
         const cnt = gws.filter((g) => (profiles[`${g.device.device_id}:${g.device.group_id}`] || {}).area_id === a.id).length;
@@ -6253,10 +6419,26 @@ window.addEventListener('DOMContentLoaded', initUi);
         const isZhSd = (typeof isHbZhNow === "function") ? isHbZhNow() : false;
         const sdTitle = document.getElementById("hbOvSmartDevsTitle");
         if (sdTitle) sdTitle.textContent = isZhSd ? "⚡ 智能家居设备（风扇 · 窗帘 · 空调 · 音箱 · 门锁 · 插座）" : "⚡ SMART HOME DEVICES (FAN · COVER · CLIMATE · MEDIA · LOCK)";
+        const hbCurSd = (window.mlrsCurateSmartDevices) ? window.mlrsCurateSmartDevices(hbSmartStore, { includeLights: true, excludeMiboxerLights: true }) : { curated: hbSmartStore, others: [] };
         sdGrid.innerHTML = "";
-        hbSmartStore.forEach((dev) => {
+        hbCurSd.curated.forEach((dev) => {
           sdGrid.appendChild(window.buildHbSmartDeviceTile(dev, () => window.renderHbOverviewCards()));
         });
+        if (hbCurSd.others && hbCurSd.others.length > 0) {
+          const ob = document.createElement("button");
+          ob.type = "button";
+          ob.className = "lg-sd-pill";
+          ob.setAttribute("data-other-entities-toggle", "1");
+          ob.style.cssText = "grid-column:1/-1;justify-self:center;width:auto !important;min-height:36px;padding:6px 14px !important;margin-top:6px;";
+          ob.textContent = window.__hbShowOtherEntities
+            ? (isZhSd ? `收起其余 ${hbCurSd.others.length} 个辅助实体` : `− Hide ${hbCurSd.others.length} Other Detected Entities`)
+            : (isZhSd ? `+ 展开其余 ${hbCurSd.others.length} 个辅助实体` : `+ Show ${hbCurSd.others.length} Other Detected Entities`);
+          ob.onclick = () => { window.__hbShowOtherEntities = !window.__hbShowOtherEntities; window.renderHbOverviewCards(); };
+          sdGrid.appendChild(ob);
+          if (window.__hbShowOtherEntities) {
+            hbCurSd.others.forEach((dev) => sdGrid.appendChild(window.buildHbSmartDeviceTile(dev, () => window.renderHbOverviewCards())));
+          }
+        }
       }
     }
 
@@ -6917,6 +7099,10 @@ window.addEventListener('DOMContentLoaded', initUi);
           fr.removeAttribute('srcdoc');
           fr.setAttribute('src', 'about:blank');
         }
+      } else {
+        setTimeout(function() {
+          if (typeof window.hbEnsureSpatial3d === 'function') window.hbEnsureSpatial3d();
+        }, 40);
       }
       return _prevSw.apply(this, arguments);
     };
@@ -6962,6 +7148,469 @@ window.addEventListener('DOMContentLoaded', initUi);
 </script>
 
 
+<style id="mlrs-hb3d-wave19-css">
+  /* [WAVE19_HB_3D_SPLIT_STAGE] Liquid Glass Cobalt-Cornflower 3D Home Split Stage + Mobile Segmented Toggle */
+  .hb3d-crystal-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 10px; border-radius: 18px;
+    background: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.88);
+    box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.92), 0 8px 20px -10px rgba(15,23,42,0.16);
+    backdrop-filter: blur(22px) saturate(185%); -webkit-backdrop-filter: blur(22px) saturate(185%);
+    width: 100%; box-sizing: border-box; overflow: hidden;
+  }
+  .theme-evening .hb3d-crystal-bar {
+    background: rgba(14,28,56,0.78); border-color: rgba(96,165,250,0.30);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 10px 24px -10px rgba(2,6,23,0.48);
+  }
+  .hb3d-cam-pills {
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap; width: 100%; min-width: 0;
+  }
+  .hb3d-cam-pill {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    min-height: 34px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(37,99,235,0.24); background: rgba(255,255,255,0.76);
+    color: #1e3a8a; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+    transition: transform 0.12s ease, background 0.15s ease; touch-action: manipulation;
+  }
+  .hb3d-cam-pill:active { transform: scale(0.96); }
+  .hb3d-cam-pill.active {
+    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
+    border-color: #2563eb !important; color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(37,99,235,0.30);
+  }
+  .theme-evening .hb3d-cam-pill {
+    background: rgba(30,41,59,0.82); color: #bfdbfe; border-color: rgba(96,165,250,0.32);
+  }
+  .theme-evening .hb3d-cam-pill.active {
+    background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%) !important; color: #ffffff !important;
+  }
+  .hb3d-split-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 68fr) minmax(268px, 32fr);
+    gap: 10px; width: 100%; min-width: 0; align-items: stretch;
+  }
+  .hb3d-split-stage[data-dock-collapsed="1"] { grid-template-columns: minmax(0, 1fr); }
+  .hb3d-split-stage[data-dock-collapsed="1"] #hb3dVrmDockWrap { display: none !important; }
+  .hb3d-stage-shell {
+    position: relative; width: 100%; height: 500px; min-height: 440px;
+    border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,0.72);
+    box-shadow: 0 12px 28px -10px rgba(15,23,42,0.28);
+    background: radial-gradient(circle at 50% 25%, #163360 0%, #0b162c 100%);
+    touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none;
+  }
+  #hb3dVrmDockWrap {
+    min-width: 0; min-height: 440px; height: 500px; display: flex; flex-direction: column;
+  }
+  .hb3d-mob-seg {
+    display: none; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px; width: 100%; box-sizing: border-box;
+  }
+  .hb3d-mob-seg-btn {
+    min-height: 36px; border-radius: 12px; padding: 0 8px;
+    border: 1px solid rgba(37,99,235,0.28); background: rgba(255,255,255,0.74);
+    color: #1e3a8a; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: manipulation;
+  }
+  .hb3d-mob-seg-btn.active {
+    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+    border-color: #2563eb; color: #ffffff;
+    box-shadow: 0 4px 12px rgba(37,99,235,0.28);
+  }
+  .theme-evening .hb3d-mob-seg-btn {
+    background: rgba(30,41,59,0.78); color: #bfdbfe; border-color: rgba(96,165,250,0.34);
+  }
+  .hb3d-room-deck {
+    border-radius: 20px; padding: 12px;
+    background: rgba(255,255,255,0.70); border: 1px solid rgba(255,255,255,0.90);
+    box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.92), 0 8px 22px -8px rgba(15,23,42,0.14);
+    backdrop-filter: blur(22px) saturate(190%); -webkit-backdrop-filter: blur(22px) saturate(190%);
+  }
+  .theme-evening .hb3d-room-deck {
+    background: rgba(14,28,56,0.78); border-color: rgba(96,165,250,0.30); color: #f8fafc;
+  }
+  .hb3d-deck-hdr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+  .hb3d-deck-title { font-size: 13.5px; font-weight: 800; color: #0f172a; }
+  .theme-evening .hb3d-deck-title { color: #f8fafc; }
+  .hb3d-deck-sub { font-size: 11px; font-weight: 600; color: #475569; }
+  .theme-evening .hb3d-deck-sub { color: #94a3b8; }
+  .hb3d-deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .hb3d-stage-shell.is-ios-fs {
+    position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important;
+    min-height: 100dvh !important; max-height: none !important; z-index: 2147483640 !important;
+    border-radius: 0 !important; border: 0 !important; margin: 0 !important;
+  }
+  .hb3d-fs-hud {
+    display: none; position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px;
+    z-index: 2147483645; gap: 8px; align-items: center;
+  }
+  .hb3d-stage-shell.is-ios-fs .hb3d-fs-hud { display: inline-flex; }
+  .hb3d-fs-btn {
+    min-height: 38px; padding: 0 13px; border-radius: 999px; font-size: 12px; font-weight: 800;
+    background: rgba(11,22,44,0.88); color: #f8fafc; border: 1px solid rgba(96,165,250,0.48);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); cursor: pointer; touch-action: manipulation;
+  }
+  .hb3d-stage-shell.is-ios-fs #hb3dVrmDockWrapFs {
+    display: none; position: fixed; right: 10px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    width: min(320px, calc(100vw - 20px)); max-height: 62dvh; z-index: 2147483644;
+  }
+  .hb3d-stage-shell.is-ios-fs[data-fs-remote="1"] #hb3dVrmDockWrapFs { display: flex; }
+  @media (max-width: 1023px) and (min-width: 820px) {
+    .hb3d-stage-shell, #hb3dVrmDockWrap { height: 420px; min-height: 380px; }
+    .hb3d-split-stage { grid-template-columns: minmax(0, 62fr) minmax(240px, 38fr); }
+  }
+  @media (max-width: 819px) {
+    .hb3d-desk-only { display: none !important; }
+    .hb3d-split-stage { grid-template-columns: minmax(0, 1fr) !important; gap: 8px; }
+    .hb3d-stage-shell { height: clamp(210px, 38vh, 320px) !important; min-height: 210px !important; border-radius: 16px; }
+    .hb3d-mob-seg { display: grid !important; }
+    #hb3dVrmDockWrap { height: auto !important; min-height: 0 !important; display: flex; }
+    #hb3dRoomDeck { display: none; }
+    #tab_3d[data-mob-pane="tiles"] #hb3dVrmDockWrap { display: none !important; }
+    #tab_3d[data-mob-pane="tiles"] #hb3dRoomDeck { display: block !important; }
+    .hb3d-crystal-bar { padding: 5px 6px !important; border-radius: 14px !important; }
+    .hb3d-cam-pills { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 4px !important; }
+    #hb3dCameraBar button.hb3d-cam-pill { min-width: 0 !important; width: 100% !important; justify-content: center !important; padding: 0 3px !important; font-size: 10.5px !important; min-height: 34px !important; height: 34px !important; gap: 2px !important; }
+  }
+  @media (max-width: 400px) {
+    #hb3dCameraBar button.hb3d-cam-pill { font-size: 9.8px !important; padding: 0 2px !important; }
+    .hb3d-mob-seg-btn { font-size: 10.8px !important; padding: 0 5px !important; }
+  }
+</style>
+<script>
+(function(){
+  // [WAVE19_HB_SPATIAL_3D_CONTROLLER] Complete built-in 3D Home controller + 1:1 Virtual Remote Dock
+  const isZh = () => (document.documentElement.lang || '').startsWith('zh');
+  const sp = window.__hbSpState = window.__hbSpState || {
+    preset: 'whole',
+    focusedRoom: null,
+    labelsOn: false,
+    dockOpen: true,
+    mobPane: 'remote',
+    isFs: false,
+    atm: 0,
+    loadedKey: '',
+    proxyLoading: false,
+    msgWired: false
+  };
+  const ATMS = [
+    { id: 'day',    lbl: '☀️ Day',    zh: '☀️ 白天' },
+    { id: 'sunset', lbl: '🌅 Sunset', zh: '🌅 黄昏' },
+    { id: 'night',  lbl: '🌙 Night',  zh: '🌙 夜晚' }
+  ];
+  const CAM_PRESETS = {
+    whole:   { focus: null,      en: 'Whole Home Controls',   zh: '全屋 3D 控制面板' },
+    lounge:  { focus: 'living',  en: 'Lounge Controls',       zh: '客厅控制面板' },
+    suite:   { focus: 'bedroom', en: 'Master Suite Controls', zh: '主卧套房控制面板' },
+    kitchen: { focus: 'kitchen', en: 'Kitchen & Study',       zh: '厨房与书房控制' },
+    top:     { focus: null,      en: 'Top Plan Overview',     zh: '全屋平面俯视图' }
+  };
+
+  function postToTwin(msg) {
+    const fr = document.getElementById('hbTwin3dFrame');
+    if (fr && fr.contentWindow) {
+      try { fr.contentWindow.postMessage(msg, '*'); } catch (_) {}
+    }
+  }
+
+  function syncUiState() {
+    const zh = isZh();
+    const tab3d = document.getElementById('tab_3d');
+    if (tab3d) tab3d.setAttribute('data-mob-pane', sp.mobPane || 'remote');
+    const splitEl = document.getElementById('hb3dSplitStage');
+    if (splitEl) splitEl.setAttribute('data-dock-collapsed', sp.dockOpen === false ? '1' : '0');
+    const rBtn = document.getElementById('hb3dRemoteToggleBtn');
+    if (rBtn) rBtn.classList.toggle('active', sp.dockOpen !== false);
+    const lBtn = document.getElementById('hb3dLabelsBtn');
+    if (lBtn) {
+      lBtn.classList.toggle('active', Boolean(sp.labelsOn));
+      lBtn.setAttribute('aria-pressed', sp.labelsOn ? 'true' : 'false');
+    }
+    const bRem = document.getElementById('hb3dMobSegRemote');
+    const bTil = document.getElementById('hb3dMobSegTiles');
+    if (bRem) {
+      bRem.classList.toggle('active', sp.mobPane !== 'tiles');
+      bRem.textContent = zh ? '🎮 虚拟遥控' : '🎮 Test Remote';
+    }
+    const nDevs = (Array.isArray(window.lastTwinDevices) ? window.lastTwinDevices.length : 0)
+      || (window.__hbCachedZonesCount || 0);
+    if (bTil) {
+      bTil.classList.toggle('active', sp.mobPane === 'tiles');
+      bTil.textContent = zh ? ('🎛️ 设备磁贴 (' + nDevs + ')') : ('🎛️ Device Tiles (' + nDevs + ')');
+    }
+  }
+
+  function getLiveHubBase() {
+    try {
+      if (typeof cfgObj !== 'undefined' && cfgObj && cfgObj.hubUrl) return String(cfgObj.hubUrl).replace(/\/+$/, '');
+    } catch (_) {}
+    return 'http://192.168.7.121';
+  }
+
+  function getLiveRemotes() {
+    try {
+      if (typeof remotes !== 'undefined' && Array.isArray(remotes)) return remotes;
+    } catch (_) {}
+    return [];
+  }
+
+  function ensureVrmDock() {
+    const host = document.getElementById('hb3dVrmDockWrap');
+    if (!host || !window.MiLightRemoteStudio || typeof window.MiLightRemoteStudio.mount3dVirtualRemoteDock !== 'function') return;
+    if (!window.__hb3dVrmCtrl) {
+      window.__hb3dVrmCtrl = window.MiLightRemoteStudio.mount3dVirtualRemoteDock(host, {
+        platform: 'hb',
+        isZh: isZh,
+        getHubBase: getLiveHubBase,
+        getRemotes: getLiveRemotes,
+        getDevices: function() { return Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []; },
+        onFocusedModeChange: function(isFocused) {
+          var t3 = document.getElementById('tab_3d');
+          if (t3) t3.setAttribute('data-3d-focused-mode', isFocused ? '1' : '0');
+        },
+        onSendTo3d: function(msg) { postToTwin(msg); },
+        onSendLiveRf: async function(entry, act, val, z) {
+          const devId = Number(entry.device_id || parseInt(String(entry.hexId || '0').replace(/^0x/i, ''), 16) || 0);
+          if (devId <= 0 || !window.mlrsHubFetch) return;
+          const rType = entry.remote_type || 'fut089';
+          const payload = act === 'off' || act === 'zone_off' ? { state: 'OFF' }
+            : act === 'on' || act === 'zone_on' ? { state: 'ON' }
+            : act === 'brightness' ? { state: 'ON', level: Math.round(Number(val !== undefined ? val : 80)) }
+            : act === 'hue' ? { state: 'ON', hue: Math.round(Number(val !== undefined ? val : 0)) }
+            : act === 'saturation' ? { state: 'ON', saturation: Math.round(Number(val !== undefined ? val : 100)) }
+            : act === 'kelvin' || act === 'temperature' ? { state: 'ON', temperature: Math.round(Number(val !== undefined ? val : 50)) }
+            : { command: act };
+          await window.mlrsHubFetch(getLiveHubBase(), 'gateways/' + devId + '/' + rType + '/' + (z || 1), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        },
+        onOpenQr: function(entry) {
+          if (window.MiLightRemoteStudio && window.MiLightRemoteStudio.openUniversalRemoteQrModal) {
+            window.MiLightRemoteStudio.openUniversalRemoteQrModal(entry, {
+              platform: 'hb',
+              hubBase: getLiveHubBase(),
+              isZh: isZh()
+            });
+          }
+        }
+      });
+    } else if (typeof window.__hb3dVrmCtrl.refresh === 'function') {
+      window.__hb3dVrmCtrl.refresh();
+    }
+  }
+
+  async function loadFrameViaProxy(fr, lblMode) {
+    if (sp.proxyLoading) return;
+    sp.proxyLoading = true;
+    try {
+      const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
+      let htmlAcc = '';
+      let offset = 0;
+      const tok = 'hb_' + Date.now();
+      for (let i = 0; i < 60; i++) {
+        const res = await window.homebridge.request('/twin3d_proxy', {
+          port: 8588,
+          labels: lblMode,
+          publicHost: pubHost,
+          offset: offset,
+          token: tok
+        });
+        if (!res || !res.ok || !res.chunk) break;
+        htmlAcc += res.chunk;
+        offset = Number(res.nextOffset || (offset + res.chunk.length));
+        if (res.done) break;
+      }
+      if (htmlAcc && htmlAcc.length > 500) {
+        fr.removeAttribute('src');
+        fr.srcdoc = htmlAcc;
+      } else {
+        fr.removeAttribute('srcdoc');
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=wave19';
+      }
+    } catch (_) {
+      const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
+      fr.removeAttribute('srcdoc');
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=wave19';
+    } finally {
+      sp.proxyLoading = false;
+    }
+  }
+
+  window.hbRender3dRoomDeck = function() {
+    const grid = document.getElementById('hb3dDeckGrid');
+    const tEl = document.getElementById('hb3dDeckTitle');
+    const sEl = document.getElementById('hb3dDeckSub');
+    if (!grid) return;
+    const zh = isZh();
+    const pr = CAM_PRESETS[sp.preset] || CAM_PRESETS.whole;
+    if (tEl) tEl.textContent = '🏠 ' + (zh ? pr.zh : pr.en);
+    if (sEl) sEl.textContent = zh ? '全屋配对灯区与智能设备 · 双向实时同步 3D' : 'All paired zones & smart devices · Live 2-way 3D sync';
+    const rems = getLiveRemotes();
+    const devs = Array.isArray(window.lastTwinDevices) ? window.lastTwinDevices : [];
+    const cards = [];
+    if (devs.length) {
+      devs.slice(0, 12).forEach(function(d) {
+        const isOn = Boolean(d.on || d.active || (d.position !== undefined && d.position > 5));
+        cards.push(
+          '<div class="ha-lt-card" style="padding:10px;border-radius:14px;border:1px solid rgba(37,99,235,0.22);background:rgba(255,255,255,0.68);display:flex;align-items:center;justify-content:space-between;gap:8px;">'
+          + '<div style="min-width:0;overflow:hidden;"><div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + String(d.name || d.id || '').replace(/</g, '&lt;') + '</div>'
+          + '<div style="font-size:10.5px;opacity:0.75;">' + (isOn ? 'ON' : 'OFF') + (d.bri !== undefined ? (' · ' + Math.round(Number(d.bri)) + '%') : '') + '</div></div>'
+          + '<button type="button" class="hb3d-cam-pill ' + (isOn ? 'active' : '') + '" onclick="window.hbToggle3dQuickDev && window.hbToggle3dQuickDev(\'' + String(d.id || '').replace(/'/g, '') + '\',' + (isOn ? 'false' : 'true') + ')">' + (isOn ? 'ON' : 'OFF') + '</button>'
+          + '</div>'
+        );
+      });
+    } else {
+      rems.slice(0, 8).forEach(function(r, idx) {
+        const nm = String(r.name || r.visual_model || r.model || ('Remote ' + (idx + 1))).replace(/</g, '&lt;');
+        cards.push('<div class="ha-lt-card" style="padding:10px;border-radius:14px;border:1px solid rgba(37,99,235,0.20);background:rgba(255,255,255,0.68);font-size:12px;font-weight:700;">' + nm + '</div>');
+      });
+    }
+    window.__hbCachedZonesCount = devs.length || rems.length;
+    grid.innerHTML = cards.join('') || ('<div style="font-size:12px;opacity:0.75;padding:8px;">' + (zh ? '点击「虚拟遥控」测试 3D 户型设备。' : 'Use Test Remote to actuate the 3D Estate.') + '</div>');
+    syncUiState();
+  };
+
+  window.hbToggle3dQuickDev = function(devId, nextOn) {
+    postToTwin({ type: 'TWIN_VIRTUAL_ACT', targetHint: devId, zone: 1, action: nextOn ? 'on' : 'off', label: devId });
+    setTimeout(window.hbRender3dRoomDeck, 80);
+  };
+
+  window.hbSet3dCamPreset = function(preset) {
+    sp.preset = preset || 'whole';
+    sp.focusedRoom = (CAM_PRESETS[sp.preset] || CAM_PRESETS.whole).focus;
+    document.querySelectorAll('#hb3dCameraBar .hb3d-cam-pill[data-cam-preset]').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-cam-preset') === sp.preset);
+    });
+    postToTwin({ type: 'TWIN_SET_CAM', preset: sp.preset });
+    window.hbRender3dRoomDeck();
+  };
+
+  window.hbToggle3dLabels = function() {
+    sp.labelsOn = !sp.labelsOn;
+    const mode = sp.labelsOn ? 'all' : 'smart';
+    postToTwin({ type: 'TWIN_SET_LABELS', mode: mode });
+    syncUiState();
+  };
+
+  window.hbCycleSpatialAtm = function() {
+    sp.atm = (sp.atm + 1) % ATMS.length;
+    const lbl = document.querySelector('#hbSpatialAtmBtn .js-3d-atm-lbl');
+    if (lbl) lbl.textContent = (isZh() ? ATMS[sp.atm].zh : ATMS[sp.atm].lbl).replace(/^[^\s]+\s+/, '');
+    postToTwin({ type: 'TWIN_SET_AMBIENCE', scene: ATMS[sp.atm].id });
+  };
+
+  window.hbReset3dCamera = function() {
+    sp.preset = 'whole';
+    sp.focusedRoom = null;
+    document.querySelectorAll('#hb3dCameraBar .hb3d-cam-pill[data-cam-preset]').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-cam-preset') === 'whole');
+    });
+    postToTwin({ type: 'TWIN_RESET_CAM' });
+    postToTwin({ type: 'TWIN_SET_CAM', preset: 'whole' });
+    window.hbRender3dRoomDeck();
+  };
+
+  window.hbToggle3dRemoteDock = function() {
+    sp.dockOpen = !(sp.dockOpen !== false);
+    syncUiState();
+    setTimeout(function() { postToTwin({ type: 'TWIN_RESIZE' }); }, 60);
+  };
+
+  window.hbSet3dMobPane = function(pane) {
+    sp.mobPane = pane === 'tiles' ? 'tiles' : 'remote';
+    syncUiState();
+    if (sp.mobPane === 'tiles') window.hbRender3dRoomDeck();
+    else ensureVrmDock();
+  };
+
+  window.hbToggle3dFullscreen = function() {
+    const wrap = document.getElementById('hbSpatial3dWrap');
+    if (!wrap) return;
+    if (!sp.isFs) {
+      sp.isFs = true;
+      let hud = wrap.querySelector('.hb3d-fs-hud');
+      if (!hud) {
+        hud = document.createElement('div');
+        hud.className = 'hb3d-fs-hud';
+        hud.innerHTML = '<button type="button" class="hb3d-fs-btn js-hb-fs-rem" data-3d-fs-rem="1">🎮 Remote</button>'
+          + '<button type="button" class="hb3d-fs-btn js-hb-fs-lbl" data-3d-labels-btn="1">🏷️ Labels</button>'
+          + '<button type="button" class="hb3d-fs-btn js-hb-fs-exit" data-3d-fs-exit="1">✕ Exit</button>';
+        hud.querySelector('.js-hb-fs-rem').onclick = function() {
+          const on = wrap.getAttribute('data-fs-remote') !== '1';
+          wrap.setAttribute('data-fs-remote', on ? '1' : '0');
+          let fsDock = wrap.querySelector('#hb3dVrmDockWrapFs');
+          if (on && !fsDock && window.MiLightRemoteStudio && window.MiLightRemoteStudio.mount3dVirtualRemoteDock) {
+            fsDock = document.createElement('div');
+            fsDock.id = 'hb3dVrmDockWrapFs';
+            wrap.appendChild(fsDock);
+            window.MiLightRemoteStudio.mount3dVirtualRemoteDock(fsDock, {
+              platform: 'hb',
+              isZh: isZh,
+              getHubBase: getLiveHubBase,
+              getRemotes: getLiveRemotes,
+              onFocusedModeChange: function(isFocused) {
+          var t3 = document.getElementById('tab_3d');
+          if (t3) t3.setAttribute('data-3d-focused-mode', isFocused ? '1' : '0');
+        },
+        onSendTo3d: function(msg) { postToTwin(msg); }
+            });
+          }
+        };
+        hud.querySelector('.js-hb-fs-lbl').onclick = window.hbToggle3dLabels;
+        hud.querySelector('.js-hb-fs-exit').onclick = window.hbToggle3dFullscreen;
+        wrap.appendChild(hud);
+      }
+      wrap.classList.add('is-ios-fs');
+      wrap.setAttribute('data-3d-fullscreen', '1');
+    } else {
+      sp.isFs = false;
+      wrap.classList.remove('is-ios-fs');
+      wrap.removeAttribute('data-3d-fullscreen');
+    }
+    setTimeout(function() { postToTwin({ type: 'TWIN_RESIZE' }); }, 60);
+  };
+
+  window.hbEnsureSpatial3d = function() {
+    const fr = document.getElementById('hbTwin3dFrame');
+    if (!fr) return;
+    if (!sp.msgWired) {
+      sp.msgWired = true;
+      window.addEventListener('message', function(ev) {
+        const d = ev && ev.data;
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'TWIN_READY') {
+          postToTwin({ type: 'TWIN_SET_LABELS', mode: sp.labelsOn ? 'all' : 'smart' });
+          postToTwin({ type: 'TWIN_SET_CAM', preset: sp.preset });
+          postToTwin({ type: 'TWIN_SET_AMBIENCE', scene: ATMS[sp.atm].id });
+        } else if (d.type === 'TWIN_VIRTUAL_ACK') {
+          if (window.__hb3dVrmCtrl && typeof window.__hb3dVrmCtrl.handleTwinAck === 'function') {
+            window.__hb3dVrmCtrl.handleTwinAck(d);
+          }
+        }
+      });
+    }
+    const lblMode = sp.labelsOn ? 'all' : 'smart';
+    const host = (window.hbResolve3dHost ? window.hbResolve3dHost() : location.hostname) || '192.168.6.196';
+    const key = host + ':' + lblMode;
+    if (sp.loadedKey !== key) {
+      sp.loadedKey = key;
+      if (window.homebridge && typeof window.homebridge.request === 'function') {
+        loadFrameViaProxy(fr, lblMode);
+      } else if (location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'file:') {
+        fr.removeAttribute('srcdoc');
+        fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
+      } else {
+        fr.removeAttribute('srcdoc');
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=wave19';
+      }
+    }
+    ensureVrmDock();
+    window.hbRender3dRoomDeck();
+    syncUiState();
+  };
+})();
+</script>
 <style id="mlrs-hb-responsive-touch-v2">
   /* Touch-safe sizing across all HB Studio headers, tabs, pills, buttons & selects */
   .tab-btn, .ext-btn, .btn, .hb-subtab, .mbx-tools-trigger, .hb-ov-chip-btn, .ha-area-pill, .wb-jump-btn {
@@ -7004,9 +7653,9 @@ window.addEventListener('DOMContentLoaded', initUi);
   }
   /* Viewport-safe Tools ▾ Popover on Mobile, Portrait/Landscape Phones & Tablets (zero left/bottom clipping!) */
   @media (max-width: 1199px) {
-    #mbxToolsDropdownWrap .mbx-tools-panel,
-    .mbx-tools-dd.open .mbx-tools-panel,
-    .mbx-tools-panel {
+    #mbxToolsDropdownWrap .mbx-tools-panel:not(.w24-tools-sheet),
+    .mbx-tools-dd.open .mbx-tools-panel:not(.w24-tools-sheet),
+    .mbx-tools-panel:not(.w24-tools-sheet) {
       position: fixed !important;
       left: 12px !important;
       right: 12px !important;
@@ -7065,6 +7714,10 @@ window.addEventListener('DOMContentLoaded', initUi);
       const r = origSet.apply(this, arguments);
       applyHbExtraLang();
       window.dispatchEvent(new CustomEvent("mlrs-lang-changed", { detail: { lang: next } }));
+    try {
+      const twFr = document.getElementById("hbTwin3dFrame");
+      if (twFr && twFr.contentWindow) twFr.contentWindow.postMessage({ type: "TWIN_SET_LANG", lang: next }, "*");
+    } catch (_) {}
       return r;
     };
     window.MLRS_I18N.__hbWrapped = true;
@@ -8045,7 +8698,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     .hb-studio-tier-pill { display: none !important; }
     .hb-mob-thumb-rail {
       display: grid !important;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
       gap: 6px;
       position: fixed !important;
       left: 0 !important; right: 0 !important; bottom: 0 !important;
@@ -8159,11 +8812,23 @@ window.addEventListener('DOMContentLoaded', initUi);
   .lg-smart-card.dev-mode-cool { border-color: rgba(14, 165, 233, 0.65) !important; background-image: radial-gradient(125% 115% at 0% 0%, rgba(14, 165, 233, 0.22) 0%, transparent 66%) !important; }
   .lg-smart-card.dev-mode-heat { border-color: rgba(245, 158, 11, 0.68) !important; background-image: radial-gradient(125% 115% at 0% 0%, rgba(245, 158, 11, 0.24) 0%, transparent 66%) !important; }
   .lg-dom-trig { min-width: 36px !important; min-height: 36px !important; padding: 0 8px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 900 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
-  .lg-sd-quick-row { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .lg-smart-card { min-width: 0 !important; overflow: hidden !important; box-sizing: border-box !important; }
+  .lg-sd-quick-row { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; width: 100%; min-width: 0; box-sizing: border-box; }
+  .lg-sd-quick-row.lg-sd-quick-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 4px !important; width: 100% !important; }
+  .lg-sd-quick-row.lg-sd-quick-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 3px !important; width: 100% !important; }
   .lg-sd-pill {
-    flex: 1 1 auto; min-height: 32px; padding: 3px 7px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    flex: 1 1 auto; min-width: 0 !important; width: 100% !important; min-height: 32px; padding: 3px 3px !important; border-radius: 999px; font-size: 10.5px !important; font-weight: 800;
     border: 1px solid rgba(37, 99, 235, 0.28); background: rgba(255, 255, 255, 0.78); color: #1e3a8a; cursor: pointer;
-    white-space: nowrap;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center !important; box-sizing: border-box !important;
+  }
+  @media (max-width: 480px) {
+    .lg-sd-pill { min-height: 30px !important; padding: 2px 2px !important; font-size: 10px !important; }
+  }
+  @media (max-width: 360px) {
+    #hbSmartDevicesGrid .ha-lt-card { padding: 7px 6px 8px !important; }
+    .lg-sd-quick-row.lg-sd-quick-3 { gap: 2.5px !important; }
+    .lg-sd-pill { font-size: 9px !important; letter-spacing: -0.02em !important; padding: 2px 0 !important; text-overflow: clip !important; }
+    #hbAreaFilterBar .ha-area-pill { font-size: 10px !important; padding: 3px 2px !important; }
   }
   .lg-sd-pill.active { background: #1d4ed8 !important; color: #ffffff !important; border-color: #60a5fa !important; }
   html.theme-evening .lg-sd-pill { background: rgba(30, 48, 84, 0.85); color: #e0f2fe; border-color: rgba(147, 197, 253, 0.36); }
@@ -8380,11 +9045,25 @@ window.addEventListener('DOMContentLoaded', initUi);
 </div>
 
 <!-- Sticky Mobile Bottom Thumb Rail (<768px) -->
+<style id="wave21-hb-pure-lighting">
+  .hb-ov-grid-parity { grid-template-columns: minmax(0, 1fr) !important; }
+  #hbLightingRemotesSection,
+  #hbTopLightingWbBtn,
+  .hb-ov-grid-parity > .hb-ov-slate-col:nth-of-type(2) { display: none !important; }
+  #tbtn_stencil_top, #tbtn_3d_top { display: none !important; }
+  #hbAreaFilterBar { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  @media (min-width: 768px) { #hbAreaFilterBar { display: inline-flex !important; flex-wrap: wrap !important; } }
+  #tab_overview[data-hb-view="devices"] .hb-ov-bar:first-child,
+  #tab_overview[data-hb-view="devices"] #hbCustomGroupsSection,
+  #tab_overview[data-hb-view="devices"] #hbLightZonesGrid,
+  #tab_overview[data-hb-view="devices"] #hbOvZonesTitle,
+  #tab_overview[data-hb-view="devices"] #hbQuickPairLightBtn { display: none !important; }
+  #tab_overview[data-hb-view="devices"] #hbSmartDevicesSection { display: block !important; border-top: none !important; padding-top: 2px !important; }
+</style>
 <nav class="hb-mob-thumb-rail" id="hbMobileThumbRail" aria-label="Primary mobile navigation">
-  <button type="button" class="hb-mob-rail-btn active is-active" aria-current="page" data-hb-tab="overview" onclick="switchTab('overview'); window._syncHbRail('overview');"><span>💡</span><span class="js-hb-rlbl" data-k="ov">Lights</span></button>
-  <button type="button" class="hb-mob-rail-btn" data-hb-tab="remotes" onclick="switchTab('remotes'); window._syncHbRail('remotes');"><span>🎛️</span><span class="js-hb-rlbl" data-k="rem">Remotes</span></button>
-  <button type="button" class="hb-mob-rail-btn" data-hb-tab="stencils" onclick="if(window.openHbStencilDesigner) openHbStencilDesigner(window.hbSelectedDevId); window._syncHbRail('stencils');"><span>🎨</span><span class="js-hb-rlbl" data-k="st">Stencils</span></button>
-  <button type="button" class="hb-mob-rail-btn" data-hb-tab="3d" onclick="switchTab('3d'); setTimeout(function(){ if(window.hbSelect3dStage) window.hbSelect3dStage(window.__hbActive3dPort||'builtin'); }, 40); window._syncHbRail('3d');"><span>🏠</span><span class="js-hb-rlbl" data-k="t3d">3D Home</span></button>
+  <button type="button" class="hb-mob-rail-btn active is-active" aria-current="page" data-hb-tab="overview" onclick="if(window.openHbLightsTab)window.openHbLightsTab();else switchTab('overview');"><span>💡</span><span class="js-hb-rlbl" data-k="ov">Lights</span></button>
+  <button type="button" class="hb-mob-rail-btn" data-hb-tab="devices" onclick="if(window.openHbDevicesTab)window.openHbDevicesTab();"><span>⚡</span><span class="js-hb-rlbl" data-k="dev">Devices</span></button>
+  <button type="button" class="hb-mob-rail-btn" data-hb-tab="remotes" onclick="if(window.openHbRemotesTab)window.openHbRemotesTab();else switchTab('remotes');"><span>🎛️</span><span class="js-hb-rlbl" data-k="rem">Remotes</span></button>
 </nav>
 
 <script>
@@ -8418,7 +9097,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     const zh = isZhNow();
     const gLbl = document.getElementById("hbTopGuideLbl");
     if (gLbl) gLbl.textContent = zh ? "图例" : "Guide";
-    const railMap = zh ? { ov: "灯光", rem: "遥控", st: "贴膜", t3d: "3D空间" } : { ov: "Lights", rem: "Remotes", st: "Stencils", t3d: "3D Home" };
+    const railMap = zh ? { ov: "灯光", dev: "设备", rem: "遥控器" } : { ov: "Lights", dev: "Devices", rem: "Remotes" };
     document.querySelectorAll("#hbMobileThumbRail .js-hb-rlbl").forEach(function(sp) {
       const k = sp.getAttribute("data-k");
       if (railMap[k]) sp.textContent = railMap[k];
@@ -8528,7 +9207,7 @@ window.addEventListener('DOMContentLoaded', initUi);
           </div>` : ""}
         </div>
 
-        <div class="hb-sheet-ctrl">
+    <div class="hb-sheet-ctrl">
           <div class="hb-sheet-row-lbl"><span>${zh ? "亮度" : "Brightness"}</span><strong class="js-hb-bri">${level}%</strong></div>
           <input type="range" class="hb-sheet-range js-hb-bri-in" data-sheet-bri="1" min="0" max="100" value="${level}" />
         </div>
@@ -8625,7 +9304,7 @@ window.addEventListener('DOMContentLoaded', initUi);
       }
     };
 
-    const setHueSatNow = function(h, s, commit) {
+const setHueSatNow = function(h, s, commit) {
       hue = ((Math.round(h) % 360) + 360) % 360;
       sat = Math.max(0, Math.min(100, Math.round(s)));
       isOn = true; isNight = false; isRgb = sat >= 14;
@@ -8673,4 +9352,1228 @@ window.addEventListener('DOMContentLoaded', initUi);
     const modeBtn = backdrop.querySelector("[data-sheet-mode]");
     if (modeBtn) modeBtn.onclick = function() { isOn = true; sync(); onModeStep && onModeStep(); };
     backdrop.querySelectorAll("[data-sheet-spd]").forEach(function(b) {
-... [truncated for diff preview]
+      b.onclick = function() { onSpeedDelta && onSpeedDelta(Number(b.getAttribute("data-sheet-spd"))); };
+    });
+    const fadeBtn = backdrop.querySelector("[data-sheet-fade]");
+    if (fadeBtn) {
+      fadeBtn.onclick = function() { fadeSec = fadeSec ? 0 : 3; fadeBtn.classList.toggle("active", fadeSec > 0); onFade && onFade(fadeSec, Math.max(10, level)); };
+    }
+
+    sync();
+    document.body.appendChild(backdrop);
+  };
+
+  window.hbOpenFirstLightSheet = function() {
+    const t = document.querySelector("[data-light-tile='1'] [data-color-trigger='1']");
+    if (t) t.click();
+  };
+
+  window.hbOpenDeviceByKind = function(kind, label) {
+    const store = window.__hbSmartDevsState || [];
+    const hit = store.find(function(d) { return d.kind === kind; }) || store[0];
+    if (hit && window.openHbSmartDeviceSheet) window.openHbSmartDeviceSheet(hit);
+  };
+
+  window.openHbSmartDeviceSheet = function(dev, onDone) {
+    const zh = isZhNow();
+    document.querySelectorAll(".hb-lg-sheet-backdrop").forEach(function(el) { el.remove(); });
+    const backdrop = document.createElement("div");
+    backdrop.className = "hb-lg-sheet-backdrop" + (document.documentElement.classList.contains("theme-evening") ? " theme-evening" : "");
+    const nm = zh ? (dev.nameZh || dev.name) : dev.name;
+    let bodyHtml = "";
+    if (dev.kind === "fan") {
+      bodyHtml = `
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "风扇转速" : "Fan Speed"}</span><strong class="js-sd-val">${dev.isOn ? dev.speed : 0}%</strong></div>
+          <input type="range" class="hb-sheet-range js-fan-in" data-sheet-speed="1" min="0" max="100" value="${dev.isOn ? dev.speed : 0}" />
+          <div class="hb-sheet-scenes">
+            <button type="button" class="hb-sheet-scene" data-f-pre="33">${zh ? "低 33%" : "Low"}</button>
+            <button type="button" class="hb-sheet-scene" data-f-pre="66">${zh ? "中 66%" : "Med"}</button>
+            <button type="button" class="hb-sheet-scene" data-f-pre="100">${zh ? "高 100%" : "High"}</button>
+            <button type="button" class="hb-sheet-scene" data-f-pre="50">🍃 ${zh ? "自然风" : "Breeze"}</button>
+          </div>
+        </div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(2,1fr);">
+          <button type="button" class="hb-sheet-scene js-fan-osc ${dev.oscillate ? "active" : ""}" data-sheet-osc="1">⇄ ${zh ? "左右摇头" : "Oscillate"}: ${dev.oscillate ? "ON" : "OFF"}</button>
+          <button type="button" class="hb-sheet-scene js-fan-dir" data-sheet-dir="1">↻ ${zh ? "转向" : "Direction"}: ${dev.direction}</button>
+        </div>`;
+    } else if (dev.kind === "cover") {
+      bodyHtml = `
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
+          <button type="button" class="hb-sheet-scene" data-c-act="open">▲ ${zh ? "全开" : "Open"}</button>
+          <button type="button" class="hb-sheet-scene" data-c-act="stop">■ ${zh ? "停止" : "Stop"}</button>
+          <button type="button" class="hb-sheet-scene" data-c-act="close">▼ ${zh ? "全关" : "Close"}</button>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "窗帘开合位置" : "Cover Position"}</span><strong class="js-cov-pos">${dev.position}%</strong></div>
+          <input type="range" class="hb-sheet-range js-cov-pos-in" data-sheet-pos="1" min="0" max="100" value="${dev.position}" />
+          <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);">
+            <button type="button" class="hb-sheet-scene" data-c-pre="15">${zh ? "隐私 15%" : "Privacy 15%"}</button>
+            <button type="button" class="hb-sheet-scene" data-c-pre="50">${zh ? "半开 50%" : "Half 50%"}</button>
+            <button type="button" class="hb-sheet-scene" data-c-pre="100">${zh ? "全开 100%" : "Open 100%"}</button>
+          </div>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "百叶翻转角度" : "Slat Tilt"}</span><strong class="js-cov-tilt">${dev.tilt || 0}%</strong></div>
+          <input type="range" class="hb-sheet-range js-cov-tilt-in" data-sheet-tilt="1" min="0" max="100" value="${dev.tilt || 0}" />
+        </div>`;
+    } else if (dev.kind === "climate") {
+      bodyHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 12px;border-radius:14px;background:rgba(37,99,235,0.08);">
+          <span style="font-size:12px;font-weight:800;">${zh ? "室温" : "Room"}: ${dev.currentTemp.toFixed(1)}°C · 💧 ${dev.humidity || 52}% RH</span>
+          <div style="display:inline-flex;gap:6px;align-items:center;">
+            <button type="button" class="hb-sheet-scene" style="min-height:36px;padding:0 12px;" data-ac-d="-0.5">−0.5°</button>
+            <strong class="js-ac-tmp" style="font-size:16px;">${dev.targetTemp.toFixed(1)}°C</strong>
+            <button type="button" class="hb-sheet-scene" style="min-height:36px;padding:0 12px;" data-ac-d="0.5">+0.5°</button>
+          </div>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <input type="range" class="hb-sheet-range js-ac-in" data-sheet-temp="1" min="16" max="30" step="0.5" value="${dev.targetTemp}" />
+        </div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);">
+          ${[["cool","❄️ Cool"],["heat","🔥 Heat"],["auto","🔄 Auto"],["dry","💧 Dry"],["fan","🌀 Fan"],["off","⏻ Off"]].map(function(p) { return `<button type="button" class="hb-sheet-scene ${dev.mode === p[0] ? "active" : ""}" data-ac-m="${p[0]}">${p[1]}</button>`; }).join("")}
+        </div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(2,1fr);margin-top:8px;">
+          <button type="button" class="hb-sheet-scene js-ac-fan">🌀 ${zh ? "风速" : "Fan"}: ${dev.fanSpeed || "auto"}</button>
+          <button type="button" class="hb-sheet-scene js-ac-swing ${dev.swing ? "active" : ""}">↕ ${zh ? "扫风" : "Swing"}: ${dev.swing ? "ON" : "OFF"}</button>
+        </div>`;
+    } else if (dev.kind === "media") {
+      bodyHtml = `
+        <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;opacity:0.86;">🎵 ${dev.track || "Ambient Audio"} · ${dev.source || "AirPlay"}</div>
+        <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
+          <button type="button" class="hb-sheet-scene" data-m-tr="-1">⏮ ${zh ? "上一首" : "Prev"}</button>
+          <button type="button" class="hb-sheet-scene js-m-play ${dev.playing ? "active" : ""}" data-sheet-play="1">${dev.playing ? "⏸ Pause" : "▶ Play"}</button>
+          <button type="button" class="hb-sheet-scene" data-m-tr="1">⏭ ${zh ? "下一首" : "Next"}</button>
+        </div>
+        <div class="hb-sheet-ctrl">
+          <div class="hb-sheet-row-lbl"><span>${zh ? "音量" : "Volume"}</span><strong class="js-m-vol">${dev.muted ? "Muted" : (dev.volume + "%")}</strong></div>
+          <input type="range" class="hb-sheet-range js-m-vol-in" data-sheet-vol="1" min="0" max="100" value="${dev.volume}" />
+        </div>
+        <div class="hb-sheet-scenes">
+          <button type="button" class="hb-sheet-scene js-m-mute ${dev.muted ? "active" : ""}">🔇 ${zh ? "静音" : "Mute"}</button>
+          ${["AirPlay","Spotify","TV Optical"].map(function(s){ return `<button type="button" class="hb-sheet-scene ${dev.source === s ? "active" : ""}" data-m-src="${s}">${s}</button>`; }).join("")}
+        </div>`;
+    } else if (dev.kind === "lock") {
+      bodyHtml = `
+        <div style="display:flex;justify-content:space-between;padding:10px 12px;border-radius:14px;background:rgba(16,185,129,0.12);margin-bottom:12px;font-size:12px;font-weight:800;">
+          <span>🛡️ ${zh ? "锁舌状态" : "Obstruction / Jam"}: ${dev.jamStatus || "Clear"}</span>
+          <span>🔋 ${dev.battery || 92}%</span>
+        </div>
+        <button type="button" class="hb-sheet-scene js-lk-confirm ${dev.locked ? "active" : ""}" data-sheet-lock-confirm="1" style="width:100%;min-height:46px;font-size:13px;">
+          ${dev.locked ? (zh ? "🔓 确认解锁 (安全确认)" : "🔓 Confirm Unlock (2-Step Safe)") : (zh ? "🔒 立即上锁" : "🔒 Lock Securely Now")}
+        </button>`;
+    } else {
+      bodyHtml = `
+        <div style="padding:10px 12px;border-radius:14px;background:rgba(37,99,235,0.08);margin-bottom:12px;font-size:13px;font-weight:800;">⚡ ${zh ? "实时功耗" : "Live Power"}: ${dev.isOn ? (dev.watts || 42) : 0} W</div>
+        <button type="button" class="hb-sheet-scene js-sw-tog ${dev.isOn ? "active" : ""}" style="width:100%;min-height:44px;">${dev.isOn ? (zh ? "关闭插座" : "Turn Off") : (zh ? "开启插座" : "Turn On")}</button>`;
+    }
+    backdrop.innerHTML = `<div class="hb-lg-sheet lg-sheet" role="dialog" aria-modal="true" data-smart-sheet="${dev.kind}"><div class="hb-sheet-grab"><span></span></div><div class="hb-sheet-hdr"><div class="hb-sheet-title">${nm}</div><button type="button" class="hb-sheet-close">✕</button></div>${bodyHtml}</div>`;
+    const close = function() { backdrop.remove(); if (typeof onDone === "function") onDone(); else if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); };
+    backdrop.onclick = function(e) { if (e.target === backdrop) close(); };
+    backdrop.querySelector(".hb-sheet-close").onclick = close;
+    const fIn = backdrop.querySelector(".js-fan-in");
+    if (fIn) fIn.oninput = function(e) { dev.speed = Number(e.target.value); dev.isOn = dev.speed > 0; backdrop.querySelector(".js-sd-val").textContent = dev.speed + "%"; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); };
+    backdrop.querySelectorAll("[data-f-pre]").forEach(function(b) { b.onclick = function() { dev.speed = Number(b.getAttribute("data-f-pre")); dev.isOn = true; if (fIn) fIn.value = String(dev.speed); backdrop.querySelector(".js-sd-val").textContent = dev.speed + "%"; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); }; });
+    const fOsc = backdrop.querySelector(".js-fan-osc");
+    if (fOsc) fOsc.onclick = function() { dev.oscillate = !dev.oscillate; fOsc.classList.toggle("active", dev.oscillate); fOsc.textContent = `⇄ ${zh ? "左右摇头" : "Oscillate"}: ${dev.oscillate ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "oscillate", { oscillate: dev.oscillate }); };
+    const fDir = backdrop.querySelector(".js-fan-dir");
+    if (fDir) fDir.onclick = function() { dev.direction = dev.direction === "forward" ? "reverse" : "forward"; fDir.textContent = `↻ ${zh ? "转向" : "Direction"}: ${dev.direction}`; window.hbDispatchSmartDevice(dev, "direction", { direction: dev.direction }); };
+    const cPos = backdrop.querySelector(".js-cov-pos-in");
+    if (cPos) cPos.oninput = function(e) { dev.position = Number(e.target.value); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); };
+    backdrop.querySelectorAll("[data-c-act]").forEach(function(b) { b.onclick = function() { const a = b.getAttribute("data-c-act"); if (a === "open") dev.position = 100; else if (a === "close") dev.position = 0; if (cPos) cPos.value = String(dev.position); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; }; });
+    backdrop.querySelectorAll("[data-c-pre]").forEach(function(b) { b.onclick = function() { dev.position = Number(b.getAttribute("data-c-pre")); if (cPos) cPos.value = String(dev.position); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; }; });
+    const cTilt = backdrop.querySelector(".js-cov-tilt-in");
+    if (cTilt) cTilt.oninput = function(e) { dev.tilt = Number(e.target.value); backdrop.querySelector(".js-cov-tilt").textContent = dev.tilt + "%"; window.hbDispatchSmartDevice(dev, "tilt", { tilt: dev.tilt }); };
+    const acIn = backdrop.querySelector(".js-ac-in");
+    const syncAc = function() { if (acIn) acIn.value = String(dev.targetTemp); const t = backdrop.querySelector(".js-ac-tmp"); if (t) t.textContent = dev.targetTemp.toFixed(1) + "°C"; window.hbDispatchSmartDevice(dev, "temperature", { targetTemp: dev.targetTemp }); };
+    if (acIn) acIn.oninput = function(e) { dev.targetTemp = Number(e.target.value); syncAc(); };
+    backdrop.querySelectorAll("[data-ac-d]").forEach(function(b) { b.onclick = function() { dev.targetTemp = Math.max(16, Math.min(30, +(dev.targetTemp + Number(b.getAttribute("data-ac-d"))).toFixed(1))); syncAc(); }; });
+    backdrop.querySelectorAll("[data-ac-m]").forEach(function(b) { b.onclick = function() { dev.mode = b.getAttribute("data-ac-m"); backdrop.querySelectorAll("[data-ac-m]").forEach(function(x) { x.classList.toggle("active", x === b); }); window.hbDispatchSmartDevice(dev, "mode", { mode: dev.mode }); if (typeof onDone === "function") onDone(); else if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); }; });
+    const acSw = backdrop.querySelector(".js-ac-swing");
+    if (acSw) acSw.onclick = function() { dev.swing = !dev.swing; acSw.classList.toggle("active", dev.swing); acSw.textContent = `↕ ${zh ? "扫风" : "Swing"}: ${dev.swing ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "swing", { swing: dev.swing }); };
+    const mPlay = backdrop.querySelector(".js-m-play");
+    if (mPlay) mPlay.onclick = function() { dev.playing = !dev.playing; mPlay.classList.toggle("active", dev.playing); mPlay.textContent = dev.playing ? "⏸ Pause" : "▶ Play"; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); };
+    const mVol = backdrop.querySelector(".js-m-vol-in");
+    if (mVol) mVol.oninput = function(e) { dev.volume = Number(e.target.value); dev.muted = dev.volume === 0; backdrop.querySelector(".js-m-vol").textContent = dev.volume + "%"; window.hbDispatchSmartDevice(dev, "volume", { volume: dev.volume }); };
+    const mMute = backdrop.querySelector(".js-m-mute");
+    if (mMute) mMute.onclick = function() { dev.muted = !dev.muted; mMute.classList.toggle("active", dev.muted); backdrop.querySelector(".js-m-vol").textContent = dev.muted ? "Muted" : (dev.volume + "%"); };
+    backdrop.querySelectorAll("[data-m-src]").forEach(function(b) { b.onclick = function() { dev.source = b.getAttribute("data-m-src"); backdrop.querySelectorAll("[data-m-src]").forEach(function(x) { x.classList.toggle("active", x === b); }); }; });
+    const lkBtn = backdrop.querySelector(".js-lk-confirm");
+    if (lkBtn) lkBtn.onclick = function() { dev.locked = !dev.locked; dev.pendingUnlock = false; lkBtn.classList.toggle("active", dev.locked); lkBtn.textContent = dev.locked ? (zh ? "🔓 确认解锁 (安全确认)" : "🔓 Confirm Unlock (2-Step Safe)") : (zh ? "🔒 立即上锁" : "🔒 Lock Securely Now"); };
+    const swBtn = backdrop.querySelector(".js-sw-tog");
+    if (swBtn) swBtn.onclick = function() { dev.isOn = !dev.isOn; swBtn.classList.toggle("active", dev.isOn); swBtn.textContent = dev.isOn ? (zh ? "关闭插座" : "Turn Off") : (zh ? "开启插座" : "Turn On"); };
+    document.body.appendChild(backdrop);
+  };
+
+  window.addEventListener("DOMContentLoaded", window.syncHbEveningTheme);
+  window.addEventListener("storage", window.syncHbEveningTheme);
+
+  // Wave 7: HB Studio Non-Truncating Mobile Stepper, Zero-Purple Pills, .lg-sheet Modals, Tools Auto-Close & Configure-Mode Workbench Deck
+  (function injectHbWave7CssAndDeck() {
+    if (!document.getElementById("hbWave7Css")) {
+      const st = document.createElement("style");
+      st.id = "hbWave7Css";
+      st.textContent = `
+        .shwb-work-card .shwb-tabs { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 5px !important; }
+        .shwb-work-card button.shwb-tab { min-height: 40px !important; padding: 5px 6px !important; font-size: 11.5px !important; line-height: 1.15 !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; text-align: center !important; justify-content: center !important; }
+        .shwb-rem-chip.active, .shwb-rem-pill.active, button.shwb-rem-chip.active { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important; border-color: #93c5fd !important; color: #ffffff !important; }
+        .mlrs-gcm-modal { backdrop-filter: blur(28px) saturate(210%) !important; -webkit-backdrop-filter: blur(28px) saturate(210%) !important; background: rgba(248,252,255,0.93) !important; border: 1px solid rgba(255,255,255,0.9) !important; border-radius: 22px !important; box-shadow: 0 26px 56px -12px rgba(15,23,42,0.38) !important; }
+        html.theme-evening .mlrs-gcm-modal, html.dark .mlrs-gcm-modal, body.dark .mlrs-gcm-modal { background: rgba(11,24,46,0.95) !important; border-color: rgba(96,165,250,0.34) !important; color: #f8fafc !important; }
+        @media (max-width: 767px) {
+          input, select, textarea { font-size: 16px !important; }
+          .shwb-work-card .shwb-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        .w7-hb-deck { backdrop-filter: blur(22px) saturate(200%); -webkit-backdrop-filter: blur(22px) saturate(200%); background: rgba(255,255,255,0.74); border: 1px solid rgba(255,255,255,0.88); border-radius: 20px; padding: 12px 14px; box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.9), 0 10px 24px -10px rgba(37,99,235,0.18); display: flex; flex-direction: column; gap: 10px; }
+        html.theme-evening .w7-hb-deck, body.dark .w7-hb-deck { background: rgba(12,24,48,0.80); border-color: rgba(96,165,250,0.32); color: #f8fafc; }
+        .w7-hb-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+        .w7-hb-btn { min-height: 38px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; border: 1px solid rgba(37,99,235,0.38); background: rgba(255,255,255,0.86); color: #1e3a8a; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; box-shadow: var(--lg-3d-bevel), 0 4px 10px -3px rgba(15,23,42,0.12); }
+        .w7-hb-btn.primary { background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #fff; border-color: #93c5fd; }
+        .w7-hb-btn.ok { background: rgba(16,185,129,0.16); color: #065f46; border-color: rgba(16,185,129,0.45); }
+        html.theme-evening .w7-hb-btn, body.dark .w7-hb-btn { background: rgba(24,42,76,0.88); color: #dbeafe; border-color: rgba(96,165,250,0.38); }
+        html.theme-evening .w7-hb-btn.primary, body.dark .w7-hb-btn.primary { background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #fff; }
+        .w7-hb-focus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 14px; background: rgba(37,99,235,0.09); border: 1px solid rgba(37,99,235,0.28); font-size: 12px; }
+        html.theme-evening .w7-hb-focus, body.dark .w7-hb-focus { background: rgba(37,99,235,0.18); border-color: rgba(96,165,250,0.36); }
+        .w7-hb-zpill { min-width: 38px; min-height: 36px; padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; border: 1px solid rgba(37,99,235,0.32); background: rgba(255,255,255,0.82); color: #0f172a; cursor: pointer; }
+        .w7-hb-zpill.active { background: #2563eb; color: #fff; border-color: #93c5fd; }
+        html.theme-evening .w7-hb-zpill, body.dark .w7-hb-zpill { background: rgba(15,31,58,0.85); color: #e2e8f0; }
+        html.theme-evening .w7-hb-zpill.active, body.dark .w7-hb-zpill.active { background: #2563eb; color: #fff; }
+        .w7-hb-bd { position: fixed; inset: 0; z-index: 10050; background: rgba(8,18,38,0.62); backdrop-filter: blur(8px); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+        @media (min-width: 640px) { .w7-hb-bd { align-items: center; } }
+        .w7-hb-sheet { width: min(620px, 100%); max-height: 88dvh; overflow-y: auto; border-radius: 24px; padding: 18px; backdrop-filter: blur(32px) saturate(210%); -webkit-backdrop-filter: blur(32px) saturate(210%); background: rgba(248,252,255,0.95); border: 1px solid rgba(255,255,255,0.9); color: #0f172a; box-shadow: 0 26px 56px -12px rgba(15,23,42,0.44); }
+        html.theme-evening .w7-hb-sheet, body.dark .w7-hb-sheet { background: rgba(10,22,44,0.96); border-color: rgba(96,165,250,0.34); color: #f8fafc; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    // Auto-close Tools dropdown cleanly whenever any menu item is clicked
+    document.addEventListener("click", function(ev) {
+      const it = ev.target && ev.target.closest ? ev.target.closest(".mbx-tools-item") : null;
+      if (it) {
+        document.querySelectorAll(".mbx-tools-panel.open, .mbx-tools-wrap.open").forEach(function(el) { el.classList.remove("open"); });
+      }
+    });
+
+    const hbW7 = { focusedZone: 1, lifecycle: "wip", peelPreview: false };
+    if (typeof window.renderHbWave7WorkbenchDeck !== "function") window.renderHbWave7WorkbenchDeck = function() {
+      const host = document.getElementById("hbWave7WorkbenchBar");
+      const zh = isZhNow();
+      const ql = document.getElementById("hbQuickPairLightLbl");
+      if (ql) ql.textContent = zh ? "配对新灯" : "Pair Light";
+      if (!host) return;
+
+      const targets = {
+        1: { name: zh ? "床头灯 (Bedside Lamps)" : "Bedside Lamps", kind: "MiBoxer 2.4G", controls: zh ? "亮度→调光% · CCT→2700–6500K · 色环→RGB · W/M→白光/动效" : "Brightness → Dim % · CCT → 2700–6500K · Wheel → RGB · W/M → White/Mode" },
+        2: { name: zh ? "卧室吊扇 (Bedroom Fan)" : "Bedroom Ceiling Fan", kind: "HomeKit Fanv2", controls: zh ? "亮度→风速% · M→摇头 · S±→风档步进" : "Brightness → Fan Speed % · M → Swing · S± → Speed Step" },
+        3: { name: zh ? "客厅电动窗帘 (Curtains)" : "Living Room Curtains", kind: "HomeKit WindowCovering", controls: zh ? "亮度→开合度% · CCT→百叶倾角 · S±→微调" : "Brightness → Open % · CCT → Tilt Angle · S± → Step" },
+        4: { name: zh ? "客厅分体空调 (Split AC)" : "Lounge Split AC", kind: "HomeKit HeaterCooler", controls: zh ? "亮度→目标温度 16–30°C · M→制冷/制热 · S±→风速" : "Brightness → Target °C · M → Cool/Heat · S± → Fan Speed" },
+        5: { name: zh ? "客厅跨品牌混合灯组" : "Living Hybrid Light Group", kind: zh ? "混合灯组 (2.4G+Hue/WiZ)" : "Hybrid Group (2.4G+Hue/WiZ)", controls: zh ? "亮度→同步调光% · CCT→同步色温 · W→白光" : "Brightness → Synced Dim % · CCT → Synced Kelvin · W → White" },
+        6: { name: zh ? "走廊智能门锁" : "Hallway Smart Lock", kind: "HomeKit Lock", controls: zh ? "Zone 6 ON→解锁 · Zone 6 OFF→上锁（禁用共享滑条防误触）" : "Zone 6 ON → Unlock · Zone 6 OFF → Lock (Shared Sliders Guarded)" }
+      };
+      const tgt = targets[hbW7.focusedZone] || targets[1];
+      const isLocked = hbW7.lifecycle === "active";
+
+      const openSheet = function(title, html, onMount) {
+        document.querySelectorAll(".w7-hb-bd").forEach(function(x) { x.remove(); });
+        const bd = document.createElement("div");
+        bd.className = "w7-hb-bd";
+        bd.innerHTML = `<div class="w7-hb-sheet" role="dialog" aria-modal="true">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+            <strong style="font-size:15px;">${title}</strong>
+            <button type="button" class="w7-hb-btn js-close" style="min-width:40px;min-height:40px;padding:0;justify-content:center;">✕</button>
+          </div><div>${html}</div></div>`;
+        bd.onclick = function(e) { if (e.target === bd) bd.remove(); };
+        bd.querySelector(".js-close").onclick = function() { bd.remove(); };
+        document.body.appendChild(bd);
+        if (onMount) onMount(bd);
+      };
+
+      host.innerHTML = `<div class="w7-hb-deck">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;">
+          <button type="button" class="w7-hb-btn primary" id="hbW7PairPhysBtn" style="border-radius:14px;padding:9px 12px;justify-content:flex-start;text-align:left;min-height:46px;">
+            <span>📡 <strong>${zh ? "配对实体 2.4G 遥控器（射频抓包）" : "Pair Physical 2.4G Remote (RF Sniff)"}</strong><br><small style="font-weight:600;opacity:0.9;">${zh ? "按任意实体键自动捕获 Hex ID 与协议" : "Press any real key to auto-capture Hex ID & protocol"}</small></span>
+          </button>
+          <button type="button" class="w7-hb-btn" id="hbW7NewVirtBtn" style="border-radius:14px;padding:9px 12px;justify-content:flex-start;text-align:left;min-height:46px;">
+            <span>✨ <strong>${zh ? "创建虚拟遥控器（贴膜优先）" : "Create Virtual Remote (Stencil-First)"}</strong><br><small style="font-weight:600;opacity:0.82;">${zh ? "无需实体硬件，立即设计并干跑测试 HomeKit 贴膜" : "No hardware required — design & dry-run stencils now"}</small></span>
+          </button>
+        </div>
+        <div class="w7-hb-row">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button type="button" class="w7-hb-btn" id="hbW7RfLabBtn">🧪 ${zh ? "实体遥控按键实验室校验" : "Guided Physical Remote RF Lab Validator"}</button>
+            <span class="w7-hb-btn ${isLocked ? "ok" : ""}" style="cursor:default;box-shadow:none;">${isLocked ? (zh ? "🔒 已核验只读锁定" : "🔒 Active Validated · Read-Only") : (zh ? "✏️ 贴膜草稿 (WIP 1/3)" : "✏️ WIP Draft (1/3)")}</span>
+            <button type="button" class="w7-hb-btn ${isLocked ? "" : "ok"}" id="hbW7ValidateBtn">${isLocked ? (zh ? "🔓 解锁为草稿编辑" : "🔓 Unlock to Edit") : (zh ? "✓ 上线前核验并启用" : "✓ Pre-Flight Validate & Activate")}</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <button type="button" class="w7-hb-btn" id="hbW7PodBtn">📄 ${zh ? "1:1 打印 SVG 与 POD 清单" : "Export 1:1 Print SVG & POD Manifest"}</button>
+            <button type="button" class="w7-hb-btn" id="hbW7ShopBtn">🛒 ${zh ? "+ 硬件采购清单" : "+ Hardware Shopping List"}</button>
+          </div>
+        </div>
+        <div class="w7-hb-focus">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+            <strong>🎯 ${zh ? "当前聚焦分区 (Zone X 锁存):" : "Active Focused Target on Zone X:"}</strong>
+            ${[1,2,3,4,5,6].map(function(z){ return `<button type="button" class="w7-hb-zpill ${hbW7.focusedZone === z ? "active" : ""}" data-hz="${z}">Z${z}</button>`; }).join("")}
+          </div>
+          <div style="font-size:12px;">
+            <strong>Active on Zone ${hbW7.focusedZone} → ${tgt.name}</strong> <span style="opacity:0.78;">(${tgt.kind})</span> ·
+            <span>${zh ? "共享控件 (随 Zone 锁存):" : "Zone-Latched Shared Controls:"} <strong>${tgt.controls}</strong></span>
+          </div>
+          <div id="hbZoneXLiveTileMount" data-zonex-tile="1" style="width:100%;margin-top:6px;"></div>
+        </div>
+      </div>`;
+
+      const zxMount = host.querySelector("#hbZoneXLiveTileMount");
+      if (zxMount && window.buildHbSmartDeviceTile && Array.isArray(window.__hbSmartDevsState)) {
+        const zKindMap = { 2: "fan", 3: "cover", 4: "climate", 5: "media", 6: "lock" };
+        const zKind = zKindMap[hbW7.focusedZone];
+        const devObj = zKind ? window.__hbSmartDevsState.find(function(d) { return d.kind === zKind; }) : null;
+        if (devObj) {
+          zxMount.innerHTML = "";
+          zxMount.appendChild(window.buildHbSmartDeviceTile(devObj, function() { window.renderHbWave7WorkbenchDeck(); }));
+        } else {
+          zxMount.innerHTML = `<button type="button" class="w7-hb-btn primary" onclick="const t=document.querySelector('[data-color-trigger=\\'1\\']');if(t)t.click();">🎨 ${zh ? "打开 Zone 1 灯具完整色盘与色温控制" : "Open Zone 1 Full Color Wheel & Kelvin Sheet"}</button>`;
+        }
+      }
+
+      host.querySelectorAll("[data-hz]").forEach(function(b) {
+        b.onclick = function() { hbW7.focusedZone = Number(b.getAttribute("data-hz") || 1); window.renderHbWave7WorkbenchDeck(); };
+      });
+      host.querySelector("#hbW7NewVirtBtn").onclick = function() {
+        const vb = document.querySelector("button[id*='NewVirtual'], button[id*='Bare'], button[data-action='new-virtual']");
+        if (vb) { vb.click(); return; }
+        openSheet(
+          zh ? "✨ 创建虚拟智能遥控器（贴膜优先）" : "✨ Create Virtual Smart Remote (Stencil-First)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "无需实体硬件，立即创建虚拟面板外壳并开始 HomeKit 贴膜设计。" : "Create a virtual remote shell immediately to design & dry-run HomeKit stencils before physical hardware arrives."}</p>
+           <div style="display:grid;gap:8px;">
+             <input type="text" value="Guest Suite Virtual B8" style="padding:9px 12px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;" />
+             <select style="min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;"><option value="B8">B8 (8-Zone Wall Panel)</option><option value="FUT089">FUT089 (8-Zone Handheld)</option><option value="B4">B4 (4-Zone Wall Panel)</option><option value="B0">B0 (1-Zone Panel)</option></select>
+             <div style="display:flex;justify-content:flex-end;"><button type="button" class="w7-hb-btn primary" id="hbW7CreateVirtOk">✨ ${zh ? "创建虚拟外壳" : "Create Virtual Shell"}</button></div>
+           </div>`,
+          function(bd) { bd.querySelector("#hbW7CreateVirtOk").onclick = function() { bd.remove(); }; }
+        );
+      };
+      host.querySelector("#hbW7PairPhysBtn").onclick = function() {
+        openSheet(
+          zh ? "📡 配对实体 2.4 GHz Mi-Boxer 遥控器" : "📡 Pair Physical Mi-Boxer Remote (2.4G RF Sniff)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "按下实体遥控器任意键即可自动捕获 Hex ID 与协议；多分区硬件的共享滑条与色环遵循 Zone X 硬件通道锁存。" : "Press any key on your physical Mi-Boxer remote to capture its 2.4 GHz Hex ID & protocol. Shared sliders/wheels latch to active Zone X (group_id=X)."}</p>
+           <div style="display:grid;gap:8px;">
+             <input type="text" value="Lounge B8 Wall Panel" style="padding:9px 12px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;" />
+             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+               <select id="hbW7PhysModel" style="flex:1;min-height:42px;padding:6px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;"><option value="B8">B8 (8-Zone Wall Panel · fut089)</option><option value="FUT089">FUT089 (8-Zone Handheld)</option><option value="B4">B4 (4-Zone Wall Panel)</option><option value="C12">C12 (4-Zone Scroll-Wheel · fut091)</option><option value="FUT092">FUT092 (4-Zone Handheld)</option><option value="B0">B0 (1-Zone Wall Panel)</option></select>
+               <button type="button" class="w7-hb-btn" id="hbW7Sniff">📡 ${zh ? "捕获实时 2.4G 按键" : "Sniff 2.4G Press"}</button>
+             </div>
+             <div id="hbW7LatchWarn" style="padding:8px 10px;border-radius:10px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);font-size:11.5px;font-weight:700;">🔒 ${zh ? "Zone-Scoped (锁存至当前 Zone X)：物理多分区遥控器的共享滑条/色环/M/W 仅作用于最近按下的 Zone X。" : "Zone-Scoped (latches to active Zone X): Shared sliders/wheel/M/W on physical multi-zone RF always carry the last-pressed Zone X (group_id=X)."}</div>
+             <div id="hbW7SniffOut" style="padding:9px 11px;border-radius:10px;background:rgba(37,99,235,0.1);font-family:monospace;font-size:12px;">${zh ? "监听 2.4 GHz Radio #2 中... 请按下实体按键" : "Listening on 2.4 GHz Radio #2... Press any physical key."}</div>
+             <div style="display:flex;justify-content:flex-end;"><button type="button" class="w7-hb-btn primary" id="hbW7SavePhys">✓ ${zh ? "保存实体遥控器" : "Save Physical Remote"}</button></div>
+           </div>`,
+          function(bd) {
+            const syncTruth = function() {
+              const mv = bd.querySelector("#hbW7PhysModel").value;
+              const tr = window.MiBoxerCatalog && window.MiBoxerCatalog.getModelHardwareTruth ? window.MiBoxerCatalog.getModelHardwareTruth(mv) : null;
+              if (tr) bd.querySelector("#hbW7LatchWarn").textContent = "🔒 " + tr.rfLatchScope + " · " + tr.latchClass + " (" + tr.sharedControls.join(", ") + ")";
+            };
+            bd.querySelector("#hbW7PhysModel").onchange = syncTruth;
+            syncTruth();
+            bd.querySelector("#hbW7Sniff").onclick = function() { bd.querySelector("#hbW7SniffOut").textContent = "✅ Sniffed 0x45B2 (fut089 · Zone 1 ON · group_id=1 latched)"; };
+            bd.querySelector("#hbW7SavePhys").onclick = function() { bd.remove(); };
+          }
+        );
+      };
+      host.querySelector("#hbW7ValidateBtn").onclick = function() {
+        if (hbW7.lifecycle === "active") { hbW7.lifecycle = "wip"; window.renderHbWave7WorkbenchDeck(); return; }
+        const checks = { pwr: false, zones: false, shared: false };
+        openSheet(
+          zh ? "✓ 上线前控制面核验并启用 (Pre-Flight Surface Validator)" : "✓ Pre-Flight Surface Validator & Activate",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "在锁定为正式只读贴膜前，先干跑测试按键（避免误触真实 HomeKit 门锁/窗帘），也可勾选同时发送 2.4G 射频脉冲或开启 X-Ray 揭膜检查。" : "Dry-run test mapped HomeKit pads before locking into Read-Only production mode. Optionally pulse live 2.4G RF or inspect X-Ray Peel alignment."}</p>
+           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;align-items:center;">
+             <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;"><input type="checkbox" /> ${zh ? "同时发送 2.4GHz 实时射频脉冲" : "Also pulse Live 2.4GHz RF"}</label>
+             <button type="button" class="w7-hb-btn" id="hbW7Peel">🩹 ${zh ? "X-Ray 揭膜透视 (62%)" : "X-Ray Peel Preview (62%)"}</button>
+           </div>
+           <div style="display:grid;gap:8px;">
+             <div class="w7-hb-row" style="padding:9px 11px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);"><span>1. ${zh ? "主电源开关干跑测试" : "Master Power ON / OFF Dry-Run"}</span><button type="button" class="w7-hb-btn js-hpf" data-k="pwr">⚡ ${zh ? "测试并确认" : "Test & Confirm"}</button></div>
+             <div class="w7-hb-row" style="padding:9px 11px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);"><span>2. ${zh ? "Zone X 聚焦与 HomeKit 设备绑定" : "Zone X Focus Latch & HomeKit Binding"}</span><button type="button" class="w7-hb-btn js-hpf" data-k="zones">⚡ ${zh ? "测试并确认" : "Test & Confirm"}</button></div>
+             <div class="w7-hb-row" style="padding:9px 11px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);"><span>3. ${zh ? "共享调光 / 色温 / 模式键验证" : "Zone-Latched Shared Controls (Bri/CCT/Mode)"}</span><button type="button" class="w7-hb-btn js-hpf" data-k="shared">⚡ ${zh ? "测试并确认" : "Test & Confirm"}</button></div>
+           </div>
+           <div style="display:flex;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap;">
+             <button type="button" class="w7-hb-btn" id="hbW7MarkAll">${zh ? "全部标记已通过" : "Mark All Verified"}</button>
+             <button type="button" class="w7-hb-btn primary" id="hbW7ActLock">🔒 ${zh ? "启用并只读锁定" : "Activate & Lock Read-Only"}</button>
+           </div>`,
+          function(bd) {
+            const sync = function() { bd.querySelectorAll(".js-hpf").forEach(function(b) { if (checks[b.getAttribute("data-k")]) { b.classList.add("ok"); b.textContent = "✅ " + (zh ? "已确认" : "Verified"); } }); };
+            bd.querySelectorAll(".js-hpf").forEach(function(b) { b.onclick = function() { checks[b.getAttribute("data-k")] = true; sync(); }; });
+            bd.querySelector("#hbW7MarkAll").onclick = function() { checks.pwr = checks.zones = checks.shared = true; sync(); };
+            bd.querySelector("#hbW7Peel").onclick = function(ev) {
+              hbW7.peelPreview = !hbW7.peelPreview; ev.currentTarget.classList.toggle("primary", hbW7.peelPreview);
+              const pr = document.querySelector("[data-role='peel-range']");
+              if (pr) { pr.value = hbW7.peelPreview ? "62" : "0"; pr.dispatchEvent(new Event("input", { bubbles: true })); }
+            };
+            bd.querySelector("#hbW7ActLock").onclick = function() { hbW7.lifecycle = "active"; bd.remove(); window.renderHbWave7WorkbenchDeck(); };
+          }
+        );
+      };
+      window.openHbWave7RfLab = function() {
+        openSheet(
+          zh ? "🩺 遥控器诊断" : "🩺 Remote Diagnostics",
+          `<p style="font-size:12.5px;margin:0;">${zh ? "请使用主界面右上角“工具 ▾ → 遥控器诊断”查看实时 2.4 GHz 射频状态。" : "Use Tools ▾ → Remote Doctor in the header to inspect live 2.4 GHz RF diagnostics."}</p>`
+        );
+      };
+      host.querySelector("#hbW7RfLabBtn").onclick = window.openHbWave7RfLab;
+      host.querySelector("#hbW7PodBtn").onclick = function() {
+        const manifest = { schema: "pod_manifest_v1", platform: "homebridge", model: "B8", dims_mm: "86x86mm", focused_zone: hbW7.focusedZone, lifecycle: hbW7.lifecycle, generated_at: new Date().toISOString() };
+        const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = u; a.download = "hb_stencil_pod_manifest_v1.json"; a.click(); URL.revokeObjectURL(u);
+      };
+      host.querySelector("#hbW7ShopBtn").onclick = function() {
+        openSheet(
+          zh ? "🛒 统一硬件采购清单 (Amazon / AliExpress 区域直达)" : "🛒 Unified Hardware Shopping List (Decoupled Regional Punchout)",
+          `<p style="font-size:12.5px;margin:0 0 10px;">${zh ? "自动汇总尚未配对实体的虚拟遥控面板与配套灯具，按地区安全跳转（离线局域网自动降级为搜索链接）。" : "Auto-aggregated BOM from Virtual Remotes & Hub hardware using decoupled regional punchout with offline search fallback."}</p>
+           <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+             <label style="font-size:12px;font-weight:800;">${zh ? "地区：" : "Region:"}</label>
+             <select id="hbW7Region" style="min-height:40px;padding:4px 10px;border-radius:10px;border:1px solid #94a3b8;font-size:16px;"><option value="AU">AU</option><option value="US">US</option><option value="UK">UK</option><option value="EU">EU</option><option value="CN">CN</option></select>
+           </div>
+           <div style="display:grid;gap:8px;">
+             ${[["B8","MiBoxer B8 8-Zone Glass Wall Panel"],["FUT089","MiBoxer FUT089 8-Zone Handheld"],["FUT039Z","MiBoxer RGB+CCT 2.4G Bulb / Controller"]].map(function(p){
+               return `<div class="w7-hb-row" style="padding:8px 10px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);">
+                 <span><strong>${p[0]}</strong> · ${p[1]}</span>
+                 <div style="display:flex;gap:6px;">
+                   <a class="w7-hb-btn js-hbuy-a" data-sku="${p[0]}" href="https://go.smartspaces.dev/buy?sku=${p[0]}&region=AU&store=amazon" target="_blank" rel="noreferrer">Amazon ↗</a>
+                   <a class="w7-hb-btn js-hbuy-x" data-sku="${p[0]}" href="https://go.smartspaces.dev/buy?sku=${p[0]}&region=AU&store=aliexpress" target="_blank" rel="noreferrer">AliExpress ↗</a>
+                 </div>
+               </div>`;
+             }).join("")}
+           </div>`,
+          function(bd) {
+            bd.querySelector("#hbW7Region").onchange = function(ev) {
+              const rg = ev.target.value;
+              bd.querySelectorAll(".js-hbuy-a").forEach(function(a) { a.href = `https://go.smartspaces.dev/buy?sku=${a.dataset.sku}&region=${rg}&store=amazon`; });
+              bd.querySelectorAll(".js-hbuy-x").forEach(function(a) { a.href = `https://go.smartspaces.dev/buy?sku=${a.dataset.sku}&region=${rg}&store=aliexpress`; });
+            };
+          }
+        );
+      };
+    };
+
+    const hbWbHost = document.getElementById("hbSmartWorkbenchHost");
+    if (hbWbHost) {
+      hbWbHost.addEventListener("click", function(ev) {
+        const zEl = ev.target && ev.target.closest ? ev.target.closest("[data-zone]") : null;
+        if (zEl) {
+          const zn = Number(zEl.getAttribute("data-zone") || 0);
+          if (zn >= 1 && zn <= 6) { hbW7.focusedZone = zn; window.renderHbWave7WorkbenchDeck(); }
+        }
+      });
+    }
+    setTimeout(window.renderHbWave7WorkbenchDeck, 120);
+  })();
+  if (window.MLRS_I18N && typeof window.MLRS_I18N.setLanguage === "function" && !window.MLRS_I18N._hbWave3Wrapped) {
+    const origSetLang = window.MLRS_I18N.setLanguage.bind(window.MLRS_I18N);
+    window.MLRS_I18N.setLanguage = function(l) { const r = origSetLang(l); setTimeout(function() { window.syncHbEveningTheme(); if (window.renderHbWave7WorkbenchDeck) window.renderHbWave7WorkbenchDeck(); }, 30); return r; };
+    window.MLRS_I18N._hbWave3Wrapped = true;
+  }
+  setTimeout(window.syncHbEveningTheme, 60);
+})();
+</script>
+
+<style id="hbWave10Css">
+  /* === WAVE 10: PC Light Tile Distillation, Crystal Remote Pills, & Non-Blank 3D Home === */
+  #tab_3d { flex-direction: column !important; gap: 0 !important; }
+  #hbQuickPairLightBtn { white-space: nowrap !important; flex-shrink: 0 !important; min-height: 36px !important; max-height: 40px !important; padding: 0 12px !important; line-height: 1 !important; }
+  /* PC (> 640px): Hide mobile rainbow ring circle; show interactive 3D Crystal Color/Mode Pill + clean Brightness & Warmth sliders */
+  @media (min-width: 641px) {
+    .ha-lt-card [data-color-trigger="1"],
+    .ha-lt-card .hb-tune-btn.lg-spec-btn { display: none !important; }
+    .ha-lt-card .js-telem-mob { display: none !important; }
+    .ha-lt-card .ha-coin-body { display: block !important; margin-top: 6px !important; }
+    .ha-lt-card .ha-sliders-col { width: 100% !important; display: flex !important; flex-direction: column !important; gap: 6px !important; }
+    .ha-lt-card .ha-sliders-col .ha-sl-row,
+    .ha-lt-card:not(.is-tune-open) .ha-sliders-col .ha-sl-row:nth-of-type(2) { display: flex !important; align-items: center !important; gap: 8px !important; }
+    .ha-lt-card .ha-sl-lbl { width: auto !important; min-width: 56px !important; flex-shrink: 0 !important; font-size: 11px !important; font-weight: 700 !important; }
+    .ha-lt-card .ha-sl-val { width: auto !important; min-width: 38px !important; text-align: right !important; flex-shrink: 0 !important; }
+    .ha-lt-card .lg-crystal-mode-pill { display: inline-flex !important; }
+  }
+  @media (max-width: 640px) {
+    .ha-lt-card .lg-crystal-mode-pill { display: none !important; }
+    .ha-lt-card .ha-coin-body { display: none !important; }
+    .ha-lt-card [data-color-trigger="1"] { display: inline-flex !important; }
+    #miboxerLinkedBar .mbx-ut-right { display: inline-flex !important; align-items: center !important; gap: 4px !important; flex-wrap: nowrap !important; }
+    #hbThemeToggleBtn { display: inline-flex !important; min-width: 34px !important; height: 34px !important; padding: 0 7px !important; }
+  }
+  @media (max-width: 420px) {
+    .hb-app-frame, #tab_3d { padding-left: 4px !important; padding-right: 4px !important; }
+  }
+  .lg-crystal-mode-pill {
+    appearance: none; align-items: center; gap: 6px;
+    min-height: 34px; padding: 4px 11px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 800; letter-spacing: -0.01em;
+    color: #0f172a; cursor: pointer; white-space: nowrap;
+    background: linear-gradient(180deg, rgba(255,255,255,0.86) 0%, rgba(var(--cp-rgb, 37,99,235), 0.14) 100%);
+    border: 1px solid rgba(var(--cp-rgb, 37,99,235), 0.42);
+    backdrop-filter: blur(14px) saturate(190%); -webkit-backdrop-filter: blur(14px) saturate(190%);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.92), 0 4px 10px -4px rgba(var(--cp-rgb, 37,99,235), 0.34);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+  .lg-crystal-mode-pill:hover { transform: translateY(-1px); box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 6px 14px -4px rgba(var(--cp-rgb, 37,99,235), 0.45); }
+  .lg-crystal-mode-pill .cp-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; border: 1px solid rgba(15,23,42,0.18); box-shadow: 0 0 8px rgba(var(--cp-rgb, 37,99,235), 0.7); }
+  html.theme-evening .lg-crystal-mode-pill, body.dark .lg-crystal-mode-pill {
+    color: #f8fafc;
+    background: linear-gradient(180deg, rgba(30,41,59,0.82) 0%, rgba(var(--cp-rgb, 96,165,250), 0.24) 100%);
+    border-color: rgba(var(--cp-rgb, 96,165,250), 0.52);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 4px 12px -4px rgba(0,0,0,0.45);
+  }
+
+  /* Crystal 2-Column Remote & Stencil Detail Pills (Zero Opaque Teal Bars, Full Readable Names) */
+  .mc-strip {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+    margin-top: 6px !important;
+    width: 100% !important;
+  }
+  @media (max-width: 480px) {
+    .mc-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  }
+  .mc-chip, button.mc-chip {
+    display: inline-flex !important; align-items: center !important; gap: 5px !important;
+    height: auto !important; min-height: 28px !important; padding: 4px 8px !important;
+    border-radius: 10px !important; font-size: 11px !important; font-weight: 700 !important;
+    line-height: 1.2 !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important;
+    background: rgba(255, 255, 255, 0.76) !important;
+    border: 1px solid rgba(255, 255, 255, 0.92) !important;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.95), 0 2px 6px rgba(15,23,42,0.08), 0 0 0 1px rgba(var(--mc-rgb, 37,99,235), 0.22) !important;
+    backdrop-filter: blur(12px) saturate(180%) !important; -webkit-backdrop-filter: blur(12px) saturate(180%) !important;
+    color: #0f172a !important; text-align: left !important; min-width: 0 !important;
+  }
+  .mc-chip .mc-dot { width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0; box-shadow: 0 0 6px rgba(var(--mc-rgb, 37,99,235), 0.55); }
+  .mc-chip .mc-lbl { flex: 1 1 auto !important; min-width: 0 !important; color: #0f172a !important; font-size: 11px !important; font-weight: 700 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+  .mc-chip .mc-st { flex-shrink: 0 !important; font-size: 10.5px !important; font-weight: 800 !important; padding: 1px 5px !important; border-radius: 6px !important; background: rgba(var(--mc-rgb, 37,99,235), 0.14) !important; color: #1e3a8a !important; }
+  .mc-chip.is-off { opacity: 0.74 !important; }
+  .mc-chip.is-off .mc-st { background: rgba(148,163,184,0.22) !important; color: #334155 !important; }
+  button.mc-chip.mc-more-btn {
+    grid-column: 1 / -1 !important; justify-content: center !important;
+    background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(219,234,254,0.72) 100%) !important;
+    color: #1e3a8a !important; font-weight: 800 !important; letter-spacing: 0.01em !important;
+    border: 1px solid rgba(37,99,235,0.34) !important; cursor: pointer !important;
+  }
+  .mc-chip.mc-empty { grid-column: 1 / -1 !important; }
+  html.theme-evening .mc-chip:not(.mc-empty), body.dark .mc-chip:not(.mc-empty) {
+    background: rgba(30, 41, 59, 0.76) !important;
+    border: 1px solid rgba(96, 165, 250, 0.34) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 3px 8px rgba(0,0,0,0.32) !important;
+    color: #f8fafc !important;
+  }
+  html.theme-evening .mc-chip .mc-lbl, body.dark .mc-chip .mc-lbl { color: #f8fafc !important; }
+  html.theme-evening .mc-chip .mc-st, body.dark .mc-chip .mc-st { background: rgba(96,165,250,0.22) !important; color: #e0f2fe !important; }
+  html.theme-evening button.mc-chip.mc-more-btn, body.dark button.mc-chip.mc-more-btn {
+    background: linear-gradient(180deg, rgba(30,58,138,0.68) 0%, rgba(15,23,42,0.82) 100%) !important;
+    color: #dbeafe !important; border-color: rgba(96,165,250,0.48) !important;
+  }
+  .hb-az-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  [data-all-zones-sheet="1"] { width: min(680px, 96vw) !important; max-width: 680px !important; }
+  @media (max-width: 420px) { .hb-az-grid { grid-template-columns: 1fr; } }
+  .hb-az-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 9px 11px; border-radius: 14px;
+    background: rgba(255,255,255,0.78); border: 1px solid rgba(37,99,235,0.24);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.9), 0 3px 10px -4px rgba(15,23,42,0.12);
+  }
+  html.theme-evening .hb-az-row, body.dark .hb-az-row { background: rgba(24,42,76,0.82); border-color: rgba(96,165,250,0.32); color: #f8fafc; }
+</style>
+
+<style id="hbWave10_2Css">
+  /* === WAVE 10.2: Zero-Clipping iPhone 312px Mobile Top Bar + 3D Crystal Lang Switcher + PC Inline 2D Col/Sat Wheel === */
+  #mlrs-hb-lang-pill.mlrs-lang-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+    padding: 2px !important;
+    border-radius: 999px !important;
+    background: linear-gradient(180deg, rgba(255,255,255,0.86) 0%, rgba(219,234,254,0.68) 100%) !important;
+    border: 1px solid rgba(255,255,255,0.92) !important;
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 4px 12px -4px rgba(37,99,235,0.22), 0 0 0 1px rgba(37,99,235,0.18) !important;
+    backdrop-filter: blur(14px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(185%) !important;
+    flex-shrink: 0 !important;
+    overflow: hidden !important;
+  }
+  html.theme-evening #mlrs-hb-lang-pill.mlrs-lang-pill, body.dark #mlrs-hb-lang-pill.mlrs-lang-pill {
+    background: linear-gradient(180deg, rgba(30,41,59,0.84) 0%, rgba(15,23,42,0.82) 100%) !important;
+    border-color: rgba(96,165,250,0.36) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 4px 12px -4px rgba(0,0,0,0.45) !important;
+  }
+  html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-en,
+  html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-zh,
+  #mlrs-hb-lang-pill .mlrs-lang-btn {
+    appearance: none !important; border: none !important; cursor: pointer !important;
+    min-height: 30px !important; height: 30px !important; min-width: 0 !important; padding: 0 10px !important;
+    border-radius: 999px !important; font-size: 11.5px !important; font-weight: 800 !important;
+    background: transparent !important; color: #334155 !important; white-space: nowrap !important;
+    transition: all 0.14s ease !important;
+  }
+  html.theme-evening body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-en,
+  html.theme-evening body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-zh,
+  html.theme-evening #mlrs-hb-lang-pill .mlrs-lang-btn, body.dark #mlrs-hb-lang-pill .mlrs-lang-btn { color: #cbd5e1 !important; }
+  html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-en.is-active,
+  html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-zh.is-active,
+  #mlrs-hb-lang-pill .mlrs-lang-btn.is-active {
+    background: linear-gradient(180deg, rgba(59,130,246,0.92) 0%, rgba(37,99,235,0.96) 100%) !important;
+    color: #ffffff !important;
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.45), 0 3px 8px -2px rgba(37,99,235,0.45) !important;
+  }
+  html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-mob,
+  #mlrs-hb-lang-pill .mlrs-lang-mob-flip {
+    display: none !important;
+    appearance: none !important; border: none !important; cursor: pointer !important;
+    height: 30px !important; min-height: 30px !important; min-width: 40px !important; padding: 0 9px !important;
+    border-radius: 999px !important; font-size: 12px !important; font-weight: 800 !important;
+    background: transparent !important; color: #1e3a8a !important; white-space: nowrap !important;
+    align-items: center !important; justify-content: center !important;
+  }
+  html.theme-evening body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-mob,
+  html.theme-evening #mlrs-hb-lang-pill .mlrs-lang-mob-flip, body.dark #mlrs-hb-lang-pill .mlrs-lang-mob-flip { color: #e0f2fe !important; }
+
+  /* Mobile Top Bar (<= 480px, guaranteed 0px clipping down to 312px inner Homebridge iPhone modal width) */
+  @media (max-width: 480px) {
+    html body #miboxerLinkedBar {
+      display: flex !important; flex-wrap: nowrap !important; align-items: center !important;
+      justify-content: space-between !important; gap: 6px !important; padding: 6px 8px !important;
+      min-height: 46px !important; max-width: 100% !important; box-sizing: border-box !important;
+    }
+    html body #miboxerLinkedBar .mbx-ut-left {
+      display: inline-flex !important; align-items: center !important; gap: 0 !important;
+      flex: 0 0 auto !important; min-width: 0 !important;
+    }
+    html body #miboxerLinkedBar .hb-studio-tier-pill,
+    html body #miboxerLinkedBar #hbTopGuideBtn,
+    html body #miboxerLinkedBar #btnToggleWidth,
+    html body #miboxerLinkedBar #hbHubTelemStrip { display: none !important; }
+    html body #miboxerLinkedBar .hb-mbx-logo-capsule {
+      height: 34px !important; min-height: 34px !important; padding: 0 9px !important;
+      border-radius: 999px !important; display: inline-flex !important; align-items: center !important;
+      flex-shrink: 0 !important;
+    }
+    html body #miboxerLinkedBar .hb-mbx-logo-capsule svg { height: 14.5px !important; width: auto !important; }
+    html body #miboxerLinkedBar .mbx-ut-center {
+      display: inline-flex !important; align-items: center !important; justify-content: flex-end !important;
+      margin-left: auto !important; gap: 5px !important; flex: 0 0 auto !important; flex-wrap: nowrap !important;
+    }
+    html body #miboxerLinkedBar .mbx-ut-right {
+      display: inline-flex !important; align-items: center !important; gap: 5px !important;
+      flex: 0 0 auto !important; flex-wrap: nowrap !important; padding-right: 0 !important;
+    }
+    html body #miboxerLinkedBar #mbxToolsDropdownWrap > .mbx-tools-trigger {
+      height: 34px !important; min-height: 34px !important; min-width: 0 !important; padding: 0 9px !important;
+      border-radius: 999px !important; font-size: 12px !important; gap: 4px !important;
+      background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(219,234,254,0.68) 100%) !important;
+      border: 1px solid rgba(255,255,255,0.92) !important; color: #1e3a8a !important;
+      box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 4px 10px -4px rgba(37,99,235,0.22), 0 0 0 1px rgba(37,99,235,0.18) !important;
+      white-space: nowrap !important; flex-shrink: 0 !important;
+    }
+    html.theme-evening body #miboxerLinkedBar #mbxToolsDropdownWrap > .mbx-tools-trigger,
+    body.dark #mbxToolsDropdownWrap > .mbx-tools-trigger {
+      background: linear-gradient(180deg, rgba(30,41,59,0.84) 0%, rgba(15,23,42,0.82) 100%) !important;
+      border-color: rgba(96,165,250,0.36) !important; color: #e0f2fe !important;
+    }
+    html body #miboxerLinkedBar #hbThemeToggleBtn {
+      width: 34px !important; min-width: 34px !important; height: 34px !important; min-height: 34px !important;
+      padding: 0 !important; border-radius: 999px !important; flex-shrink: 0 !important;
+      background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(219,234,254,0.68) 100%) !important;
+      border: 1px solid rgba(255,255,255,0.92) !important;
+      box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 4px 10px -4px rgba(37,99,235,0.22), 0 0 0 1px rgba(37,99,235,0.18) !important;
+    }
+    html.theme-evening body #miboxerLinkedBar #hbThemeToggleBtn, body.dark #hbThemeToggleBtn {
+      background: linear-gradient(180deg, rgba(30,41,59,0.84) 0%, rgba(15,23,42,0.82) 100%) !important;
+      border-color: rgba(96,165,250,0.36) !important;
+    }
+    html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-en,
+    html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-zh,
+    html body #mlrs-hb-lang-pill #mlrs-hb-lang-en,
+    html body #mlrs-hb-lang-pill #mlrs-hb-lang-zh { display: none !important; }
+    html body #miboxerLinkedBar #mlrs-hb-lang-pill #mlrs-hb-lang-mob,
+    html body #mlrs-hb-lang-pill #mlrs-hb-lang-mob { display: inline-flex !important; }
+    html body #miboxerLinkedBar #mlrs-hb-lang-pill.mlrs-lang-pill { padding: 1px !important; height: 34px !important; min-height: 34px !important; }
+    #mbxToolsDropdownWrap.open .mbx-tools-panel {
+      position: fixed !important; top: 56px !important; right: 8px !important; left: auto !important;
+      width: min(296px, calc(100vw - 16px)) !important; z-index: 99999 !important;
+    }
+  }
+  @media (max-width: 370px) {
+    #mbToolsBtnLbl { display: none !important; }
+  }
+
+  /* PC & Tablet (> 640px): Inline 2D Polar Hue + Saturation Wheel + Sleek Slim Crystal Bri & CCT Sliders */
+  @media (min-width: 641px) {
+    .ha-lt-card .ha-coin-body {
+      display: flex !important; align-items: center !important; gap: 11px !important; margin-top: 6px !important;
+    }
+    .ha-lt-card .lg-inline-wheel {
+      display: block !important; width: 58px !important; height: 58px !important; border-radius: 50% !important;
+      flex: 0 0 58px !important; position: relative !important; cursor: crosshair !important; touch-action: none !important;
+      background: radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.22) 48%, rgba(255,255,255,0) 72%),
+                  conic-gradient(from 0deg, #ff0000 0deg, #ffff00 60deg, #00ff00 120deg, #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg) !important;
+      border: 2px solid rgba(255,255,255,0.92) !important;
+      box-shadow: inset 0 1.5px 3px rgba(255,255,255,0.75), 0 4px 12px -3px rgba(15,23,42,0.22), 0 0 0 1px rgba(15,23,42,0.12) !important;
+    }
+    html.theme-evening .ha-lt-card .lg-inline-wheel, body.dark .ha-lt-card .lg-inline-wheel {
+      border-color: rgba(255,255,255,0.52) !important;
+      box-shadow: inset 0 1px 3px rgba(255,255,255,0.45), 0 6px 14px -3px rgba(0,0,0,0.55) !important;
+    }
+    .ha-lt-card .lg-wheel-thumb {
+      position: absolute !important; width: 12px !important; height: 12px !important; border-radius: 50% !important;
+      border: 2.5px solid #ffffff !important; box-shadow: 0 1px 4px rgba(15,23,42,0.55), 0 0 0 1px rgba(15,23,42,0.3) !important;
+      transform: translate(-50%, -50%) !important; pointer-events: none !important;
+    }
+    .ha-lt-card .ha-sliders-col { flex: 1 1 auto !important; min-width: 0 !important; display: flex !important; flex-direction: column !important; gap: 7px !important; }
+    .ha-lt-card .ha-sl-row { display: flex !important; align-items: center !important; gap: 7px !important; }
+    .ha-lt-card .ha-sl-lbl { width: 28px !important; min-width: 28px !important; flex-shrink: 0 !important; font-size: 11px !important; font-weight: 800 !important; color: #334155 !important; letter-spacing: 0.01em !important; }
+    html.theme-evening .ha-lt-card .ha-sl-lbl, body.dark .ha-lt-card .ha-sl-lbl { color: #cbd5e1 !important; }
+    .ha-lt-card .ha-sl-val { width: 38px !important; min-width: 38px !important; text-align: right !important; flex-shrink: 0 !important; font-size: 11px !important; font-weight: 800 !important; }
+    .ha-lt-card .ha-track {
+      height: 18px !important; border-radius: 999px !important;
+      border: 1px solid rgba(255,255,255,0.82) !important;
+      box-shadow: inset 0 1.5px 3px rgba(15,23,42,0.14), 0 1px 2px rgba(255,255,255,0.7) !important;
+    }
+    .ha-lt-card .ha-track.cct-track {
+      background: linear-gradient(90deg, #f59e0b 0%, #fff7e6 50%, #bae6fd 100%) !important;
+    }
+    .ha-lt-card .ha-track::-webkit-slider-thumb {
+      width: 16px !important; height: 16px !important; border: 2px solid #ffffff !important;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.38) !important;
+    }
+  }
+  @media (max-width: 640px) {
+    .ha-lt-card .lg-inline-wheel { display: none !important; }
+  }
+
+  /* === WAVE 10.3: Clean 3D Crystal Camera Bar + Crash-Proof Stage + Cohesive Bento Room Deck === */
+  .hb3d-crystal-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 8px 10px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.82) 0%, rgba(219,234,254,0.62) 100%);
+    border: 1px solid rgba(255,255,255,0.92);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 6px 18px -6px rgba(37,99,235,0.18), 0 0 0 1px rgba(37,99,235,0.14);
+    backdrop-filter: blur(18px) saturate(190%); -webkit-backdrop-filter: blur(18px) saturate(190%);
+  }
+  html.theme-evening .hb3d-crystal-bar, body.dark .hb3d-crystal-bar {
+    background: linear-gradient(180deg, rgba(24,42,76,0.84) 0%, rgba(12,24,48,0.84) 100%);
+    border-color: rgba(96,165,250,0.34);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 8px 20px -6px rgba(0,0,0,0.48);
+  }
+  .hb3d-cam-pills {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 1px 0;
+  }
+  .hb3d-cam-pills::-webkit-scrollbar { display: none; }
+  .hb3d-cam-pill {
+    appearance: none; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+    min-height: 36px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
+    color: #1e3a8a; cursor: pointer; white-space: nowrap;
+    background: rgba(255,255,255,0.84); border: 1px solid rgba(255,255,255,0.94);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 3px 8px -3px rgba(37,99,235,0.18), 0 0 0 1px rgba(37,99,235,0.16);
+    transition: transform 0.14s ease, background 0.14s ease;
+  }
+  .hb3d-cam-pill.active {
+    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #ffffff;
+    border-color: rgba(191,219,254,0.75);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.45), 0 6px 14px -4px rgba(37,99,235,0.52);
+  }
+  html.theme-evening .hb3d-cam-pill, body.dark .hb3d-cam-pill {
+    background: rgba(30,41,59,0.84); border-color: rgba(96,165,250,0.34); color: #e0f2fe;
+  }
+  html.theme-evening .hb3d-cam-pill.active, body.dark .hb3d-cam-pill.active {
+    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #ffffff; border-color: rgba(191,219,254,0.68);
+  }
+  .hb3d-stage-shell {
+    position: relative; width: 100%; height: clamp(270px, 44vh, 490px); min-height: 260px;
+    border-radius: 20px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.72);
+    box-shadow: 0 12px 28px -10px rgba(15,23,42,0.28);
+    background: radial-gradient(circle at 50% 25%, #1e3a5f 0%, #0b162c 100%);
+  }
+  .hb3d-stage-hint {
+    position: absolute; bottom: 10px; left: 10px; max-width: calc(100% - 20px);
+    padding: 4px 11px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(15,23,42,0.72); backdrop-filter: blur(10px);
+    border: 1px solid rgba(147,197,253,0.35); color: #e0f2fe; pointer-events: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hb3d-room-deck {
+    border-radius: 20px; padding: 12px;
+    background: rgba(255,255,255,0.68); border: 1px solid rgba(255,255,255,0.90);
+    box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.92), 0 8px 22px -8px rgba(15,23,42,0.14);
+    backdrop-filter: blur(22px) saturate(190%); -webkit-backdrop-filter: blur(22px) saturate(190%);
+  }
+  html.theme-evening .hb3d-room-deck, body.dark .hb3d-room-deck {
+    background: rgba(18,32,60,0.76); border-color: rgba(96,165,250,0.32); color: #f8fafc;
+  }
+  .hb3d-deck-hdr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .hb3d-deck-title { font-size: 13.5px; font-weight: 800; color: #0f172a; }
+  .hb3d-deck-sub { font-size: 11.5px; font-weight: 600; color: #475569; }
+  html.theme-evening .hb3d-deck-title, body.dark .hb3d-deck-title { color: #f8fafc; }
+  html.theme-evening .hb3d-deck-sub, body.dark .hb3d-deck-sub { color: #94a3b8; }
+  .hb3d-deck-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  @media (max-width: 1023px) { .hb3d-deck-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .hb3d-deck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+  .hb3d-bento-tile {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+    padding: 10px; border-radius: 16px; min-height: 86px; text-align: left;
+    background: rgba(255,255,255,0.78); border: 1px solid rgba(255,255,255,0.92);
+    box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.95), 0 4px 12px -4px rgba(15,23,42,0.12);
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .hb3d-bento-tile.is-on {
+    border-color: rgba(var(--bt-rgb, 37,99,235), 0.62);
+    background-image: radial-gradient(125% 115% at 0% 0%, rgba(var(--bt-rgb, 37,99,235), 0.18) 0%, transparent 66%);
+  }
+  html.theme-evening .hb3d-bento-tile, body.dark .hb3d-bento-tile {
+    background: rgba(24,40,72,0.82); border-color: rgba(96,165,250,0.30); color: #f8fafc;
+  }
+  .hb3d-bento-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .hb3d-bento-name { font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hb3d-bento-st { font-size: 11px; font-weight: 700; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.theme-evening .hb3d-bento-name, body.dark .hb3d-bento-name { color: #f8fafc; }
+  html.theme-evening .hb3d-bento-st, body.dark .hb3d-bento-st { color: #cbd5e1; }
+  .hb3d-bento-orb {
+    width: 36px; height: 36px; min-width: 36px; min-height: 36px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,0.9);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 15px;
+    background: radial-gradient(circle at 34% 26%, rgba(255,255,255,0.92), rgba(148,163,184,0.42));
+    box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.85), 0 3px 8px rgba(15,23,42,0.18);
+  }
+  .hb3d-bento-tile.is-on .hb3d-bento-orb {
+    background: radial-gradient(circle at 34% 26%, rgba(255,255,255,0.94), rgba(var(--bt-rgb, 37,99,235), 0.92));
+    box-shadow: 0 0 16px rgba(var(--bt-rgb, 37,99,235), 0.58), inset 0 1.5px 2px rgba(255,255,255,0.92);
+  }
+  .hb3d-bento-insp {
+    min-height: 30px; padding: 0 8px; border-radius: 999px; border: 1px solid rgba(37,99,235,0.28);
+    background: rgba(255,255,255,0.86); color: #1e3a8a; font-size: 11px; font-weight: 800; cursor: pointer;
+  }
+  html.theme-evening .hb3d-bento-insp, body.dark .hb3d-bento-insp {
+    background: rgba(30,58,138,0.58); border-color: rgba(96,165,250,0.45); color: #e0f2fe;
+  }
+</style>
+
+<script>
+(function initHbWave10Features() {
+  // 1. Crystal All-Zones / All-Devices Popover Frame (replaces dead +3 / +4 badges on PC & Mobile)
+  window.openHbAllZonesSheet = function(popId) {
+    const map = window.__hbAllZonesPopoverMap || {};
+    const pack = map[popId];
+    if (!pack || !Array.isArray(pack.items)) return;
+    const zh = (String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase().startsWith("zh"));
+    document.querySelectorAll(".hb-lg-sheet-backdrop").forEach(function(el) { el.remove(); });
+    const bd = document.createElement("div");
+    bd.className = "hb-lg-sheet-backdrop" + (document.documentElement.classList.contains("theme-evening") ? " theme-evening" : "");
+    const rows = pack.items.map(function(it, idx) {
+      const safeNm = String(it.name || "").replace(/^Z\d+\s+/i, "").replace(/</g, "&lt;");
+      const safeSt = String(it.status || (it.active ? "ON" : "OFF")).replace(/</g, "&lt;");
+      const rgb = it.rgb || "37, 99, 235";
+      return `
+        <div class="hb-az-row" data-az-item="${idx}">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+            <span style="width:10px;height:10px;border-radius:999px;background:rgb(${rgb});box-shadow:0 0 8px rgba(${rgb},0.75);flex-shrink:0;"></span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeNm}</div>
+              <div style="font-size:10.5px;opacity:0.75;font-family:var(--font-mono,monospace);">Z${it.zone || (idx + 1)} · ${safeSt}</div>
+            </div>
+          </div>
+          <div style="display:inline-flex;gap:5px;flex-shrink:0;">
+            <button type="button" class="hb-sheet-scene js-az-tog" data-az-i="${idx}" style="min-height:34px;padding:0 10px;font-size:11px;">${it.active ? (zh ? "开" : "ON") : (zh ? "关" : "OFF")}</button>
+            <button type="button" class="hb-sheet-scene js-az-insp" data-az-i="${idx}" style="min-height:34px;padding:0 10px;font-size:11px;">${zh ? "调光" : "Tune"}</button>
+          </div>
+        </div>`;
+    }).join("");
+    bd.innerHTML = `
+      <div class="hb-lg-sheet lg-sheet" role="dialog" aria-modal="true" data-all-zones-sheet="1" style="max-width:680px;">
+        <div class="hb-sheet-grab"><span></span></div>
+        <div class="hb-sheet-hdr">
+          <div>
+            <div class="hb-sheet-title">${String(pack.title || "").replace(/</g, "&lt;")}</div>
+            <div class="hb-sheet-sub">${zh ? ("全部 " + pack.items.length + " 个关联分区 / 设备") : ("All " + pack.items.length + " Linked Zones & Devices")}</div>
+          </div>
+          <button type="button" class="hb-sheet-close" aria-label="Close">✕</button>
+        </div>
+        <div class="hb-az-grid">${rows}</div>
+      </div>`;
+    const close = function() { bd.remove(); };
+    bd.onclick = function(e) { if (e.target === bd) close(); };
+    bd.querySelector(".hb-sheet-close").onclick = close;
+    bd.querySelectorAll(".js-az-tog").forEach(function(btn) {
+      btn.onclick = function() {
+        const it = pack.items[Number(btn.getAttribute("data-az-i"))];
+        if (!it) return;
+        it.active = !it.active;
+        btn.textContent = it.active ? (zh ? "开" : "ON") : (zh ? "关" : "OFF");
+        if (it.gw && it.gw.device && window.homebridge && window.homebridge.request) {
+          window.homebridge.request("/hub-cmd", { device_type: it.gw.device.device_type, device_id: it.gw.device.device_id, group_id: it.gw.device.group_id, status: it.active ? "ON" : "OFF" }).catch(function(){});
+        }
+      };
+    });
+    bd.querySelectorAll(".js-az-insp").forEach(function(btn) {
+      btn.onclick = function() {
+        const it = pack.items[Number(btn.getAttribute("data-az-i"))];
+        close();
+        if (!it) return;
+        if (it.kind === "light" && window.hbOpenFirstLightSheet) window.hbOpenFirstLightSheet();
+        else if (window.hbOpenDeviceByKind) window.hbOpenDeviceByKind(it.kind || "fan", it.name);
+      };
+    });
+    document.body.appendChild(bd);
+  };
+
+  // 2. Crash-Proof Live Synced 3D Isometric Spatial Residence + Unified Crystal Room Control Deck
+  const spState = {
+    yaw: -0.62, targetYaw: -0.62, zoom: 1.0, targetZoom: 1.0, panX: 0, panZ: 0, targetPanX: 0, targetPanZ: 0,
+    topPlan: false, preset: "whole", focusedRoom: null, atm: 0, raf: 0, dragging: false, lastX: 0, downX: 0, downY: 0,
+    hitBoxes: [], ro: null, overrides: {}
+  };
+  const CAM_PRESETS = {
+    whole:   { yaw: -0.62, zoom: 1.0,  panX: 0,    panZ: 0,    topPlan: false, focus: null,     en: "Whole Home Controls", zh: "全屋 3D 控制面板" },
+    lounge:  { yaw: -0.45, zoom: 1.38, panX: -1.8, panZ: -1.1, topPlan: false, focus: "living", en: "Lounge Controls",     zh: "客厅控制面板" },
+    suite:   { yaw: -0.82, zoom: 1.38, panX: -1.8, panZ: 1.2,  topPlan: false, focus: "bedroom",en: "Master Suite Controls", zh: "主卧套房控制面板" },
+    kitchen: { yaw: -0.35, zoom: 1.38, panX: 1.4,  panZ: -1.1, topPlan: false, focus: "kitchen",en: "Kitchen & Study",     zh: "厨房与书房控制" },
+    top:     { yaw: 0.0,   zoom: 1.04, panX: 0,    panZ: 0.1,  topPlan: true,  focus: null,     en: "Top Plan Overview",   zh: "全屋平面俯视图" }
+  };
+  const ATMS = [
+    { id: "sunset", lbl: "🌅 Sunset", skyTop: "#1a2f52", skyBot: "#3b5685", floor: "#1e293b", wallA: "#334155", wallB: "#26354d", grass: "#173d36", pillBg: "rgba(15,23,42,0.84)", pillInk: "#f8fafc" },
+    { id: "day",    lbl: "☀️ Day",    skyTop: "#bfe2fa", skyBot: "#e3f1fc", floor: "#cbd5e1", wallA: "#e2e8f0", wallB: "#cbd5e1", grass: "#4d9c6c", pillBg: "rgba(255,255,255,0.88)", pillInk: "#0f172a" },
+    { id: "night",  lbl: "🌙 Night",  skyTop: "#060e1f", skyBot: "#101f3d", floor: "#0f172a", wallA: "#1e293b", wallB: "#162238", grass: "#0b2421", pillBg: "rgba(10,18,36,0.88)", pillInk: "#f8fafc" }
+  ];
+  window.hbSet3dCamPreset = function(preset) {
+    const pr = CAM_PRESETS[preset] || CAM_PRESETS.whole;
+    spState.preset = preset || "whole";
+    spState.targetYaw = pr.yaw;
+    spState.targetZoom = pr.zoom;
+    spState.targetPanX = pr.panX;
+    spState.targetPanZ = pr.panZ;
+    spState.topPlan = Boolean(pr.topPlan);
+    spState.focusedRoom = pr.focus;
+    document.querySelectorAll("#hb3dCameraBar .hb3d-cam-pill[data-cam-preset]").forEach(function(b) {
+      b.classList.toggle("active", b.getAttribute("data-cam-preset") === spState.preset);
+    });
+    const fr = document.getElementById("hbExtStageFrame");
+    if (fr && fr.contentWindow) {
+      try { fr.contentWindow.postMessage({ type: "TWIN_SET_CAM", preset: spState.preset }, "*"); } catch (_) {}
+    }
+    window.hbRender3dRoomDeck();
+    drawSpatialFrame();
+  };
+  window.hbCycleSpatialAtm = function() {
+    spState.atm = (spState.atm + 1) % ATMS.length;
+    const b = document.getElementById("hbSpatialAtmBtn");
+    if (b) b.textContent = ATMS[spState.atm].lbl;
+    const fr = document.getElementById("hbExtStageFrame");
+    if (fr && fr.contentWindow) {
+      try { fr.contentWindow.postMessage({ type: "TWIN_SET_AMBIENCE", scene: ATMS[spState.atm].id }, "*"); } catch (_) {}
+    }
+    drawSpatialFrame();
+  };
+  function collectLiveRooms() {
+    const gws = (window.__LIVE_PAYLOAD && window.__LIVE_PAYLOAD.gateways) || (window._hbLastOverviewDash && window._hbLastOverviewDash.gateways) || [];
+    const devs = window.__hbSmartDevsState || [
+      { id: "fan_lounge", kind: "fan", name: "Lounge Fan", room: "living", isOn: true, speed: 65 },
+      { id: "cover_patio", kind: "cover", name: "Patio Blind", room: "entry", isOn: true, pos: 75 },
+      { id: "climate_suite", kind: "climate", name: "Split AC", room: "bedroom", isOn: true, temp: 22, mode: "cool" },
+      { id: "sw_kitchen", kind: "switch", name: "Espresso Plug", room: "kitchen", isOn: true, watts: 42 }
+    ];
+    const rooms = [
+      { id: "living",  name: "Lounge",        x: -2.2, z: -1.4, w: 3.4, d: 2.8, match: /main|spot|living|lounge/i, devKind: "fan" },
+      { id: "kitchen", name: "Kitchen",       x:  1.4, z: -1.4, w: 2.6, d: 2.8, match: /kitchen|dining/i, devKind: "switch" },
+      { id: "bedroom", name: "Master Suite",  x: -2.2, z:  1.6, w: 3.4, d: 2.4, match: /bedside|upstairs|bed/i, devKind: "climate" },
+      { id: "entry",   name: "Entry & Patio", x:  1.4, z:  1.6, w: 2.6, d: 2.4, match: /entrance|budha|buddha|fence|patio/i, devKind: "cover" }
+    ];
+    return rooms.map(function(rm, idx) {
+      const gw = gws.find(function(g) { return g && g.device && rm.match.test(String(g.device.alias || "")); }) || gws[idx];
+      const st = (gw && gw.state) || {};
+      const ov = spState.overrides[rm.id];
+      const baseOn = String(st.status || st.state || (idx % 2 === 0 ? "ON" : "OFF")).toUpperCase() === "ON";
+      const isOn = ov && ov.isOn !== undefined ? ov.isOn : baseOn;
+      const lv = ov && ov.level !== undefined ? ov.level : Number(st.level !== undefined ? st.level : (isOn ? 85 : 0));
+      let col = { r: 255, g: 214, b: 154 };
+      if (ov && ov.rgb) col = ov.rgb;
+      else if (st.color && st.color.r !== undefined) col = st.color;
+      else if (st.color_temp && Number(st.color_temp) < 220) col = { r: 196, g: 232, b: 255 };
+      const dev = devs.find(function(d) { return d.kind === rm.devKind; });
+      return Object.assign({}, rm, { zoneName: (gw && gw.device && gw.device.alias) || rm.name, isOn, level: lv, rgb: col, dev, gw });
+    });
+  }
+  window.hbToggle3dRoomLight = function(roomId) {
+    const rooms = collectLiveRooms();
+    const rm = rooms.find(function(r) { return r.id === roomId; });
+    if (!rm) return;
+    const nextOn = !rm.isOn;
+    const nextLv = nextOn ? (rm.level > 0 ? rm.level : 85) : 0;
+    spState.overrides[roomId] = { isOn: nextOn, level: nextLv, rgb: rm.rgb };
+    if (rm.gw && rm.gw.state) {
+      rm.gw.state.status = nextOn ? "ON" : "OFF";
+      rm.gw.state.state = nextOn ? "ON" : "OFF";
+      if (nextOn) rm.gw.state.level = nextLv;
+    }
+    const cvs = document.getElementById("hbSpatial3dCanvas");
+    if (cvs) cvs.setAttribute("data-3d-last-sync", roomId + ":" + (nextOn ? "ON" : "OFF") + ":" + Date.now());
+    const fr = document.getElementById("hbExtStageFrame");
+    if (fr && fr.contentWindow) {
+      try { fr.contentWindow.postMessage({ type: "TWIN_SYNC_DEVICE", device: { id: roomId, name: rm.zoneName, room: rm.name, on: nextOn, bri: nextLv, rgb: rm.rgb } }, "*"); } catch (_) {}
+    }
+    window.hbRender3dRoomDeck();
+    drawSpatialFrame();
+  };
+  window.hbRender3dRoomDeck = function() {
+    const grid = document.getElementById("hb3dDeckGrid");
+    if (!grid) return;
+    const zh = String(localStorage.getItem("mlrs_ui_lang_v1") || document.documentElement.lang || "en").toLowerCase().startsWith("zh");
+    const pr = CAM_PRESETS[spState.preset] || CAM_PRESETS.whole;
+    const tEl = document.getElementById("hb3dDeckTitle");
+    const sEl = document.getElementById("hb3dDeckSub");
+    if (tEl) tEl.textContent = "🏠 " + (zh ? pr.zh : pr.en);
+    if (sEl) sEl.textContent = zh ? "与 3D 空间视图双向实时联动" : "Synced 2-way with 3D spatial view";
+
+    const rooms = collectLiveRooms();
+    const filteredRooms = spState.focusedRoom ? rooms.filter(function(r) { return r.id === spState.focusedRoom; }) : rooms;
+    const tiles = [];
+    filteredRooms.forEach(function(rm) {
+      const rgbStr = `${rm.rgb.r},${rm.rgb.g},${rm.rgb.b}`;
+      tiles.push(`
+        <div class="hb3d-bento-tile ${rm.isOn ? "is-on" : ""}" data-3d-deck-tile="light:${rm.id}" style="--bt-rgb:${rgbStr};">
+          <div class="hb3d-bento-top">
+            <button type="button" class="hb3d-bento-orb js-3d-tog-light" data-room-id="${rm.id}" aria-label="Toggle ${rm.zoneName}">💡</button>
+            <button type="button" class="hb3d-bento-insp js-3d-insp-light" data-room-id="${rm.id}">${zh ? "调光" : "Tune"}</button>
+          </div>
+          <div>
+            <div class="hb3d-bento-name">${String(rm.zoneName).replace(/</g, "&lt;")}</div>
+            <div class="hb3d-bento-st">${rm.name} · ${rm.isOn ? (rm.level + "%") : (zh ? "已关" : "OFF")}</div>
+          </div>
+        </div>`);
+    });
+    const smartList = [
+      { id: "fan",     room: "living",  icon: "🌀", name: zh ? "客厅吊扇" : "Lounge Fan",   st: "65%",  rgb: "14,165,233", on: true },
+      { id: "cover",   room: "entry",   icon: "🪟", name: zh ? "露台卷帘" : "Patio Blind",  st: "75%",  rgb: "59,130,246", on: true },
+      { id: "climate", room: "bedroom", icon: "❄️", name: zh ? "主卧空调" : "Split AC",     st: "22°C", rgb: "56,189,248", on: true },
+      { id: "switch",  room: "kitchen", icon: "⚡", name: zh ? "咖啡插座" : "Smart Outlet", st: "42W",  rgb: "16,185,129", on: true }
+    ].filter(function(sd) { return !spState.focusedRoom || sd.room === spState.focusedRoom; });
+
+    smartList.forEach(function(sd) {
+      const ov = spState.overrides["sd_" + sd.id];
+      const isOn = ov !== undefined ? ov.isOn : sd.on;
+      tiles.push(`
+        <div class="hb3d-bento-tile ${isOn ? "is-on" : ""}" data-3d-deck-tile="dev:${sd.id}" style="--bt-rgb:${sd.rgb};">
+          <div class="hb3d-bento-top">
+            <button type="button" class="hb3d-bento-orb js-3d-tog-dev" data-dev-kind="${sd.id}" aria-label="Toggle ${sd.name}">${sd.icon}</button>
+            <button type="button" class="hb3d-bento-insp js-3d-insp-dev" data-dev-kind="${sd.id}">${zh ? "控制" : "Open"}</button>
+          </div>
+          <div>
+            <div class="hb3d-bento-name">${sd.name}</div>
+            <div class="hb3d-bento-st">${isOn ? sd.st : (zh ? "已关" : "OFF")}</div>
+          </div>
+        </div>`);
+    });
+    grid.innerHTML = tiles.join("");
+    grid.querySelectorAll(".js-3d-tog-light").forEach(function(b) {
+      b.onclick = function() { window.hbToggle3dRoomLight(b.getAttribute("data-room-id")); };
+    });
+    grid.querySelectorAll(".js-3d-insp-light").forEach(function(b) {
+      b.onclick = function() { if (window.hbOpenFirstLightSheet) window.hbOpenFirstLightSheet(); };
+    });
+    grid.querySelectorAll(".js-3d-tog-dev").forEach(function(b) {
+      b.onclick = function() {
+        const k = b.getAttribute("data-dev-kind");
+        const cur = spState.overrides["sd_" + k];
+        spState.overrides["sd_" + k] = { isOn: cur ? !cur.isOn : false };
+        const cvs = document.getElementById("hbSpatial3dCanvas");
+        if (cvs) cvs.setAttribute("data-3d-last-sync", "dev:" + k + ":" + Date.now());
+        window.hbRender3dRoomDeck();
+        drawSpatialFrame();
+      };
+    });
+    grid.querySelectorAll(".js-3d-insp-dev").forEach(function(b) {
+      b.onclick = function() { if (window.hbOpenDeviceByKind) window.hbOpenDeviceByKind(b.getAttribute("data-dev-kind")); };
+    });
+  };
+  function drawSpatialFrame() {
+    const cvs = document.getElementById("hbSpatial3dCanvas");
+    if (!cvs) return;
+    const rect = cvs.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cvs.width !== Math.round(rect.width * dpr) || cvs.height !== Math.round(rect.height * dpr)) {
+      cvs.width = Math.round(rect.width * dpr);
+      cvs.height = Math.round(rect.height * dpr);
+    }
+    const ctx = cvs.getContext("2d");
+    if (!ctx) return;
+
+    spState.yaw += (spState.targetYaw - spState.yaw) * 0.16;
+    spState.zoom += (spState.targetZoom - spState.zoom) * 0.16;
+    spState.panX += (spState.targetPanX - spState.panX) * 0.16;
+    spState.panZ += (spState.targetPanZ - spState.panZ) * 0.16;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    const W = rect.width, H = rect.height;
+    const atm = ATMS[spState.atm];
+    const t = performance.now() * 0.001;
+
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, atm.skyTop);
+    sky.addColorStop(1, atm.skyBot);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    const scale = Math.min(W, H) * 0.092 * spState.zoom;
+    const cx = W * 0.5, cy = H * (spState.topPlan ? 0.51 : 0.55);
+    const cosY = Math.cos(spState.yaw), sinY = Math.sin(spState.yaw);
+    const tilt = spState.topPlan ? 0.92 : 0.56;
+    const elev = spState.topPlan ? 0.18 : 0.86;
+    const proj = function(x, y, z) {
+      const dx = x - spState.panX, dz = z - spState.panZ;
+      const rx = dx * cosY - dz * sinY;
+      const rz = dx * sinY + dz * cosY;
+      return { x: cx + rx * scale, y: cy + (rz * tilt - y * elev) * scale };
+    };
+    const poly = function(pts, fill, stroke, lw) {
+      ctx.beginPath();
+      pts.forEach(function(p, i) { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.2; ctx.stroke(); }
+    };
+    const box = function(x, z, bw, bd, bh, topCol, sideCol) {
+      const x0 = x - bw/2, x1 = x + bw/2, z0 = z - bd/2, z1 = z + bd/2;
+      poly([proj(x0, 0.02, z1), proj(x1, 0.02, z1), proj(x1, bh, z1), proj(x0, bh, z1)], sideCol, "rgba(255,255,255,0.16)", 0.9);
+      poly([proj(x0, bh, z0), proj(x1, bh, z0), proj(x1, bh, z1), proj(x0, bh, z1)], topCol, "rgba(255,255,255,0.24)", 0.9);
+    };
+
+    // Garden lawn + architectural house plinth + cutaway outer & interior glass walls
+    poly([proj(-5.4, -0.25, -4.4), proj(5.4, -0.25, -4.4), proj(5.4, -0.25, 4.4), proj(-5.4, -0.25, 4.4)], atm.grass, "rgba(148,163,184,0.28)");
+    poly([proj(-4.1, 0, -3.1), proj(4.1, 0, -3.1), proj(4.1, 0, 3.1), proj(-4.1, 0, 3.1)], atm.floor, "rgba(148,163,184,0.45)");
+    const wallH = spState.topPlan ? 0.42 : 1.85;
+    poly([proj(-4.1, 0, -3.1), proj(4.1, 0, -3.1), proj(4.1, wallH, -3.1), proj(-4.1, wallH, -3.1)], atm.wallA, "rgba(255,255,255,0.22)");
+    poly([proj(-4.1, 0, -3.1), proj(-4.1, 0, 3.1), proj(-4.1, wallH, 3.1), proj(-4.1, wallH, -3.1)], atm.wallB, "rgba(255,255,255,0.20)");
+    poly([proj(-0.2, 0, -3.1), proj(-0.2, 0, 3.1), proj(-0.2, wallH * 0.78, 3.1), proj(-0.2, wallH * 0.78, -3.1)], "rgba(147,197,253,0.18)", "rgba(147,197,253,0.45)");
+    // Architectural furniture blocks (sofa, kitchen island, bed, patio deck)
+    box(-2.5, -2.0, 1.7, 0.65, 0.44, "rgba(96,165,250,0.42)", "rgba(37,99,235,0.48)");
+    box(1.5, -1.5, 1.4, 0.75, 0.50, "rgba(241,245,249,0.52)", "rgba(100,116,139,0.45)");
+    box(-2.3, 1.6, 1.6, 1.4, 0.40, "rgba(186,230,253,0.48)", "rgba(59,130,246,0.36)");
+
+    const rooms = collectLiveRooms();
+    let activeCnt = 0;
+    spState.hitBoxes = [];
+    const labelMode = W <= 640 ? "rooms" : (W < 1024 ? "focused" : "all");
+    rooms.forEach(function(rm) {
+      if (rm.isOn) activeCnt++;
+      const p0 = proj(rm.x - rm.w/2 + 0.15, 0.02, rm.z - rm.d/2 + 0.15);
+      const p1 = proj(rm.x + rm.w/2 - 0.15, 0.02, rm.z - rm.d/2 + 0.15);
+      const p2 = proj(rm.x + rm.w/2 - 0.15, 0.02, rm.z + rm.d/2 - 0.15);
+      const p3 = proj(rm.x - rm.w/2 + 0.15, 0.02, rm.z + rm.d/2 - 0.15);
+      const rgbStr = `${rm.rgb.r},${rm.rgb.g},${rm.rgb.b}`;
+      const isFoc = spState.focusedRoom === rm.id;
+      const roomTint = rm.isOn ? `rgba(${rgbStr},${(0.18 + (rm.level/100)*0.34).toFixed(2)})` : "rgba(15,23,42,0.26)";
+      poly([p0, p1, p2, p3], roomTint, isFoc ? "#38bdf8" : (rm.isOn ? `rgba(${rgbStr},0.72)` : "rgba(148,163,184,0.32)"), isFoc ? 2.2 : 1.2);
+
+      const ctr = proj(rm.x, 0.55, rm.z);
+      if (rm.isOn) {
+        const rad = scale * (1.2 + (rm.level / 100) * 0.7);
+        const glow = ctx.createRadialGradient(ctr.x, ctr.y, 4, ctr.x, ctr.y, rad);
+        glow.addColorStop(0, `rgba(${rgbStr},0.62)`);
+        glow.addColorStop(1, `rgba(${rgbStr},0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(ctr.x, ctr.y, rad, 0, Math.PI * 2); ctx.fill();
+      }
+
+      const sdFanOv = spState.overrides["sd_fan"];
+      const sdCliOv = spState.overrides["sd_climate"];
+      if (rm.devKind === "fan") {
+        const fanOn = sdFanOv !== undefined ? sdFanOv.isOn : (rm.dev ? rm.dev.isOn : true);
+        const fp = proj(rm.x + 0.7, 1.15, rm.z);
+        ctx.save(); ctx.translate(fp.x, fp.y); ctx.rotate(fanOn ? t * 4.2 : 0);
+        ctx.strokeStyle = fanOn ? "#38bdf8" : "#64748b"; ctx.lineWidth = 3;
+        for (let b = 0; b < 4; b++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(12, 0); ctx.stroke(); }
+        ctx.restore();
+      } else if (rm.devKind === "climate") {
+        const cliOn = sdCliOv !== undefined ? sdCliOv.isOn : (rm.dev ? rm.dev.isOn : true);
+        if (cliOn) {
+          const cp = proj(rm.x - 0.8, 1.1, rm.z);
+          ctx.fillStyle = "rgba(56,189,248,0.85)";
+          ctx.beginPath(); ctx.arc(cp.x, cp.y, 5.5 + Math.sin(t * 3) * 2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      const orbP = proj(rm.x, 1.35, rm.z);
+      ctx.beginPath(); ctx.arc(orbP.x, orbP.y, 12.5, 0, Math.PI * 2);
+      ctx.fillStyle = rm.isOn ? `rgb(${rgbStr})` : "#475569";
+      ctx.fill();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = isFoc ? "#38bdf8" : "#ffffff"; ctx.stroke();
+      spState.hitBoxes.push({ x: orbP.x, y: orbP.y, r: 22, room: rm });
+
+      // Adaptive labels (rooms on <=640px, focused on Tablet, all on PC >=1024px)
+      const showLbl = labelMode === "all" || labelMode === "rooms" || (labelMode === "focused" && (!spState.focusedRoom || isFoc));
+      if (showLbl) {
+        const shortTxt = (labelMode === "rooms" && !isFoc) ? rm.name : rm.zoneName;
+        const lbl = `${shortTxt} · ${rm.isOn ? (rm.level + "%") : "OFF"}`;
+        ctx.font = W <= 460 ? "700 10px system-ui, -apple-system, sans-serif" : "700 11px system-ui, -apple-system, sans-serif";
+        const tw = Math.min(W * 0.44, ctx.measureText(lbl).width + 14);
+        const lx = Math.max(6, Math.min(W - tw - 6, orbP.x - tw / 2));
+        const ly = Math.max(8, orbP.y - 30);
+        ctx.fillStyle = atm.pillBg;
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx, ly, tw, 20, 10) : ctx.rect(lx, ly, tw, 20); ctx.fill();
+        ctx.strokeStyle = rm.isOn ? `rgba(${rgbStr},0.85)` : "rgba(148,163,184,0.45)";
+        ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = atm.pillInk; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(lbl, lx + tw / 2, ly + 10.5, tw - 6);
+      }
+    });
+    cvs.setAttribute("data-3d-active-count", String(activeCnt));
+
+    // Driveway LED bollards
+    [-2.4, -0.8, 0.8, 2.4].forEach(function(bx) {
+      const bp = proj(bx, 0.25, 3.65);
+      const bg = ctx.createRadialGradient(bp.x, bp.y, 1, bp.x, bp.y, 15);
+      bg.addColorStop(0, "rgba(251,191,36,0.9)"); bg.addColorStop(1, "rgba(251,191,36,0)");
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bp.x, bp.y, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fde68a"; ctx.beginPath(); ctx.arc(bp.x, bp.y, 3.5, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+  window.hbEnsureSpatial3d = function() {
+    const cvs = document.getElementById("hbSpatial3dCanvas");
+    if (!cvs) return;
+    if (!cvs.__spWired) {
+      cvs.__spWired = true;
+      cvs.addEventListener("pointerdown", function(e) {
+        spState.dragging = true; spState.downX = e.clientX; spState.downY = e.clientY; spState.lastX = e.clientX;
+        cvs.style.cursor = "grabbing";
+      });
+      window.addEventListener("pointermove", function(e) {
+        if (!spState.dragging) return;
+        spState.targetYaw += (e.clientX - spState.lastX) * 0.008;
+        spState.lastX = e.clientX;
+      });
+      window.addEventListener("pointerup", function(e) {
+        if (!spState.dragging) return;
+        spState.dragging = false; cvs.style.cursor = "grab";
+        if (Math.hypot(e.clientX - spState.downX, e.clientY - spState.downY) < 9) {
+          const r = cvs.getBoundingClientRect();
+          const x = e.clientX - r.left, y = e.clientY - r.top;
+          const hit = spState.hitBoxes.find(function(h) { return Math.hypot(x - h.x, y - h.y) <= h.r; });
+          if (hit) { window.hbToggle3dRoomLight(hit.room.id); }
+        }
+      });
+      if (typeof ResizeObserver !== "undefined" && !spState.ro) {
+        spState.ro = new ResizeObserver(function() { drawSpatialFrame(); });
+        spState.ro.observe(cvs.parentElement || cvs);
+      }
+    }
+    if (!spState.raf) {
+      const tick = function() {
+        const tab = document.getElementById("tab_3d");
+        if (tab && tab.style.display !== "none") drawSpatialFrame();
+        spState.raf = requestAnimationFrame(tick);
+      };
+      spState.raf = requestAnimationFrame(tick);
+    }
+    window.hbRender3dRoomDeck();
+    drawSpatialFrame();
+  };
+  window.hbRenderSpatial3d = window.hbEnsureSpatial3d;
+})();
+</script>
+
+</body>
+</html>

@@ -2,3 +2,21 @@ node_modules/
 package-lock.json
 routing_config.json
 *.bak*
+
+# Secret, backup & build artifact guardrails (Waves 22-26)
+__pycache__/
+*.py[cod]
+*settings_backup*.json
+*secret*
+*token*
+.env*
+*.pem
+*.key
+*credentials*
+dist/
+build/
+*.bin
+*.elf
+*.tar*
+*.zip
+*.log

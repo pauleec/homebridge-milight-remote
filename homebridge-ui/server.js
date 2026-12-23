@@ -725,6 +725,48 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
       return null;
     };
 
+    // [MLRS_HUB_PROXY_V1] Same-origin authenticated Hub proxy inside Homebridge Config UI X
+    this.onRequest('/hub-proxy', async (payload) => {
+      const cfg = this._readPlatformConfig();
+      const hubBase = String(cfg.hubUrl || 'http://192.168.7.121').replace(/\/+$/, '');
+      const rawPath = String((payload && payload.path) || '/about');
+      const cleanNoLead = rawPath.replace(/^\/+/, '');
+      const pathOnly = cleanNoLead.split('?')[0];
+      const allowed = ['aliases', 'settings', 'gateways', 'transitions', 'about', 'api/remotes', 'studio/'];
+      const okPath = Boolean(cleanNoLead) && !cleanNoLead.includes('..') && !cleanNoLead.includes('\\') && allowed.some((p) => p.endsWith('/') ? pathOnly.startsWith(p) : (pathOnly === p || pathOnly.startsWith(p + '/')));
+      if (!okPath) return { ok: false, status: 403, error: 'hub_proxy_path_denied' };
+      const method = String((payload && payload.method) || 'GET').toUpperCase();
+      let targetUrl;
+      try { targetUrl = new URL(hubBase + '/' + cleanNoLead); } catch (_) { return { ok: false, status: 400, error: 'invalid_hub_url' }; }
+      const bodyStr = (payload && payload.body !== undefined) ? (typeof payload.body === 'string' ? payload.body : JSON.stringify(payload.body)) : '';
+      return new Promise((resolve) => {
+        const opts = {
+          hostname: targetUrl.hostname,
+          port: Number(targetUrl.port || 80),
+          path: targetUrl.pathname + targetUrl.search,
+          method,
+          timeout: 6000,
+          headers: Object.assign(
+            { Connection: 'close' },
+            bodyStr ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(bodyStr) } : {}
+          )
+        };
+        const req = http.request(opts, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const buf = Buffer.concat(chunks);
+            const cType = String((res.headers && res.headers['content-type']) || 'application/json');
+            resolve({ ok: (res.statusCode || 200) < 400, status: res.statusCode || 200, contentType: cType, data: buf.toString('utf8') });
+          });
+        });
+        req.on('timeout', () => { req.destroy(); resolve({ ok: false, status: 504, error: 'timeout' }); });
+        req.on('error', (e) => resolve({ ok: false, status: 502, error: String(e && e.message ? e.message : e) }));
+        if (bodyStr) req.write(bodyStr);
+        req.end();
+      });
+    });
+
     this.onRequest('/twin3d_subreq', async (payload) => {
       const httpMod = require('http');
       const pathMod = require('path');
@@ -806,7 +848,7 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
 
     this.onRequest('/twin3d_proxy', async (payload) => {
       const port = Number((payload && payload.port) || 8588);
-      const labels = String((payload && payload.labels) || 'all');
+      const labels = String((payload && payload.labels) || 'smart');
       const pubHost = String((payload && payload.publicHost) || '192.168.6.196').replace(/[^a-zA-Z0-9.\-]/g, '') || '192.168.6.196';
       const offset = Number((payload && payload.offset) || 0);
       const chunkSize = 48000;

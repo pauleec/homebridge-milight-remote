@@ -481,6 +481,8 @@ class UniversalHapBinder {
 
     const isOffCmd = (mode === 'close' || act === 'off' || act === 'zone_off');
     const isNightCmd = (act === 'night_mode' || act === 'off_hold');
+    const isStepUp = ['ring_bri_up', 'ring_cct_plus', 'brightness_up', 'temperature_down'].includes(act);
+    const isStepDown = ['ring_bri_down', 'ring_cct_minus', 'brightness_down', 'temperature_up'].includes(act);
     const isAnalog = ['brightness', 'slider', 'kelvin', 'color_temp', 'saturation', 'temperature', 'hue'].includes(act);
     const ch = [];
 
@@ -508,6 +510,10 @@ class UniversalHapBinder {
       } else if (act === 'mode' || act === 'mode_speed_up' || act === 'mode_speed_down') {
         st.thMode = st.thMode === 2 ? 1 : (st.thMode === 1 ? 3 : 2);
         ch.push({ iid: ht.thModeIid, value: st.thMode });
+      } else if (isStepUp || isStepDown) {
+        st.tempC = Math.max(16, Math.min(30, (Number(st.tempC) || 21) + (isStepUp ? 1 : -1)));
+        ch.push({ iid: ht.thModeIid, value: st.thMode || 2 });
+        ch.push({ iid: ht.thTempIid, value: st.tempC });
       } else if (isAnalog || act === 'hue') {
         const effPct = act === 'hue' ? Math.round((deg / 360) * 100) : pct;
         st.tempC = Math.max(16, Math.min(30, Math.round(16 + (effPct / 100) * 14)));
@@ -528,6 +534,11 @@ class UniversalHapBinder {
         if (act === 'mode' && ht.hcStateIid) {
           st.hcState = st.hcState === 2 ? 1 : (st.hcState === 1 ? 0 : 2);
           ch.push({ iid: ht.hcStateIid, value: st.hcState });
+        } else if (isStepUp || isStepDown) {
+          const t = Math.max(16, Math.min(30, (Number(st.tempC) || 21) + (isStepUp ? 1 : -1)));
+          st.tempC = t;
+          if (ht.coolThrIid) ch.push({ iid: ht.coolThrIid, value: t });
+          if (ht.heatThrIid) ch.push({ iid: ht.heatThrIid, value: t });
         } else if (isAnalog || act === 'hue') {
           const effPct = act === 'hue' ? Math.round((deg / 360) * 100) : pct;
           const t = Math.max(16, Math.min(30, Math.round(16 + (effPct / 100) * 14)));
@@ -545,6 +556,12 @@ class UniversalHapBinder {
         if (act === 'mode' || act === 'set_white') {
           st.purAuto = st.purAuto ? 0 : 1;
           ch.push({ iid: ht.purStateIid, value: st.purAuto });
+        } else if (isStepUp || isStepDown) {
+          if (ht.rotIid) {
+            st.speed = Math.max(10, Math.min(100, (Number(st.speed) || 50) + (isStepUp ? 20 : -20)));
+            ch.push({ iid: ht.purStateIid, value: 0 });
+            ch.push({ iid: ht.rotIid, value: st.speed });
+          }
         } else if (isAnalog && ht.rotIid) {
           ch.push({ iid: ht.purStateIid, value: 0 }); // Manual speed
           ch.push({ iid: ht.rotIid, value: Math.max(10, pct) });
@@ -585,8 +602,8 @@ class UniversalHapBinder {
         st.swing = st.swing ? 0 : 1;
         ch.push({ iid: ht.actIid, value: 1 });
         ch.push({ iid: ht.swingIid, value: st.swing });
-      } else if (act === 'mode_speed_up' || act === 'speed_up' || act === 'mode_speed_down' || act === 'speed_down') {
-        const up = act.includes('up');
+      } else if (act === 'mode_speed_up' || act === 'speed_up' || act === 'mode_speed_down' || act === 'speed_down' || isStepUp || isStepDown) {
+        const up = isStepUp || act.includes('up');
         const stepPct = Math.round(100 / nSpd);
         st.speed = Math.max(stepPct, Math.min(100, st.speed + (up ? stepPct : -stepPct)));
         ch.push({ iid: ht.actIid, value: 1 });
