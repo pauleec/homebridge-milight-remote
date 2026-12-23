@@ -2145,6 +2145,9 @@ function createCutawaySmartHome3D(opts) {
     const l = typeof stateMap !== 'undefined' ? stateMap.get('lounge_cove') : null;
     const bp = typeof stateMap !== 'undefined' ? stateMap.get('bed_pendant') : null;
     const ac = typeof stateMap !== 'undefined' ? stateMap.get('z3_ac') : null;
+    const pg = typeof stateMap !== 'undefined' ? stateMap.get('z0_driveway') : null;
+    const gt = typeof stateMap !== 'undefined' ? stateMap.get('z7_gate') : null;
+    const fn = typeof stateMap !== 'undefined' ? stateMap.get('patio_fountain') : null;
     return {
       labelMode: window.__labelMode || 'pins',
       visibleLabels: document.querySelectorAll('.m3d-clbl.vis').length,
@@ -2155,12 +2158,15 @@ function createCutawaySmartHome3D(opts) {
       focusedRoom: (window.__remoteFocus && window.__remoteFocus.room) || 'all',
       focusedDeviceIds: (window.__remoteFocus && Array.isArray(window.__remoteFocus.deviceIds)) ? window.__remoteFocus.deviceIds.slice() : [],
       lastSceneExec: window.__lastSceneExec || null,
-      fan: { active: Boolean(f && f.active), speed: Number((f && f.speed) || 0), rotY: Number(fanG ? fanG.rotation.y : 0), vel: Number(anim ? anim.fv : 0) },
-      blinds: { position: Number((b && b.position) || 0), scaleY: Number(blindM ? blindM.scale.y : 1) },
-      curtains: { position: Number((c && c.position) || 0) },
+      fan: { active: Boolean(f && f.active), speed: Number((f && f.speed) || 0), direction: (f && f.direction) || 'summer', breeze: Boolean(f && f.breeze), rotY: Number(fanG ? fanG.rotation.y : 0), vel: Number(anim ? anim.fv : 0) },
+      blinds: { position: Number((b && b.position) || 0), tilt: (b && b.tilt) || 'view', scaleY: Number(blindM ? blindM.scale.y : 1) },
+      curtains: { position: Number((c && c.position) || 0), tilt: (c && c.tilt) || 'view' },
       loungeLight: { on: Boolean(l && l.on), bri: Number((l && l.bri) || 0) },
-      bedPendant: { on: Boolean(bp && bp.on), bri: Number((bp && bp.bri) || 0), hue: Number((bp && bp.hue) || 0), sat: Number((bp && bp.sat) || 0), colorMode: (bp && bp.colorMode) || 'ct' },
-      ac: { active: Boolean(ac && ac.active), on: Boolean(ac && ac.on), mode: (ac && ac.hvacMode) || 'cool', temp: Number((ac && ac.temp) || 22) }
+      bedPendant: { on: Boolean(bp && bp.on), bri: Number((bp && bp.bri) || 0), hue: Number((bp && bp.hue) || 0), sat: Number((bp && bp.sat) || 0), ct: Number((bp && bp.ct) || 0), colorMode: (bp && bp.colorMode) || 'ct' },
+      pergolaLight: { on: Boolean(pg && pg.on), bri: Number((pg && pg.bri) || 0), hue: Number((pg && pg.hue) || 0), sat: Number((pg && pg.sat) || 0), ct: Number((pg && pg.ct) || 0), colorMode: (pg && pg.colorMode) || 'ct' },
+      gate: { position: Number((gt && gt.position) || 0), open: Boolean(gt && (gt.open || gt.position > 5)), locked: gt ? (gt.locked !== undefined ? Boolean(gt.locked) : Number(gt.position || 0) <= 2) : true },
+      fountain: { on: Boolean(fn && fn.on), active: Boolean(fn && (fn.active !== undefined ? fn.active : fn.on)), timer: (fn && fn.timer) || 'continuous' },
+      ac: { active: Boolean(ac && ac.active), on: Boolean(ac && ac.on), mode: (ac && ac.hvacMode) || 'cool', temp: Number((ac && ac.temp) || 22), fanMode: (ac && ac.fanMode) || 'auto', swing: Boolean(ac && ac.swing) }
     };
   };
   vp.addEventListener('wheel', function(e) {
@@ -3317,10 +3323,12 @@ function createCutawaySmartHome3D(opts) {
           entry.line.style.display = 'none';
           let allowPin = true;
           if (_rfActive) {
-            allowPin = _rf.deviceIds.indexOf(d.id) >= 0;
+            allowPin = _rf.deviceIds.indexOf(d.id) >= 0
+              || (d.id === 'patio_fountain' && _rf.deviceIds.indexOf('z8_fountain') >= 0)
+              || (d.id === 'z8_fountain' && _rf.deviceIds.indexOf('patio_fountain') >= 0);
           } else if (_camPNow === 'lounge') allowPin = /lounge|living|sofa|curtain|blind|fan|ac/i.test(d.id + ' ' + (d.room || ''));
           else if (_camPNow === 'suite') allowPin = /bed|suite|master|bath|purif|radiat/i.test(d.id + ' ' + (d.room || ''));
-          else if (_camPNow === 'kitchen') allowPin = /kitch|study|humid|garage|gate|drive|entry|sprink/i.test(d.id + ' ' + (d.room || ''));
+          else if (_camPNow === 'kitchen') allowPin = /kitch|study|humid|garage|gate|drive|entry|sprink|fountain/i.test(d.id + ' ' + (d.room || ''));
           if (!allowPin && !isFoc) { if (entry.pin) entry.pin.style.display = 'none'; return; }
           const emo = w22PinEmoji(d);
           const isCool = /blind|curtain|cover|fan|ac|climate|purif|speaker|humid/.test(String(d.kind || '') + ' ' + d.id);
@@ -3515,6 +3523,7 @@ function createCutawaySmartHome3D(opts) {
       const rawNm = String(devPatch.name || '').toLowerCase();
       const rawRm = String(devPatch.room || '').toLowerCase();
       let tid = stateMap.has(rawId) ? rawId : '';
+      if (rawId === 'z8_fountain' || /fountain/i.test(rawId + ' ' + rawNm)) tid = 'patio_fountain';
       if (!tid) {
         if (rawKind === 'fan' || /\bfan\b/.test(rawId + ' ' + rawNm)) tid = 'z4_fan';
         else if (rawKind === 'curtain' || /curtain|drape/.test(rawId + ' ' + rawNm)) tid = 'z1_curtains';
@@ -3528,28 +3537,57 @@ function createCutawaySmartHome3D(opts) {
         else if (/humid/.test(rawId + ' ' + rawNm)) tid = 'study_humid';
         else if (rawKind === 'lock' || /lock|alarm|security/.test(rawId + ' ' + rawNm)) tid = 'home_alarm';
         else if (rawRm === 'bedroom' || /bed|suite|upstair/.test(rawNm)) tid = 'bed_pendant';
-        else if (rawRm === 'entry' || /entrance|fence|budha|buddha|drive|patio|outdoor/.test(rawNm)) tid = 'z0_driveway';
+        else if (rawRm === 'entry' || /entrance|fence|budha|buddha|drive|patio|outdoor|pergola/.test(rawNm)) tid = 'z0_driveway';
         else tid = 'lounge_cove';
       }
       const cur = stateMap.get(tid) || { id: tid, name: devPatch.name || tid, room: devPatch.room || 'Living Room', kind: rawKind || 'rgb_cct' };
       const patch = Object.assign({}, devPatch, { id: tid });
-      if (tid === 'z4_fan' || tid === 'z3_ac' || tid === 'z5_radiator' || tid === 'z8_sprinklers' || tid === 'bed_purifier' || tid === 'study_humid') {
+      if (tid === 'patio_fountain') {
+        const isAct = devPatch.active !== undefined ? Boolean(devPatch.active) : Boolean(devPatch.on);
+        patch.on = isAct;
+        patch.active = isAct;
+        if (devPatch.timer) patch.timer = String(devPatch.timer);
+      } else if (tid === 'z4_fan' || tid === 'z3_ac' || tid === 'z5_radiator' || tid === 'z8_sprinklers' || tid === 'bed_purifier' || tid === 'study_humid') {
         const isAct = devPatch.active !== undefined ? Boolean(devPatch.active) : Boolean(devPatch.on);
         patch.active = isAct;
         patch.on = isAct;
-        if (tid === 'z4_fan') patch.speed = Number(devPatch.speed !== undefined ? devPatch.speed : (isAct ? (cur.speed || 65) : 0));
-        if (tid === 'z3_ac' && devPatch.mode) patch.hvacMode = devPatch.mode;
+        if (tid === 'z4_fan') {
+          patch.speed = Number(devPatch.speed !== undefined ? devPatch.speed : (isAct ? (cur.speed || 65) : 0));
+          if (devPatch.direction) patch.direction = String(devPatch.direction);
+          if (devPatch.breeze !== undefined) patch.breeze = Boolean(devPatch.breeze);
+        }
+        if (tid === 'z3_ac') {
+          if (devPatch.mode) patch.hvacMode = devPatch.mode;
+          if (devPatch.temp !== undefined) patch.temp = Number(devPatch.temp);
+          if (devPatch.fanMode) patch.fanMode = String(devPatch.fanMode);
+          if (devPatch.swing !== undefined) patch.swing = Boolean(devPatch.swing);
+        }
       } else if (tid === 'z1_curtains' || tid === 'z2_blinds' || tid === 'z6_garage' || tid === 'z7_gate') {
         const pos = devPatch.position !== undefined ? Number(devPatch.position) : (devPatch.on ? 100 : 0);
         patch.position = Math.max(0, Math.min(100, pos));
         patch.open = patch.position > 5;
         patch.on = patch.open;
+        if (tid === 'z7_gate') {
+          patch.locked = devPatch.locked !== undefined ? Boolean(devPatch.locked) : (patch.position <= 2);
+          if (devPatch.guard !== undefined) patch.guard = Boolean(devPatch.guard);
+        } else if (devPatch.tilt) {
+          patch.tilt = String(devPatch.tilt);
+        }
       } else if (tid === 'home_alarm') {
         patch.mode = devPatch.locked === false ? 'disarmed' : (devPatch.mode || 'stay');
       } else {
         patch.on = devPatch.on !== undefined ? Boolean(devPatch.on) : Boolean(cur.on);
         if (devPatch.bri !== undefined) patch.bri = Number(devPatch.bri);
-        if (devPatch.rgb && typeof devPatch.rgb === 'object') {
+        if (devPatch.colorMode === 'hs' && devPatch.hue !== undefined) {
+          patch.colorMode = 'hs';
+          patch.hue = Math.round(Number(devPatch.hue)) % 360;
+          patch.sat = devPatch.sat !== undefined ? Math.max(0, Math.min(100, Math.round(Number(devPatch.sat)))) : 90;
+        } else if (devPatch.colorMode === 'ct' && devPatch.colorTemp !== undefined) {
+          const kv = Math.max(2000, Math.min(6500, Number(devPatch.colorTemp)));
+          patch.colorMode = 'ct';
+          patch.ct = Math.round(1000000 / kv);
+          patch.colorTemp = kv;
+        } else if (devPatch.rgb && typeof devPatch.rgb === 'object') {
           const r = Number(devPatch.rgb.r || 0) / 255, g = Number(devPatch.rgb.g || 0) / 255, b = Number(devPatch.rgb.b || 0) / 255;
           const mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn;
           const sPct = mx > 0 ? Math.round((df / mx) * 100) : 0;
@@ -4921,7 +4959,8 @@ async function boot() {
       { id: 'z4_fan',        name: 'Lounge Fan',      room: 'Living Room', kind: 'fan',     active: true, on: true, speed: 65 },
       { id: 'z5_radiator',   name: 'Suite Radiator',  room: 'Master Suite',kind: 'heater',  on: false, temp: 20 },
       { id: 'z6_garage',     name: 'Garage & EV',     room: 'Garage',      kind: 'garage',  on: true, position: 0 },
-      { id: 'z7_gate',       name: 'Driveway Gate',   room: 'Driveway',    kind: 'gate',    on: true, position: 0 },
+      { id: 'z7_gate',       name: 'Driveway Entry Gate', room: 'Patio',    kind: 'gate',    on: false, open: false, locked: true, position: 0 },
+      { id: 'patio_fountain',name: 'Courtyard Fountain',  room: 'Patio',    kind: 'outlet',  on: false, active: false, timer: 'continuous' },
       { id: 'z8_sprinklers', name: 'Lawn Sprinklers', room: 'Garden',      kind: 'valve',   on: false, active: false },
       { id: 'bed_purifier',  name: 'Air Purifier',    room: 'Master Suite',kind: 'purifier',on: true, speed: 50 },
       { id: 'study_humid',   name: 'Kitchen Spots',   room: 'Kitchen',     kind: 'rgb_cct', on: true, bri: 84, ct: 240, colorMode: 'ct' },
