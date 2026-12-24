@@ -270,7 +270,7 @@ class SmartHomeTwinEngine extends EventEmitter {
     <div class="layer" id="overLayer"></div>
   </div>
   <a class="order-cta" id="twinOrderCta" data-twin-order-cta="1" href="#"></a>
-  <div id="twinActionHudHost" style="width:100%;max-width:540px;flex-shrink:0"></div>
+  <div id="twinActionHudHost" data-virtual-action-hud="1" style="width:100%;max-width:540px;flex-shrink:0"></div>
   <div class="foot" id="statusBar">Tap any button or slide to control live</div>
 </div>
 <script>
@@ -390,6 +390,47 @@ class SmartHomeTwinEngine extends EventEmitter {
   const cueEng = () => window.MiBoxerCueEngine || (Cat && Cat.MiBoxerCueEngine) || null;
   const hudHost = document.getElementById('twinActionHudHost');
   const actionHud = (hudHost && cueEng() && cueEng().createActionHud) ? cueEng().createActionHud(hudHost, { isZh: () => twLang === 'zh', dark: true, showProfileBtn: false }) : null;
+  const twinSceneEngine = (Cat && typeof Cat.createSmartSceneToggleEngine === 'function') ? Cat.createSmartSceneToggleEngine({ scenes: Array.isArray(REM.smartScenes) ? REM.smartScenes : [] }) : null;
+  window.__twinSceneEngine = twinSceneEngine;
+  function getPadForKey(k) {
+    if (!k) return null;
+    if (REM.facia && REM.facia.pads && REM.facia.pads[k]) return REM.facia.pads[k];
+    if (REM.surfaceBindings && REM.surfaceBindings[k]) return REM.surfaceBindings[k];
+    return null;
+  }
+  function isScenePad(p) {
+    if (!p || typeof p !== 'object') return false;
+    return Boolean((p.smartBind && p.smartBind.kind === 'scene') || String(p.targetPreset || '').startsWith('scene:'));
+  }
+  function buildTwinK0sBadges() {
+    if (!/^K0S(-B|-W)?$/i.test(String(activeModelId || ''))) return null;
+    const out = {};
+    [1, 2, 3, 4].forEach(zn => {
+      const p = getPadForKey('zone_' + zn);
+      if (!p || !p.targetPreset) return;
+      if (isScenePad(p)) {
+        const sid = (p.smartBind && p.smartBind.sceneId) || String(p.targetPreset || '').slice(6);
+        const isOn = Boolean(twinSceneEngine && twinSceneEngine.isActive(sid));
+        const seen = Boolean(twinSceneEngine && twinSceneEngine.getSnapshot(sid));
+        out[zn] = { emoji: (p.smartBind && p.smartBind.emoji) || '✨', name: String(p.label || (p.smartBind && p.smartBind.deviceName) || ('Zone ' + zn)).slice(0, 11), state: isOn ? '● ON · Tap=Off' : (seen ? '○ OFF · Tap=On' : '○ READY'), active: isOn };
+      } else {
+        out[zn] = { name: String(p.label || ('Zone ' + zn)).slice(0, 11), state: String(p.aspect || 'READY').toUpperCase().slice(0, 10) };
+      }
+    });
+    return out;
+  }
+  function triggerTwinScenePad(pCfg, z, labelPrefix) {
+    if (!twinSceneEngine) return false;
+    const res = twinSceneEngine.trigger(pCfg, { isZh: twLang === 'zh', prefix: labelPrefix || '', zone: z, userGesture: true });
+    if (stBar && res.hudText) stBar.textContent = res.hudText;
+    if (actionHud && res.hudText) actionHud.show(res.hudText);
+    const effHex = REM.relayTargetHex || REM.hexId || '';
+    fetch('/api/virtual_send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
+      body: JSON.stringify({ hex: effHex, zone: z, action: 'smart_scene', sceneId: res.sceneId, state: res.phase, offMode: res.offMode, actions: res.actions })
+    }).catch(() => {});
+    return true;
+  }
   let prevTempModeOn = false;
   const vsmBadge = document.createElement('div');
   vsmBadge.style.cssText = 'display:flex;gap:6px;justify-content:center;align-items:center;margin:4px 0;flex-wrap:wrap;';
@@ -448,12 +489,14 @@ class SmartHomeTwinEngine extends EventEmitter {
       underEl.style.display = 'none';
       overEl.style.clipPath = 'none';
     }
-    const effFacia = isSt ? adaptFaciaForModel(REM.facia, baseMod) : null;
+    const isK0sTw = /^K0S(-B|-W)?$/i.test(String(baseMod.id || ''));
+    const effFacia = (isSt && !isK0sTw) ? adaptFaciaForModel(REM.facia, baseMod) : null;
     overEl.innerHTML = Cat.renderModelSvg(baseMod.id, {
       uid: 'tw_over_' + activeModelId, activeZone, size: 'large',
       facia: effFacia,
-      touchZones: isSt ? (REM.touchZones || REM.touch_zones) : null,
-      luminousPreview: isSt && night
+      quadrantBadges: isK0sTw ? (buildTwinK0sBadges() || undefined) : undefined,
+      touchZones: (isSt && !isK0sTw) ? (REM.touchZones || REM.touch_zones) : null,
+      luminousPreview: isSt && !isK0sTw && night
     });
     const overSvg = overEl.querySelector('svg');
     if (vsm) vsm.setSvgEl(overSvg);
@@ -483,6 +526,11 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (overSvg && overSvg.getAttribute('data-rotary-suppress-click') === '1') return;
         const ce = cueEng(); if (ce) ce.unlock();
         activeZone = Number(el.getAttribute('data-zone')) || 1;
+        const zPad = getPadForKey('zone_' + activeZone);
+        if (isScenePad(zPad) && triggerTwinScenePad(zPad, activeZone, 'Zone ' + activeZone + ' · ')) {
+          renderStage();
+          return;
+        }
         if (vsm) vsm.press('zone_' + activeZone, activeZone, activeZone);
         if (actionHud) actionHud.show('🔘 Zone ' + activeZone + ' Armed · ' + activeModelId);
         renderStage();
@@ -518,6 +566,11 @@ class SmartHomeTwinEngine extends EventEmitter {
         const ce = cueEng();
         const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || el.getAttribute('data-act') || 'on';
         const val = el.getAttribute('data-val');
+        const pCfg = getPadForKey(act);
+        if (isScenePad(pCfg) && triggerTwinScenePad(pCfg, activeZone, '')) {
+          renderStage();
+          return;
+        }
         const nowT = Date.now();
         const isDbl = (act === lastTapAct && (nowT - lastTapMs) < 360);
         lastTapMs = nowT; lastTapAct = act;
@@ -684,6 +737,23 @@ class SmartHomeTwinEngine extends EventEmitter {
       if (curDev && !updated.some(u => u.id === id)) updated.push(curDev);
       return curDev;
     };
+
+    if (act === 'smart_scene' && Array.isArray(p.actions)) {
+      p.actions.forEach(a => {
+        if (!a || typeof a !== 'object') return;
+        const aid = String(a.targetHint === 'z8_fountain' ? 'patio_fountain' : (a.targetHint || a.id || ''));
+        const patch = { on: a.on !== false, active: a.on !== false };
+        if (a.bri !== undefined) patch.brightness = Number(a.bri);
+        if (a.position !== undefined) patch.position = Number(a.position);
+        if (a.speed !== undefined) patch.speed = Number(a.speed);
+        if (a.temp !== undefined) patch.temp = Number(a.temp);
+        if (a.mode !== undefined) patch.mode = a.mode;
+        if (a.locked !== undefined) patch.locked = Boolean(a.locked);
+        if (a.colorTemp !== undefined) patch.colorTemp = Number(a.colorTemp);
+        patchDev(aid, patch);
+      });
+      return updated;
+    }
 
     let tid = p.target_id ? String(p.target_id) : null;
     if (!tid && (hexUp === '0X3DB0' || hexUp === '0X3DB4') && /^hue_seg_[1-6]$/.test(act)) {
@@ -2219,6 +2289,8 @@ class SmartHomeTwinEngine extends EventEmitter {
           isVirtualTryOut: Boolean(qTryOut || found.isVirtualTryOut || (found.facia && found.facia.isVirtualTryOut)),
           candidateModels: srcCands,
           facia: found.facia || null,
+          surfaceBindings: found.surfaceBindings || null,
+          smartScenes: Array.isArray(found.smartScenes) ? found.smartScenes : [],
           touchZones: found.touchZones || found.touch_zones || null
         };
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
