@@ -401,9 +401,21 @@ class SmartHomeTwinEngine extends EventEmitter {
     if (REM.surfaceBindings && REM.surfaceBindings[k]) return REM.surfaceBindings[k];
     return null;
   }
+  function getTwinSharedMode() {
+    return String((REM.facia && REM.facia.sharedSurfaceMode) || REM.sharedSurfaceMode || '').toLowerCase();
+  }
+  function resolveTwinSharedPad(slotKey) {
+    const allP = getAllTwinPads();
+    const sm = getTwinSharedMode();
+    if (Cat && typeof Cat.resolveMultiZoneSharedPad === 'function') {
+      return Cat.resolveMultiZoneSharedPad(activeModelId, { pads: allP, sharedSurfaceMode: sm }, activeZone, slotKey);
+    }
+    return allP[slotKey] || null;
+  }
   function resolveTwinRotaryPad(gKey) {
     const allP = getAllTwinPads();
-    if (Cat && typeof Cat.resolveZoneRotaryPad === 'function') return Cat.resolveZoneRotaryPad(allP, activeZone, gKey);
+    const sm = getTwinSharedMode();
+    if (Cat && typeof Cat.resolveZoneRotaryPad === 'function') return Cat.resolveZoneRotaryPad(allP, activeZone, gKey, { model: activeModelId, sharedSurfaceMode: sm });
     return allP[gKey] || null;
   }
   function isDeviceOrSceneKnobPadTw(p) {
@@ -416,12 +428,14 @@ class SmartHomeTwinEngine extends EventEmitter {
   function buildTwinK0sKnobBadge(zn) {
     if (!/^K0S(-B|-W)?$/i.test(String(activeModelId || ''))) return null;
     const allP = getAllTwinPads();
-    const kp = (Cat && typeof Cat.resolveZoneRotaryPad === 'function') ? Cat.resolveZoneRotaryPad(allP, zn, 'rotary_turn_free') : allP['rotary_turn_free'];
-    if (!kp || (!kp.targetPreset && !kp.label)) return { zone: zn, text: twLang === 'zh' ? '未绑定' : 'Unassigned' };
+    const sm = getTwinSharedMode();
+    const kp = (Cat && typeof Cat.resolveZoneRotaryPad === 'function') ? Cat.resolveZoneRotaryPad(allP, zn, 'rotary_turn_free', { model: activeModelId, sharedSurfaceMode: sm }) : allP['rotary_turn_free'];
+    const hdr = sm === 'pinned_stencil' ? 'PINNED KNOB' : ('Z' + zn + ' KNOB');
+    if (!kp || (!kp.targetPreset && !kp.label)) return { zone: zn, header: hdr, text: twLang === 'zh' ? '未绑定' : 'Unassigned' };
     const em = (kp.smartBind && kp.smartBind.emoji) ? (kp.smartBind.emoji + ' ') : '';
     const nm = String((kp.smartBind && kp.smartBind.deviceName) || kp.label || '').slice(0, 8);
     const u = /^(position|position_inv|blind|tilt|brightness|fan|volume)$/i.test(String(kp.aspect || '')) ? ' %' : (String(kp.aspect || '') === 'kelvin' ? ' K' : '');
-    return { zone: zn, text: em + nm + u };
+    return { zone: zn, header: hdr, text: em + nm + u };
   }
   function toggleTwinDeviceKnobPad(pCfg, prefixLbl, z) {
     if (!pCfg) return false;
@@ -562,17 +576,21 @@ class SmartHomeTwinEngine extends EventEmitter {
           const rotKeyTw = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
           const rotPad = resolveTwinRotaryPad(rotKeyTw);
           if (rotPad && !isScenePad(rotPad) && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
-            const gLbl = isK0sTw
-              ? (rotKeyTw === 'rotary_turn_pushed' ? ('Z' + activeZone + ' Shift') : ('Z' + activeZone + ' Knob'))
-              : ((stPre && stPre.tempMode) ? (twLang === 'zh' ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn') : (twLang === 'zh' ? '○↻ 轻转调节' : '○↻ No-Push Turn'));
+            const isPinTwR = getTwinSharedMode() === 'pinned_stencil';
+            const gLbl = isPinTwR
+              ? (rotKeyTw === 'rotary_turn_pushed' ? '🏷️ Shift' : '🏷️ Knob')
+              : (isK0sTw
+                  ? (rotKeyTw === 'rotary_turn_pushed' ? ('Z' + activeZone + ' Shift') : ('Z' + activeZone + ' Knob'))
+                  : ((stPre && stPre.tempMode) ? (twLang === 'zh' ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn') : (twLang === 'zh' ? '○↻ 轻转调节' : '○↻ No-Push Turn')));
             const cRes = Cat.stepContinuousRotaryBinding(rotPad, dir, { stateStore: twinSceneEngine, isZh: twLang === 'zh', gestureLabel: gLbl, userGesture: true });
             if (cRes && cRes.handled) {
               if (stBar) stBar.textContent = '● ' + cRes.hudText;
               if (actionHud) actionHud.show(cRes.hudText);
               const effHexR = REM.relayTargetHex || REM.hexId || '';
+              const effDevIdR = parseInt(String(effHexR || '').replace(/^0x/i, ''), 16) || Number(REM.device_id || 0);
               fetch('/api/virtual_send', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
-                body: JSON.stringify({ hex: effHexR, zone: activeZone, action: cRes.dispatchAction, targetId: cRes.targetId, targetHint: cRes.targetHint || '', kind: cRes.kind, aspect: cRes.aspect, value: cRes.value })
+                body: JSON.stringify({ hex: effHexR, device_id: effDevIdR, group_id: activeZone, zone: activeZone, acceptGroups: rotPad.acceptGroups || null, action: cRes.dispatchAction, targetId: cRes.targetId, targetHint: cRes.targetHint || '', kind: cRes.kind, aspect: cRes.aspect, value: cRes.value })
               }).catch(() => {});
               return;
             }
@@ -610,6 +628,92 @@ class SmartHomeTwinEngine extends EventEmitter {
     overEl.querySelectorAll('[data-act],[data-action],[data-pad-key]').forEach(el => {
       if (el.hasAttribute('data-zone')) return;
       el.style.cursor = 'pointer';
+      const elAct = String(el.getAttribute('data-act') || el.getAttribute('data-action') || '');
+      const elTag = String(el.tagName || '').toLowerCase();
+      const elPk = String(el.getAttribute('data-pad-key') || elAct);
+      const isDiscRgbTw = (elAct === 'hue' && (el.getAttribute('data-val') === '0' || el.getAttribute('data-val') === '120' || el.getAttribute('data-val') === '240') && elTag === 'rect');
+      const isDiscPushTw = isDiscRgbTw || /_mode_rotate$/i.test(elPk) || /^(btn_|center_|zone_|stk_)/i.test(elPk) || elTag === 'text' || elTag === 'polygon' || el.hasAttribute('data-rotary-ring');
+      const isContTw = /^(brightness|kelvin|saturation|hue)$/i.test(elAct) && !isDiscPushTw;
+      if (isContTw && overSvg) {
+        let draggingTw = false, lastTxTw = 0, lastCueTw = -999, lastPtrScrubMs = 0;
+        const clientToSvgTw = (cx, cy) => {
+          try {
+            const pt = overSvg.createSVGPoint();
+            pt.x = cx; pt.y = cy;
+            const ctm = overSvg.getScreenCTM();
+            if (ctm) return pt.matrixTransform(ctm.inverse());
+          } catch (_) {}
+          return { x: 0, y: 0 };
+        };
+        const scrubTw = (ev, forceTx) => {
+          const ce = cueEng(); if (ce) ce.unlock();
+          const bb = el.getBBox();
+          const sp = clientToSvgTw(ev.clientX, ev.clientY);
+          let outVal = 50;
+          if (elAct === 'hue' && (elTag === 'circle' || bb.height > bb.width * 0.75)) {
+            const cx = elTag === 'circle' && el.hasAttribute('cx') ? parseFloat(el.getAttribute('cx')) : (bb.x + bb.width / 2);
+            const cy = elTag === 'circle' && el.hasAttribute('cy') ? parseFloat(el.getAttribute('cy')) : (bb.y + bb.height / 2);
+            outVal = Math.round(((Math.atan2(sp.y - cy, sp.x - cx) * 180) / Math.PI + 90 + 360) % 360) % 360;
+          } else if (bb.width > 0 && bb.height > 0) {
+            const vert = bb.height > bb.width * 1.3;
+            const frac = Math.max(0, Math.min(1, vert ? (1 - (sp.y - bb.y) / bb.height) : ((sp.x - bb.x) / bb.width)));
+            outVal = Math.round(frac * 100);
+          }
+          if (ce) {
+            if (elAct === 'hue' && Math.abs(outVal - lastCueTw) >= 15) { ce.play('wheel_hue_tick', { hueDeg: outVal }); lastCueTw = outVal; }
+            else if (elAct !== 'hue' && Math.abs(outVal - lastCueTw) >= 5) { ce.play((outVal <= 0 || outVal >= 100) ? 'slider_rail_limit' : 'slider_scrub_tick', { valuePct: outVal }); lastCueTw = outVal; }
+          }
+          const nowT = Date.now();
+          if (!forceTx && nowT - lastTxTw < 135) return;
+          lastTxTw = nowT;
+          const sharedPadTw = resolveTwinSharedPad(elAct);
+          if (sharedPadTw && isDeviceOrSceneKnobPadTw(sharedPadTw) && !isScenePad(sharedPadTw) && Cat && typeof Cat.applyContinuousSurfaceValue === 'function') {
+            const smTw = getTwinSharedMode();
+            const cRes = Cat.applyContinuousSurfaceValue(sharedPadTw, outVal, {
+              stateStore: twinSceneEngine,
+              isZh: twLang === 'zh',
+              sourceSlot: elAct,
+              gestureLabel: smTw === 'pinned_stencil' ? '🏷️ Stencil' : ('Z' + activeZone),
+              skipCue: true
+            });
+            if (cRes && cRes.handled) {
+              if (stBar) stBar.textContent = '● ' + cRes.hudText;
+              if (actionHud) actionHud.show(cRes.hudText);
+              const effHexC = REM.relayTargetHex || REM.hexId || '';
+              const effDevIdC = parseInt(String(effHexC || '').replace(/^0x/i, ''), 16) || Number(REM.device_id || 0);
+              fetch('/api/virtual_send', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
+                body: JSON.stringify({ hex: effHexC, device_id: effDevIdC, group_id: activeZone, zone: activeZone, acceptGroups: sharedPadTw.acceptGroups || null, targetId: cRes.targetId, targetHint: cRes.targetHint || '', kind: cRes.kind, aspect: cRes.aspect, action: cRes.dispatchAction, value: cRes.value })
+              }).catch(() => {});
+              return;
+            }
+          }
+          if (actionHud) actionHud.show('🎚️ ' + elAct + ' ' + outVal + (elAct === 'hue' ? '°' : '%'));
+          sendAct(elAct, outVal, activeZone);
+        };
+        const onMoveTw = (ev) => { if (draggingTw) scrubTw(ev, false); };
+        const onUpTw = (ev) => {
+          if (!draggingTw) return;
+          draggingTw = false;
+          lastPtrScrubMs = Date.now();
+          window.removeEventListener('pointermove', onMoveTw, true);
+          window.removeEventListener('pointerup', onUpTw, true);
+          window.removeEventListener('pointercancel', onUpTw, true);
+          scrubTw(ev, true);
+        };
+        el.style.touchAction = 'none';
+        el.onpointerdown = (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          draggingTw = true;
+          lastPtrScrubMs = Date.now();
+          window.addEventListener('pointermove', onMoveTw, true);
+          window.addEventListener('pointerup', onUpTw, true);
+          window.addEventListener('pointercancel', onUpTw, true);
+          scrubTw(ev, true);
+        };
+        el.onclick = (ev) => { if (Date.now() - lastPtrScrubMs < 400) return; scrubTw(ev, true); };
+        return;
+      }
       let ht = null, ct = null, held = false, clearWinBound = false;
       const clearH = () => {
         if (ct) { clearTimeout(ct); ct = null; }
@@ -638,9 +742,10 @@ class SmartHomeTwinEngine extends EventEmitter {
           const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || el.getAttribute('data-act') || 'on';
           if (isK0sTw && (act === 'knob_center' || act === 'rotary_hold')) {
             const hPad = resolveTwinRotaryPad('rotary_hold');
+            const hPfx = getTwinSharedMode() === 'pinned_stencil' ? '🏷️ Knob Hold · ' : ('Z' + activeZone + ' Knob Hold · ');
             if (isDeviceOrSceneKnobPadTw(hPad)) {
-              if (isScenePad(hPad) && triggerTwinScenePad(hPad, activeZone, 'Z' + activeZone + ' Knob Hold · ')) { renderStage(); return; }
-              if (toggleTwinDeviceKnobPad(hPad, 'Z' + activeZone + ' Knob Hold · ', activeZone)) return;
+              if (isScenePad(hPad) && triggerTwinScenePad(hPad, activeZone, hPfx)) { renderStage(); return; }
+              if (toggleTwinDeviceKnobPad(hPad, hPfx, activeZone)) return;
             }
           }
           if (ce) ce.play('button_hold_latch');
@@ -660,9 +765,18 @@ class SmartHomeTwinEngine extends EventEmitter {
         const val = el.getAttribute('data-val');
         if (isK0sTw && (act === 'knob_center' || act === 'rotary_push_1x')) {
           const pPad = resolveTwinRotaryPad('rotary_push_1x');
+          const pPfx = getTwinSharedMode() === 'pinned_stencil' ? '🏷️ Knob Push · ' : ('Z' + activeZone + ' Knob Push · ');
           if (isDeviceOrSceneKnobPadTw(pPad)) {
-            if (isScenePad(pPad) && triggerTwinScenePad(pPad, activeZone, 'Z' + activeZone + ' Knob Push · ')) { renderStage(); return; }
-            if (toggleTwinDeviceKnobPad(pPad, 'Z' + activeZone + ' Knob Push · ', activeZone)) return;
+            if (isScenePad(pPad) && triggerTwinScenePad(pPad, activeZone, pPfx)) { renderStage(); return; }
+            if (toggleTwinDeviceKnobPad(pPad, pPfx, activeZone)) return;
+          }
+        }
+        if (/^(mode|btn_m|mode_pad|set_white|btn_w|white_pad|center_w|mode_speed_up|speed_up|btn_sup|mode_speed_down|speed_dn|btn_sdn|(?:hue|bri|cct|sat)_seg_\d+|(?:left|right)_bar(?:_\d+)?)$/i.test(act)) {
+          const shDisc = resolveTwinSharedPad(act);
+          if (shDisc && isDeviceOrSceneKnobPadTw(shDisc)) {
+            const sPfx = (getTwinSharedMode() === 'pinned_stencil' ? '🏷️ ' : '') + (shDisc.label || act) + ' · ';
+            if (isScenePad(shDisc) && triggerTwinScenePad(shDisc, activeZone, sPfx)) { renderStage(); return; }
+            if (toggleTwinDeviceKnobPad(shDisc, sPfx, activeZone)) return;
           }
         }
         const pCfg = getPadForKey(act);
@@ -828,7 +942,7 @@ class SmartHomeTwinEngine extends EventEmitter {
     const devId = Number(p.device_id || 0);
     const hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0');
     const hexUp = hex.toUpperCase();
-    const z = Number(p.group_id ?? 1);
+    const z = Number(p.group_id ?? p.zone ?? 1);
     const act = String(p.action || 'on').toLowerCase();
     const rawVal = p.value;
     const numVal = (rawVal !== undefined && rawVal !== null && rawVal !== '') ? Number(rawVal) : undefined;
@@ -862,12 +976,39 @@ class SmartHomeTwinEngine extends EventEmitter {
       return updated;
     }
 
-    if ((act === 'set_cover_position' || act === 'position' || act === 'position_inv' || act === 'blind') && (p.targetHint || p.targetId || p.target_id)) {
+    if ((act === 'set_cover_position' || act === 'position' || act === 'position_inv' || act === 'blind' || act === 'tilt' || act === 'fan' || act === 'volume' || act === 'ac' || act === 'brightness' || act === 'kelvin' || act === 'hue' || act === 'saturation') && (p.targetHint || p.targetId || p.target_id)) {
       const rawKey = String(p.targetHint || p.target_id || p.targetId);
       const virtAlias = { virt_blind_patio: 'z2_blinds', virt_blind_lounge: 'z2_blinds', virt_blind_right_master: 'z1_curtains', virt_blind_left_master: 'z1_curtains' };
       const tKey = this.devices.has(rawKey) ? rawKey : (virtAlias[rawKey] || rawKey);
-      const posVal = Math.max(0, Math.min(100, Math.round(Number.isFinite(numVal) ? numVal : 50)));
-      patchDev(tKey, { position: posVal, open: posVal > 0, on: posVal > 0, active: posVal > 0 });
+      const safeNum = Number.isFinite(numVal) ? numVal : 50;
+      if (act === 'set_cover_position' || act === 'position' || act === 'position_inv' || act === 'blind') {
+        const posVal = Math.max(0, Math.min(100, Math.round(safeNum)));
+        patchDev(tKey, { position: posVal, open: posVal > 0, on: posVal > 0, active: posVal > 0 });
+      } else if (act === 'tilt') {
+        const tVal = Math.max(0, Math.min(100, Math.round(safeNum)));
+        patchDev(tKey, { tilt: tVal, on: true, active: true });
+      } else if (act === 'fan') {
+        const fVal = Math.max(0, Math.min(100, Math.round(safeNum)));
+        patchDev(tKey, { speed: fVal, on: fVal > 0, active: fVal > 0 });
+      } else if (act === 'volume') {
+        const vVal = Math.max(0, Math.min(100, Math.round(safeNum)));
+        patchDev(tKey, { volume: vVal, on: true, active: true });
+      } else if (act === 'ac') {
+        const acVal = Math.max(16, Math.min(30, Number(safeNum.toFixed(1))));
+        patchDev(tKey, { temp: acVal, on: true, active: true });
+      } else if (act === 'brightness') {
+        const bVal = Math.max(0, Math.min(100, Math.round(safeNum)));
+        patchDev(tKey, { brightness: bVal, bri: bVal, on: bVal > 0, active: bVal > 0 });
+      } else if (act === 'kelvin') {
+        const kVal = Math.max(2700, Math.min(6500, Math.round(safeNum)));
+        patchDev(tKey, { colorTemp: kVal, kelvin: kVal, on: true, active: true });
+      } else if (act === 'hue') {
+        const hVal = ((Math.round(safeNum) % 360) + 360) % 360;
+        patchDev(tKey, { hue: hVal, on: true, active: true });
+      } else if (act === 'saturation') {
+        const sVal = Math.max(0, Math.min(100, Math.round(safeNum)));
+        patchDev(tKey, { saturation: sVal, on: true, active: true });
+      }
       return updated;
     }
 
@@ -2405,6 +2546,8 @@ class SmartHomeTwinEngine extends EventEmitter {
           isVirtualTryOut: Boolean(qTryOut || found.isVirtualTryOut || (found.facia && found.facia.isVirtualTryOut)),
           candidateModels: srcCands,
           facia: found.facia || null,
+          sharedSurfaceMode: found.sharedSurfaceMode || (found.facia && found.facia.sharedSurfaceMode) || '',
+          groupAcceptMap: found.groupAcceptMap || (found.facia && found.facia.groupAcceptMap) || null,
           surfaceBindings: found.surfaceBindings || null,
           smartScenes: Array.isArray(found.smartScenes) ? found.smartScenes : [],
           touchZones: found.touchZones || found.touch_zones || null
