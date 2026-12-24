@@ -5389,7 +5389,7 @@ if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search
       const spd = Math.max(0, Math.min(100, Math.round(Number(val !== undefined ? val : 66))));
       patch.on = spd > 0; patch.active = spd > 0; patch.speed = spd;
       detail = 'Speed ' + spd + '%'; dotCol = '#38bdf8';
-    } else if (act === 'position' || act === 'blind_pos') {
+    } else if (act === 'position' || act === 'blind_pos' || act === 'set_cover_position' || act === 'position_inv' || act === 'blind') {
       const pos = Math.max(0, Math.min(100, Math.round(Number(val !== undefined ? val : 50))));
       patch.position = pos; patch.open = pos > 5; patch.on = pos > 5;
       detail = pos + '%'; dotCol = '#0ea5e9';

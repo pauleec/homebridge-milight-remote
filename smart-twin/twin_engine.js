@@ -507,6 +507,22 @@ class SmartHomeTwinEngine extends EventEmitter {
         actionHud,
         onStep: (dir, deg) => {
           const ce = cueEng(); if (ce) ce.unlock();
+          const stPre = (vsm && vsm.getState) ? vsm.getState() : null;
+          const rotPad = getPadForKey(stPre && stPre.tempMode ? 'rotary_turn_pushed' : 'rotary_turn_free') || getPadForKey('rotary_turn_free');
+          if (rotPad && !isScenePad(rotPad) && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
+            const gLbl = (stPre && stPre.tempMode) ? (twLang === 'zh' ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn') : (twLang === 'zh' ? '○↻ 轻转调节' : '○↻ No-Push Turn');
+            const cRes = Cat.stepContinuousRotaryBinding(rotPad, dir, { stateStore: twinSceneEngine, isZh: twLang === 'zh', gestureLabel: gLbl, userGesture: true });
+            if (cRes && cRes.handled) {
+              if (stBar) stBar.textContent = '● ' + cRes.hudText;
+              if (actionHud) actionHud.show(cRes.hudText);
+              const effHexR = REM.relayTargetHex || REM.hexId || '';
+              fetch('/api/virtual_send', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
+                body: JSON.stringify({ hex: effHexR, zone: activeZone, action: cRes.dispatchAction, targetId: cRes.targetId, targetHint: cRes.targetHint || '', kind: cRes.kind, aspect: cRes.aspect, value: cRes.value })
+              }).catch(() => {});
+              return;
+            }
+          }
           if (!vsm) return;
           const res = vsm.press('rotary_step', dir, activeZone, { dialAngleDeg: deg });
           const stNow = vsm.getState ? vsm.getState() : null;
@@ -752,6 +768,15 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (a.colorTemp !== undefined) patch.colorTemp = Number(a.colorTemp);
         patchDev(aid, patch);
       });
+      return updated;
+    }
+
+    if ((act === 'set_cover_position' || act === 'position' || act === 'position_inv' || act === 'blind') && (p.targetHint || p.targetId || p.target_id)) {
+      const rawKey = String(p.targetHint || p.target_id || p.targetId);
+      const virtAlias = { virt_blind_patio: 'z2_blinds', virt_blind_lounge: 'z2_blinds', virt_blind_right_master: 'z1_curtains', virt_blind_left_master: 'z1_curtains' };
+      const tKey = this.devices.has(rawKey) ? rawKey : (virtAlias[rawKey] || rawKey);
+      const posVal = Math.max(0, Math.min(100, Math.round(Number.isFinite(numVal) ? numVal : 50)));
+      patchDev(tKey, { position: posVal, open: posVal > 0, on: posVal > 0, active: posVal > 0 });
       return updated;
     }
 
