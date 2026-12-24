@@ -392,11 +392,61 @@ class SmartHomeTwinEngine extends EventEmitter {
   const actionHud = (hudHost && cueEng() && cueEng().createActionHud) ? cueEng().createActionHud(hudHost, { isZh: () => twLang === 'zh', dark: true, showProfileBtn: false }) : null;
   const twinSceneEngine = (Cat && typeof Cat.createSmartSceneToggleEngine === 'function') ? Cat.createSmartSceneToggleEngine({ scenes: Array.isArray(REM.smartScenes) ? REM.smartScenes : [] }) : null;
   window.__twinSceneEngine = twinSceneEngine;
+  function getAllTwinPads() {
+    return Object.assign({}, (REM.facia && REM.facia.pads) || {}, REM.surfaceBindings || {});
+  }
   function getPadForKey(k) {
     if (!k) return null;
     if (REM.facia && REM.facia.pads && REM.facia.pads[k]) return REM.facia.pads[k];
     if (REM.surfaceBindings && REM.surfaceBindings[k]) return REM.surfaceBindings[k];
     return null;
+  }
+  function resolveTwinRotaryPad(gKey) {
+    const allP = getAllTwinPads();
+    if (Cat && typeof Cat.resolveZoneRotaryPad === 'function') return Cat.resolveZoneRotaryPad(allP, activeZone, gKey);
+    return allP[gKey] || null;
+  }
+  function isDeviceOrSceneKnobPadTw(p) {
+    if (!p || typeof p !== 'object') return false;
+    const tp = String(p.targetPreset || '');
+    const asp = String(p.aspect || p.actionMode || '');
+    if (tp === '__shift_3s__' || asp === 'shift_knob_3s' || (p.smartBind && p.smartBind.kind === 'knob_shift')) return false;
+    return Boolean(tp.startsWith('dev:') || tp.startsWith('scene:') || tp.startsWith('scene_id:') || (p.smartBind && (p.smartBind.id || p.smartBind.entityId || p.smartBind.sceneId)));
+  }
+  function buildTwinK0sKnobBadge(zn) {
+    if (!/^K0S(-B|-W)?$/i.test(String(activeModelId || ''))) return null;
+    const allP = getAllTwinPads();
+    const kp = (Cat && typeof Cat.resolveZoneRotaryPad === 'function') ? Cat.resolveZoneRotaryPad(allP, zn, 'rotary_turn_free') : allP['rotary_turn_free'];
+    if (!kp || (!kp.targetPreset && !kp.label)) return { zone: zn, text: twLang === 'zh' ? '未绑定' : 'Unassigned' };
+    const em = (kp.smartBind && kp.smartBind.emoji) ? (kp.smartBind.emoji + ' ') : '';
+    const nm = String((kp.smartBind && kp.smartBind.deviceName) || kp.label || '').slice(0, 8);
+    const u = /^(position|position_inv|blind|tilt|brightness|fan|volume)$/i.test(String(kp.aspect || '')) ? ' %' : (String(kp.aspect || '') === 'kelvin' ? ' K' : '');
+    return { zone: zn, text: em + nm + u };
+  }
+  function toggleTwinDeviceKnobPad(pCfg, prefixLbl, z) {
+    if (!pCfg) return false;
+    const tp = String(pCfg.targetPreset || '');
+    const sb = pCfg.smartBind && typeof pCfg.smartBind === 'object' ? pCfg.smartBind : null;
+    const targetId = (sb && (sb.entityId || sb.id || sb.targetKey)) || (tp.startsWith('dev:') ? tp.slice(4) : '');
+    if (!targetId) return false;
+    const tHint = (sb && sb.targetHint) || pCfg.targetHint || '';
+    const curSt = (twinSceneEngine && typeof twinSceneEngine.getDeviceState === 'function') ? twinSceneEngine.getDeviceState(targetId, tHint || undefined) : null;
+    const nextOn = !(curSt && curSt.on === true);
+    if (twinSceneEngine && typeof twinSceneEngine.setDeviceState === 'function') {
+      twinSceneEngine.setDeviceState(targetId, { on: nextOn }, tHint || undefined);
+    }
+    const ce = cueEng(); if (ce && ce.play) ce.play(nextOn ? 'button_tap_on' : 'button_tap_off', { userGesture: true });
+    const em = (sb && sb.emoji) ? (sb.emoji + ' ') : '';
+    const nm = (sb && sb.deviceName) || pCfg.label || targetId;
+    const hTxt = prefixLbl + em + nm + ' · ' + (nextOn ? 'ON' : 'OFF');
+    if (stBar) stBar.textContent = '● ' + hTxt;
+    if (actionHud) actionHud.show(hTxt);
+    const effHexR = REM.relayTargetHex || REM.hexId || '';
+    fetch('/api/virtual_send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
+      body: JSON.stringify({ hex: effHexR, zone: z, action: nextOn ? 'on' : 'off', targetId: targetId, targetHint: tHint, value: nextOn ? 100 : 0 })
+    }).catch(() => {});
+    return true;
   }
   function isScenePad(p) {
     if (!p || typeof p !== 'object') return false;
@@ -495,6 +545,7 @@ class SmartHomeTwinEngine extends EventEmitter {
       uid: 'tw_over_' + activeModelId, activeZone, size: 'large',
       facia: effFacia,
       quadrantBadges: isK0sTw ? (buildTwinK0sBadges() || undefined) : undefined,
+      knobBadge: isK0sTw ? (buildTwinK0sKnobBadge(activeZone) || undefined) : undefined,
       touchZones: (isSt && !isK0sTw) ? (REM.touchZones || REM.touch_zones) : null,
       luminousPreview: isSt && !isK0sTw && night
     });
@@ -508,9 +559,12 @@ class SmartHomeTwinEngine extends EventEmitter {
         onStep: (dir, deg) => {
           const ce = cueEng(); if (ce) ce.unlock();
           const stPre = (vsm && vsm.getState) ? vsm.getState() : null;
-          const rotPad = getPadForKey(stPre && stPre.tempMode ? 'rotary_turn_pushed' : 'rotary_turn_free') || getPadForKey('rotary_turn_free');
+          const rotKeyTw = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
+          const rotPad = resolveTwinRotaryPad(rotKeyTw);
           if (rotPad && !isScenePad(rotPad) && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
-            const gLbl = (stPre && stPre.tempMode) ? (twLang === 'zh' ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn') : (twLang === 'zh' ? '○↻ 轻转调节' : '○↻ No-Push Turn');
+            const gLbl = isK0sTw
+              ? (rotKeyTw === 'rotary_turn_pushed' ? ('Z' + activeZone + ' Shift') : ('Z' + activeZone + ' Knob'))
+              : ((stPre && stPre.tempMode) ? (twLang === 'zh' ? '⬇↻ 按下旋转' : '⬇↻ Push & Turn') : (twLang === 'zh' ? '○↻ 轻转调节' : '○↻ No-Push Turn'));
             const cRes = Cat.stepContinuousRotaryBinding(rotPad, dir, { stateStore: twinSceneEngine, isZh: twLang === 'zh', gestureLabel: gLbl, userGesture: true });
             if (cRes && cRes.handled) {
               if (stBar) stBar.textContent = '● ' + cRes.hudText;
@@ -556,16 +610,39 @@ class SmartHomeTwinEngine extends EventEmitter {
     overEl.querySelectorAll('[data-act],[data-action],[data-pad-key]').forEach(el => {
       if (el.hasAttribute('data-zone')) return;
       el.style.cursor = 'pointer';
-      let ht = null, ct = null, held = false;
+      let ht = null, ct = null, held = false, clearWinBound = false;
+      const clearH = () => {
+        if (ct) { clearTimeout(ct); ct = null; }
+        if (ht) { clearTimeout(ht); ht = null; }
+        if (clearWinBound) {
+          clearWinBound = false;
+          window.removeEventListener('pointerup', clearH, true);
+          window.removeEventListener('pointercancel', clearH, true);
+        }
+      };
       el.onpointerdown = (ev) => {
+        clearH();
         const ce = cueEng(); if (ce) ce.unlock();
         pulseFeedback(ev);
         held = false;
+        if (!clearWinBound) {
+          clearWinBound = true;
+          window.addEventListener('pointerup', clearH, true);
+          window.addEventListener('pointercancel', clearH, true);
+        }
         ct = setTimeout(() => { if (overSvg && overSvg.getAttribute('data-rotary-twisting') === '1') return; if (ce) ce.play('button_hold_charge'); }, 160);
         ht = setTimeout(() => {
+          clearH();
           if (overSvg && (overSvg.getAttribute('data-rotary-twisting') === '1' || overSvg.getAttribute('data-rotary-suppress-click') === '1')) return;
           held = true;
           const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || el.getAttribute('data-act') || 'on';
+          if (isK0sTw && (act === 'knob_center' || act === 'rotary_hold')) {
+            const hPad = resolveTwinRotaryPad('rotary_hold');
+            if (isDeviceOrSceneKnobPadTw(hPad)) {
+              if (isScenePad(hPad) && triggerTwinScenePad(hPad, activeZone, 'Z' + activeZone + ' Knob Hold · ')) { renderStage(); return; }
+              if (toggleTwinDeviceKnobPad(hPad, 'Z' + activeZone + ' Knob Hold · ', activeZone)) return;
+            }
+          }
           if (ce) ce.play('button_hold_latch');
           if (vsm) {
             const r = vsm.press(act, el.getAttribute('data-val'), activeZone, { hold: true, suppressCue: true });
@@ -574,7 +651,6 @@ class SmartHomeTwinEngine extends EventEmitter {
           if (actionHud && !(vsm && vsm.getState && vsm.getState().tempMode)) actionHud.show('⏱️ Hold Latched · ' + act);
         }, 600);
       };
-      const clearH = () => { if (ct) { clearTimeout(ct); ct = null; } if (ht) { clearTimeout(ht); ht = null; } };
       el.onpointerup = clearH; el.onpointercancel = clearH; el.onpointerleave = clearH;
       el.onclick = () => {
         if (overSvg && overSvg.getAttribute('data-rotary-suppress-click') === '1') return;
@@ -582,6 +658,13 @@ class SmartHomeTwinEngine extends EventEmitter {
         const ce = cueEng();
         const act = el.getAttribute('data-pad-key') || el.getAttribute('data-action') || el.getAttribute('data-act') || 'on';
         const val = el.getAttribute('data-val');
+        if (isK0sTw && (act === 'knob_center' || act === 'rotary_push_1x')) {
+          const pPad = resolveTwinRotaryPad('rotary_push_1x');
+          if (isDeviceOrSceneKnobPadTw(pPad)) {
+            if (isScenePad(pPad) && triggerTwinScenePad(pPad, activeZone, 'Z' + activeZone + ' Knob Push · ')) { renderStage(); return; }
+            if (toggleTwinDeviceKnobPad(pPad, 'Z' + activeZone + ' Knob Push · ', activeZone)) return;
+          }
+        }
         const pCfg = getPadForKey(act);
         if (isScenePad(pCfg) && triggerTwinScenePad(pCfg, activeZone, '')) {
           renderStage();
@@ -596,6 +679,14 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (vsm) {
           const r = vsm.press(act, val !== null ? Number(val) : undefined, activeZone, { suppressCue: isDbl });
           if (r && !r.emitRf) stBar.textContent = '◉ Local: ' + (r.reason || r.ringMode || '0 RF');
+          if (isK0sTw && (act === 'knob_center' || act === 'rotary_push_1x') && actionHud && vsm.getState && vsm.getState().tempMode) {
+            const shPad = resolveTwinRotaryPad('rotary_turn_pushed');
+            if (isDeviceOrSceneKnobPadTw(shPad)) {
+              const shEm = (shPad.smartBind && shPad.smartBind.emoji) ? (shPad.smartBind.emoji + ' ') : '';
+              const shNm = (shPad.smartBind && shPad.smartBind.deviceName) || shPad.label || 'Secondary';
+              actionHud.startCountdown(3000, twT('🎡 Z' + activeZone + ' Shift Turn · ' + shEm + shNm, '🎡 Z' + activeZone + ' 切档旋钮 · ' + shEm + shNm), twT('↩ Default Z' + activeZone + ' Knob', '↩ 返回 Z' + activeZone + ' 默认旋钮'));
+            }
+          }
         } else sendAct(act, val !== null ? Number(val) : undefined, activeZone);
         if (actionHud && !(vsm && vsm.getState && vsm.getState().tempMode)) {
           actionHud.show(isDbl ? ('👆👆 2× Push · ' + act) : ('👆 ' + act + (val !== null ? (' ' + val) : '')));
