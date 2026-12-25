@@ -2231,8 +2231,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w45_1_5fdb966c3a"></script>
-<script src="./remote_studio.js?v=w45_1_77fa522004"></script>
+<script src="./miboxer_catalog.js?v=w47b_5fdb966c3a"></script>
+<script src="./remote_studio.js?v=w47b_447eee2e67"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -2542,6 +2542,7 @@ async function saveHbRemoteLink(custRem, physRem) {
   const cId = getDevId(custRem), cHex = getHex(cId);
   const pId = physRem ? getDevId(physRem) : 0, pHex = physRem ? getHex(pId) : '';
   const payload = { device_id: cId, hex_id: cHex, linked_device_id: pId, linked_hex_id: pHex };
+  if (custRem && custRem.visual_model) payload.visual_model = custRem.visual_model;
   if (window.homebridge) {
     await homebridge.request('/studio-meta', payload).catch(() => {});
   } else {
@@ -2780,7 +2781,26 @@ window.renderHbWave7WorkbenchDeck = function(countsObj, viewModeOverride) {
         hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
         devices: devs,
         isZh: zh,
-        onPairPhysical: () => { if (typeof window.openHbStencilDesigner === 'function') window.openHbStencilDesigner(window.hbSelectedDevId); else if (window.MiLightRemoteStudio.openSampleRemotesBrowser) window.MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121' }); },
+        onPairPhysical: (pairOpts) => {
+          if (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.openLiveRfSniffModal === 'function') {
+            window.MiLightRemoteStudio.openLiveRfSniffModal({
+              platform: 'hb',
+              hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
+              devices: devs,
+              isZh: zh,
+              onBackToGuidedStart: pairOpts && pairOpts.onBackToGuidedStart,
+              onSavePhysicalRemote: async (meta) => {
+                try {
+                  await apiReq('/remote-upsert', { device_id: meta.deviceId, hex_id: meta.hex, remote_type: meta.protocol, protocol: meta.protocol, visual_model: meta.modelId, model_id: meta.modelId, name: meta.name, num_zones: meta.numZones, observed_zones: meta.observedZones, active: true, purpose: 'hybrid', studio_ready: true });
+                  if (typeof syncHubRemotesNow === 'function') syncHubRemotesNow();
+                } catch (_) {}
+              }
+            });
+            return;
+          }
+          if (typeof window.openHbStencilDesigner === 'function') window.openHbStencilDesigner(window.hbSelectedDevId);
+          else if (window.MiLightRemoteStudio.openSampleRemotesBrowser) window.MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121' });
+        },
         onOpen3dLab: () => switchTab('3d')
       });
       return;
@@ -2836,7 +2856,33 @@ function syncHbSmartWorkbench() {
     __hbWbInst = MiLightRemoteStudio.mountSmartHomeWorkbench(host, {
       platform: 'hb',
       initialViewMode: window.__hbStudioViewMode || 'remotes',
+      getHubUrl: () => (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
+      getDevices: () => (Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice(),
       getRemotes: () => remotes || [],
+      onPromoteHubRemote: (cand, onPrune) => {
+        if (window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.openGuidedRemoteConcierge === 'function') {
+          window.MiLightRemoteStudio.openGuidedRemoteConcierge({
+            platform: 'hb',
+            hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
+            devices: (Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice(),
+            isZh: Boolean(window.MLRS_I18N && window.MLRS_I18N.getLanguage && String(window.MLRS_I18N.getLanguage()).startsWith('zh')),
+            promotedHubRemote: cand,
+            preselectedModel: cand.modelId,
+            alreadyOwned: true,
+            initialStep: 2,
+            onPromoteSaved: (virtRem) => {
+              if (!virtRem) return;
+              const k = String(virtRem.hex || virtRem.id || '').toUpperCase();
+              const idx = remotes.findIndex((x) => String((x && (x.hex || x.hex_id || x.id)) || '').toUpperCase() === k);
+              if (idx >= 0) remotes[idx] = Object.assign({}, remotes[idx], virtRem);
+              else remotes.push(virtRem);
+              apiReq('/studio-meta', { hex_id: virtRem.hex, visual_model: virtRem.visual_model, facia: virtRem.facia, purpose: 'hybrid', studio_ready: true, managed_by: 'smarthome' }).catch(() => {});
+              if (typeof onPrune === 'function') onPrune();
+              if (__hbWbInst) __hbWbInst.render();
+            }
+          });
+        }
+      },
       getRules: () => (routingState && routingState.realRules) || [],
       getInitialHex: () => window.__MLRS_INITIAL_REMOTE_HEX || (hbSelectedDevId ? getHex(hbSelectedDevId) : ""),
       onCountsChanged: (counts, mode) => {
@@ -2939,8 +2985,10 @@ function syncHbSmartWorkbench() {
         await apiReq('/remotes-upsert', item).catch(() => {});
         return newHex;
       },
-      onLinkPhysical: async (rem, physHex) => {
-        const phys = remotes.find((p) => String(p.hex || getHex(getDevId(p))).toUpperCase() === String(physHex || '').toUpperCase()) || null;
+      onLinkPhysical: async (rem, physHex, meta) => {
+        const phys = remotes.find((p) => String(p.hex || getHex(getDevId(p))).toUpperCase() === String(physHex || '').toUpperCase()) || (meta && meta.deviceId ? { device_id: meta.deviceId, hex: physHex, name: meta.name } : null);
+        if (rem && physHex) rem.linked_hex_id = physHex;
+        if (rem && meta && meta.modelId && !rem.visual_model) rem.visual_model = meta.modelId;
         await saveHbRemoteLink(rem, phys);
       },
       onOpenStencilStudio: (rem) => openHbStencilDesigner(getDevId(rem)),
@@ -7465,12 +7513,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_1_77fa522004';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w47b_9c99a65664';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_1_77fa522004';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w47b_9c99a65664';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7647,7 +7695,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_1_77fa522004';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w47b_9c99a65664';
       }
     }
     ensureVrmDock();
