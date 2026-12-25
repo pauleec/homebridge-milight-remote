@@ -2079,6 +2079,18 @@ span > button {
 </div>
 
 <div id="tab_3d" style="display:none;flex-direction:column;width:100%;gap:10px;overflow-x:clip;">
+  <div data-mobile-3d-landscape-gate="1" style="display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;min-height:62dvh;padding:22px 18px;border-radius:20px;background:radial-gradient(circle at 50% 20%,rgba(2,132,199,0.22),rgba(15,23,42,0.88));border:1px solid rgba(125,211,252,0.38);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:#f8fafc;box-sizing:border-box;">
+    <svg width="64" height="64" viewBox="0 0 64 64" fill="none" style="filter:drop-shadow(0 6px 14px rgba(2,132,199,0.45));">
+      <g style="transform-origin:32px 32px;animation:hbGateRot 2.4s ease-in-out infinite;">
+        <rect x="20" y="10" width="24" height="44" rx="5" stroke="#7dd3fc" stroke-width="2.5" fill="rgba(14,116,144,0.28)"/>
+        <circle cx="32" cy="48" r="2" fill="#e0f2fe"/>
+      </g>
+    </svg>
+    <style>@keyframes hbGateRot{0%,20%{transform:rotate(0deg)}50%,75%{transform:rotate(-90deg)}100%{transform:rotate(0deg)}}</style>
+    <div style="font-size:17px;font-weight:800;">Rotate phone to Landscape for 3D View</div>
+    <div style="font-size:12.5px;color:#cbd5e1;max-width:290px;line-height:1.45;">3D Smart Home uses a side-by-side 62% 3D + 38% Remote split stage for smooth touch control. / 请横屏查看 3D 实景与遥控分屏。</div>
+    <button type="button" class="hb3d-cam-pill" style="min-height:40px;padding:0 16px;font-weight:800;background:rgba(255,255,255,0.14);color:#f8fafc;border:1px solid rgba(125,211,252,0.45);border-radius:999px;cursor:pointer;" onclick="if(window.switchTab)window.switchTab('lights');">← Back to Lights</button>
+  </div>
   <div class="hb3d-crystal-bar" id="hb3dCameraBar" data-3d-cam-bar="1">
     <div class="hb3d-cam-pills">
       <button type="button" class="hb3d-cam-pill hb3d-desk-only active" data-cam-preset="whole" onclick="window.hbSet3dCamPreset && window.hbSet3dCamPreset('whole')">🏠 <span class="js-3d-lbl" data-k="whole">Whole Home</span></button>
@@ -2219,8 +2231,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w45_5fdb966c3a"></script>
-<script src="./remote_studio.js?v=w45_32ba553164"></script>
+<script src="./miboxer_catalog.js?v=w45_1_5fdb966c3a"></script>
+<script src="./remote_studio.js?v=w45_1_77fa522004"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -7258,6 +7270,27 @@ window.addEventListener('DOMContentLoaded', initUi);
     .hb3d-stage-shell, #hb3dVrmDockWrap { height: 420px; min-height: 380px; }
     .hb3d-split-stage { grid-template-columns: minmax(0, 62fr) minmax(240px, 38fr); }
   }
+  @media (max-width: 767px) and (orientation: portrait) {
+    #tab_3d #hb3dCameraBar,
+    #tab_3d #hb3dSplitStage,
+    #tab_3d #hb3dRoomDeck,
+    #tab_3d #hbExtStageFrame { display: none !important; }
+    #tab_3d [data-mobile-3d-landscape-gate="1"] { display: flex !important; }
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #tab_3d [data-mobile-3d-landscape-gate="1"] { display: none !important; }
+    #tab_3d #hb3dCameraBar,
+    #tab_3d #hb3dMobSegBar,
+    #tab_3d #hb3dRoomDeck { display: none !important; }
+    #tab_3d .hb3d-split-stage {
+      display: grid !important; grid-template-columns: minmax(0, 62fr) minmax(200px, 38fr) !important;
+      gap: 6px !important; height: calc(100dvh - 54px) !important; min-height: 0 !important; width: 100% !important;
+    }
+    #tab_3d .hb3d-stage-shell { height: 100% !important; min-height: 0 !important; border-radius: 14px !important; }
+    #tab_3d #hb3dVrmDockWrap,
+    #tab_3d[data-mob-pane="tiles"] #hb3dVrmDockWrap { display: flex !important; height: 100% !important; min-height: 0 !important; overflow-y: auto !important; }
+    #tab_3d[data-mob-pane="tiles"] #hb3dRoomDeck { display: none !important; }
+  }
   @media (max-width: 819px) {
     .hb3d-desk-only { display: none !important; }
     .hb3d-split-stage { grid-template-columns: minmax(0, 1fr) !important; gap: 8px; }
@@ -7432,12 +7465,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_32ba553164';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_1_77fa522004';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_32ba553164';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_1_77fa522004';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7614,7 +7647,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_32ba553164';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w45_1_77fa522004';
       }
     }
     ensureVrmDock();

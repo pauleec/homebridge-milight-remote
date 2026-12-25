@@ -229,7 +229,7 @@ class SmartHomeTwinEngine extends EventEmitter {
 <style>
   html,body{margin:0;padding:0;width:100%;height:100dvh;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC",sans-serif;background:radial-gradient(circle at 50% 20%,#112a4a 0%,#061121 78%);color:#f8fafc;user-select:none;-webkit-tap-highlight-color:transparent}
   body.night{background:radial-gradient(circle at 50% 20%,#0a0f1c 0%,#02040a 80%)}
-  .wrap{display:flex;flex-direction:column;height:100dvh;padding:6px 8px calc(10px + env(safe-area-inset-bottom,0px));box-sizing:border-box;gap:6px;align-items:center;justify-content:space-between}
+  .wrap{display:flex;flex-direction:column;flex:1 1 auto;width:100%;min-width:0;height:100dvh;padding:6px 8px calc(10px + env(safe-area-inset-bottom,0px));box-sizing:border-box;gap:6px;align-items:center;justify-content:space-between}
   .twin-ripple{position:fixed;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:999px;pointer-events:none;background:radial-gradient(circle,rgba(56,189,248,0.65) 0%,rgba(56,189,248,0) 70%);animation:twinRipple 180ms ease-out forwards;z-index:99}
   @keyframes twinRipple{from{transform:scale(0.35);opacity:0.95}to{transform:scale(1.65);opacity:0}}
   .hdr{width:100%;max-width:540px;min-height:36px;max-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px;border-radius:14px;background:rgba(255,255,255,0.08);border:1px solid rgba(125,211,252,0.28);backdrop-filter:blur(12px);box-sizing:border-box;flex-shrink:0}
@@ -252,10 +252,39 @@ class SmartHomeTwinEngine extends EventEmitter {
   .cand-btn.active{background:#0284c7;color:#fff;border-color:#7dd3fc;box-shadow:0 0 0 1px rgba(125,211,252,0.45)}
   .order-cta{display:none;align-items:center;justify-content:center;gap:6px;max-width:540px;width:100%;min-height:44px;padding:8px 12px;border-radius:999px;background:linear-gradient(135deg,#0284c7,#0369a1);border:1px solid rgba(125,211,252,0.55);color:#fff;font-size:12px;font-weight:800;text-decoration:none;cursor:pointer;box-sizing:border-box;flex-shrink:0}
   .order-cta.is-open{display:inline-flex}
+  .rot-clutch-bar{display:none;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;max-width:540px;width:100%;flex-shrink:0}
+  .rot-clutch-bar.is-open{display:flex}
+  .rot-clutch-btn{appearance:none;border:1.5px solid rgba(125,211,252,0.45);background:rgba(15,23,42,0.72);color:#e0f2fe;border-radius:999px;padding:6px 13px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:36px;line-height:1;touch-action:manipulation;transition:background .15s,border-color .15s,box-shadow .15s}
+  .rot-clutch-btn[aria-pressed="true"]{background:#0284c7;color:#fff;border-color:#7dd3fc;box-shadow:0 0 0 2px rgba(56,189,248,0.32)}
+  .split-shell{display:flex;width:100%;height:100dvh;overflow:hidden;box-sizing:border-box}
+  .split-3d-pane{display:none;position:relative;min-width:0;min-height:0;background:#071322;overflow:hidden}
+  .split-3d-pane iframe{display:block;width:100%;height:100%;border:0;background:#071322}
+  .split-3d-exit{position:absolute;bottom:10px;left:10px;z-index:20;appearance:none;border:1px solid rgba(125,211,252,0.45);background:rgba(15,23,42,0.86);color:#f8fafc;border-radius:999px;padding:5px 11px;font-size:11px;font-weight:800;cursor:pointer;min-height:30px;backdrop-filter:blur(10px)}
+  body.is-3d-split .split-shell{display:grid;grid-template-columns:minmax(0,68fr) minmax(250px,32fr)}
+  body.is-3d-split .split-3d-pane{display:block;border-right:1px solid rgba(125,211,252,0.28)}
+  body.is-3d-split .wrap{width:100%;min-width:0;height:100dvh;padding:4px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:4px}
+  @media (orientation:landscape) and (max-height:520px){
+    body.is-3d-split .split-shell{grid-template-columns:minmax(0,62fr) minmax(190px,38fr)!important}
+    body.is-3d-split .hdr{padding:3px 7px;min-height:30px;max-height:34px}
+    body.is-3d-split .ttl{font-size:11.5px}
+    body.is-3d-split .sub{font-size:9.5px}
+    body.is-3d-split .btn{min-height:24px;padding:2px 7px;font-size:10px}
+    body.is-3d-split .rot-clutch-btn{min-height:30px;padding:4px 10px;font-size:10.5px}
+    body.is-3d-split .foot{padding:2px 7px;font-size:10px;max-height:24px}
+  }
+  .mob-3d-gate{display:none;position:fixed;inset:0;z-index:200;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 25%,rgba(2,132,199,0.28) 0%,rgba(6,17,33,0.96) 78%);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);color:#f8fafc;box-sizing:border-box}
+  .mob-3d-gate.is-open{display:flex}
+  @keyframes twGateRot{0%,20%{transform:rotate(0deg)}50%,75%{transform:rotate(-90deg)}100%{transform:rotate(0deg)}}
+  .mob-3d-gate-ico{animation:twGateRot 2.4s ease-in-out infinite;transform-origin:32px 32px}
 </style>
 <script src="/miboxer_catalog.js"></script>
 </head>
 <body>
+<div class="split-shell" id="twinSplitShell">
+<div class="split-3d-pane" id="twin3dPane">
+  <button type="button" class="split-3d-exit" id="twin3dExitBtn">✕ Exit 3D</button>
+  <iframe id="twin3dIframe" title="MiBoxer Estate 3D Smart Home" allow="autoplay; fullscreen"></iframe>
+</div>
 <div class="wrap">
   <div class="hdr">
     <div style="min-width:0;flex:1"><div class="ttl">${safeTitle}</div><div class="sub" id="subMeta">${safeBase}</div></div>
@@ -270,8 +299,21 @@ class SmartHomeTwinEngine extends EventEmitter {
     <div class="layer" id="overLayer"></div>
   </div>
   <a class="order-cta" id="twinOrderCta" data-twin-order-cta="1" href="#"></a>
+  <div class="rot-clutch-bar" id="twinRotClutchBar"></div>
   <div id="twinActionHudHost" data-virtual-action-hud="1" style="width:100%;max-width:540px;flex-shrink:0"></div>
   <div class="foot" id="statusBar">Tap any button or slide to control live</div>
+</div>
+</div>
+<div class="mob-3d-gate" id="twinRotateGate" data-mobile-3d-landscape-gate="1">
+  <svg width="68" height="68" viewBox="0 0 64 64" fill="none" style="filter:drop-shadow(0 6px 16px rgba(2,132,199,0.5))">
+    <g class="mob-3d-gate-ico">
+      <rect x="20" y="10" width="24" height="44" rx="5" stroke="#7dd3fc" stroke-width="2.5" fill="rgba(14,116,144,0.28)"/>
+      <circle cx="32" cy="48" r="2" fill="#e0f2fe"/>
+    </g>
+  </svg>
+  <div id="twinGateTitle" style="font-size:18px;font-weight:800">Rotate phone to Landscape for 3D View</div>
+  <div id="twinGateSub" style="font-size:12.5px;color:#cbd5e1;max-width:300px;line-height:1.45">3D Smart Home opens in a 62% 3D + 38% Remote split stage for effortless thumb control.</div>
+  <button type="button" class="btn" id="twinGateBackBtn" style="min-height:42px;padding:0 18px;font-size:12.5px;font-weight:800;border-color:rgba(125,211,252,0.55)">← Back to Portrait Remote</button>
 </div>
 <script>
 (function(){
@@ -457,6 +499,7 @@ class SmartHomeTwinEngine extends EventEmitter {
     if (stBar) stBar.textContent = '● ' + hTxt;
     if (actionHud) actionHud.show(hTxt);
     const effHexR = REM.relayTargetHex || REM.hexId || '';
+    postToTwin3d({ type: 'TWIN_VIRTUAL_ACT', modelId: activeModelId, hexId: effHexR, zone: z, action: nextOn ? 'on' : 'off', targetId: targetId, targetHint: tHint, value: nextOn ? 100 : 0, label: nm, reqId: 'twk_' + Date.now() });
     fetch('/api/virtual_send', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
       body: JSON.stringify({ hex: effHexR, zone: z, action: nextOn ? 'on' : 'off', targetId: targetId, targetHint: tHint, value: nextOn ? 100 : 0 })
@@ -490,12 +533,109 @@ class SmartHomeTwinEngine extends EventEmitter {
     if (stBar && res.hudText) stBar.textContent = res.hudText;
     if (actionHud && res.hudText) actionHud.show(res.hudText);
     const effHex = REM.relayTargetHex || REM.hexId || '';
+    const mappedActs = (res.actions || []).map(a => Object.assign({}, a, { id: (a && (a.targetHint || a.id)) || '' }));
+    postToTwin3d({ type: 'TWIN_EXEC_SCENE', sceneId: res.sceneId, state: res.phase, offMode: res.offMode, actions: mappedActs, reqId: 'tws_' + Date.now() });
     fetch('/api/virtual_send', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
       body: JSON.stringify({ hex: effHex, zone: z, action: 'smart_scene', sceneId: res.sceneId, state: res.phase, offMode: res.offMode, actions: res.actions })
     }).catch(() => {});
     return true;
   }
+  let want3d = false;
+  let pushTurnClutchOn = false;
+  let twinClutchKelvin = 3200;
+  let twin3dLoaded = false;
+  function inferTwinFocusRoom() {
+    if (REM.conciergeScope && REM.conciergeScope.roomKey && REM.conciergeScope.roomKey !== 'all') return REM.conciergeScope.roomKey;
+    const allP = getAllTwinPads();
+    const hints = Object.values(allP).map(p => String((p && (p.targetHint || (p.smartBind && p.smartBind.targetHint))) || '')).join(' ');
+    if (/garage|gate|fountain|patio|driveway/.test(hints)) return 'patio';
+    if (/kitchen|espresso/.test(hints)) return 'kitchen';
+    if (/bed|suite|master/.test(hints)) return 'suite';
+    if (/lounge|sofa|cove/.test(hints)) return 'lounge';
+    return 'whole';
+  }
+  function inferTwinDeviceHints() {
+    const out = [];
+    if (REM.conciergeScope && Array.isArray(REM.conciergeScope.targetHints)) {
+      REM.conciergeScope.targetHints.forEach(h => { if (h && out.indexOf(h) < 0) out.push(h); });
+    }
+    const allP = getAllTwinPads();
+    Object.values(allP).forEach(p => {
+      const h = p && (p.targetHint || (p.smartBind && p.smartBind.targetHint));
+      if (h && out.indexOf(h) < 0) out.push(h);
+    });
+    return out;
+  }
+  function postToTwin3d(msg) {
+    const fr = document.getElementById('twin3dIframe');
+    if (fr && fr.contentWindow && want3d) {
+      try { fr.contentWindow.postMessage(msg, '*'); } catch (_) {}
+    }
+  }
+  function sync3dStageLayout() {
+    const gate = document.getElementById('twinRotateGate');
+    const fr = document.getElementById('twin3dIframe');
+    const gTtl = document.getElementById('twinGateTitle');
+    const gSub = document.getElementById('twinGateSub');
+    const gBack = document.getElementById('twinGateBackBtn');
+    const exBtn = document.getElementById('twin3dExitBtn');
+    if (gTtl) gTtl.textContent = twT('Rotate phone to Landscape for 3D View', '请将手机横屏以开启 3D 实景');
+    if (gSub) gSub.textContent = twT('3D Smart Home opens in a 62% 3D + 38% Remote split stage for effortless thumb control.', '横屏自动进入 62% 3D 实景 + 38% 虚拟遥控并排操控模式。');
+    if (gBack) gBack.textContent = twT('← Back to Portrait Remote', '← 返回竖屏遥控');
+    if (exBtn) exBtn.textContent = twT('✕ Exit 3D', '✕ 退出 3D');
+    const w = window.innerWidth || 393, h = window.innerHeight || 852;
+    const isMobPortrait = w < 768 && h > w;
+    if (!want3d) {
+      document.body.classList.remove('is-3d-split');
+      if (gate) gate.classList.remove('is-open');
+    } else if (isMobPortrait) {
+      document.body.classList.remove('is-3d-split');
+      if (gate) gate.classList.add('is-open');
+    } else {
+      if (gate) gate.classList.remove('is-open');
+      document.body.classList.add('is-3d-split');
+      if (fr && !twin3dLoaded) {
+        twin3dLoaded = true;
+        fr.onload = () => {
+          const rm = inferTwinFocusRoom();
+          const devIds = inferTwinDeviceHints();
+          setTimeout(() => {
+            postToTwin3d({ type: 'TWIN_SET_REMOTE_FOCUS', active: rm !== 'whole', room: rm === 'whole' ? 'all' : rm, deviceIds: devIds });
+            postToTwin3d({ type: 'TWIN_RESIZE' });
+          }, 260);
+        };
+        fr.src = '/?embed=1&labels=pins&lang=' + (twLang === 'zh' ? 'zh-CN' : 'en');
+      } else {
+        setTimeout(() => postToTwin3d({ type: 'TWIN_RESIZE' }), 80);
+      }
+    }
+    requestAnimationFrame(() => { if (typeof fitTwinSvgToViewport === 'function') fitTwinSvgToViewport(); });
+  }
+  function renderRotClutchBar() {
+    const bar = document.getElementById('twinRotClutchBar');
+    if (!bar) return;
+    const isRot = /K0|K1|K2|K3|K5|K6|FUT087/i.test(String(activeModelId || ''));
+    if (!isRot) { bar.classList.remove('is-open'); bar.innerHTML = ''; return; }
+    bar.classList.add('is-open');
+    bar.innerHTML = '<button type="button" class="rot-clutch-btn" id="twinPushTurnClutchBtn" data-push-turn-clutch="1" aria-pressed="' + (pushTurnClutchOn ? 'true' : 'false') + '">' +
+      twT('⬇↻ Push-Turn', '⬇↻ 按压旋转') + (pushTurnClutchOn ? ' ON' : '') + '</button>';
+    const cb = bar.querySelector('#twinPushTurnClutchBtn');
+    if (cb) {
+      cb.onclick = () => {
+        pushTurnClutchOn = !pushTurnClutchOn;
+        cb.setAttribute('aria-pressed', pushTurnClutchOn ? 'true' : 'false');
+        cb.textContent = twT('⬇↻ Push-Turn', '⬇↻ 按压旋转') + (pushTurnClutchOn ? ' ON' : '');
+        const ce = cueEng();
+        if (ce && ce.play) ce.play(pushTurnClutchOn ? 'dial_push_engage' : 'dial_push_release', { userGesture: true });
+        if (actionHud) actionHud.show(pushTurnClutchOn ? twT('⬇↻ Push-Turn ON · Twist controls secondary', '⬇↻ 按压旋转已开启 · 旋转控副档') : twT('○↻ Free Turn · Twist controls primary', '○↻ 轻转模式 · 旋转控主档'));
+      };
+    }
+  }
+  const _gBackEl = document.getElementById('twinGateBackBtn');
+  if (_gBackEl) _gBackEl.onclick = () => { want3d = false; sync3dStageLayout(); renderToolbar(); };
+  const _exBtnEl = document.getElementById('twin3dExitBtn');
+  if (_exBtnEl) _exBtnEl.onclick = () => { want3d = false; sync3dStageLayout(); renderToolbar(); };
   let prevTempModeOn = false;
   const vsmBadge = document.createElement('div');
   vsmBadge.style.cssText = 'display:flex;gap:6px;justify-content:center;align-items:center;margin:4px 0;flex-wrap:wrap;';
@@ -504,6 +644,7 @@ class SmartHomeTwinEngine extends EventEmitter {
   function sendAct(act, val, z) {
     const effHex = REM.relayTargetHex || REM.hexId || '';
     const effDevId = parseInt(String(effHex || '').replace(/^0x/i, ''), 16) || Number(REM.device_id || 0);
+    postToTwin3d({ type: 'TWIN_VIRTUAL_ACT', modelId: activeModelId, hexId: effHex, zone: z, action: act, value: val, reqId: 'twa_' + Date.now() });
     stBar.textContent = 'TX [' + (REM.hexId || REM.id) + (REM.relayTargetHex ? ('→' + REM.relayTargetHex) : '') + ' Z' + z + '] → ' + act;
     fetch('/api/virtual_send', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
@@ -574,7 +715,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         onStep: (dir, deg) => {
           const ce = cueEng(); if (ce) ce.unlock();
           const stPre = (vsm && vsm.getState) ? vsm.getState() : null;
-          const rotKeyTw = (stPre && stPre.tempMode) ? 'rotary_turn_pushed' : 'rotary_turn_free';
+          const rotKeyTw = (pushTurnClutchOn || (stPre && stPre.tempMode)) ? 'rotary_turn_pushed' : 'rotary_turn_free';
           const rotPad = resolveTwinRotaryPad(rotKeyTw);
           if (rotPad && !isScenePad(rotPad) && Cat && typeof Cat.stepContinuousRotaryBinding === 'function') {
             const isPinTwR = getTwinSharedMode() === 'pinned_stencil';
@@ -592,6 +733,7 @@ class SmartHomeTwinEngine extends EventEmitter {
               if (actionHud) actionHud.show(cRes.hudText);
               const effHexR = REM.relayTargetHex || REM.hexId || '';
               const effDevIdR = parseInt(String(effHexR || '').replace(/^0x/i, ''), 16) || Number(REM.device_id || 0);
+              postToTwin3d({ type: 'TWIN_VIRTUAL_ACT', modelId: activeModelId, hexId: effHexR, zone: activeZone, action: cRes.dispatchAction, targetHint: cRes.targetHint || '', value: cRes.value, label: gLbl, reqId: 'twr_' + Date.now() });
               fetch('/api/virtual_send', {
                 method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Twin-Token': TOK },
                 body: JSON.stringify({ hex: effHexR, device_id: effDevIdR, group_id: activeZone, zone: activeZone, acceptGroups: rotPad.acceptGroups || null, action: cRes.dispatchAction, targetId: cRes.targetId, targetHint: cRes.targetHint || '', kind: cRes.kind, aspect: cRes.aspect, value: cRes.value })
@@ -599,9 +741,25 @@ class SmartHomeTwinEngine extends EventEmitter {
               return;
             }
           }
+          if (pushTurnClutchOn && !(stPre && stPre.tempMode)) {
+            const pk = twinClutchKelvin;
+            twinClutchKelvin = Math.max(2700, Math.min(6500, twinClutchKelvin + (dir > 0 ? 300 : -300)));
+            const kPct = Math.round(((twinClutchKelvin - 2700) / 3800) * 100);
+            const ceK = cueEng();
+            if (ceK && ceK.play) {
+              ceK.play(dir > 0 ? 'dial_push_cw' : 'dial_push_ccw', { direction: dir > 0 ? 'cw' : 'ccw', valuePct: kPct });
+              if (twinClutchKelvin === pk || twinClutchKelvin === 2700 || twinClutchKelvin === 6500) ceK.play('slider_rail_limit');
+            }
+            const lblC = '⬇↻ ' + activeModelId + ' · CCT ' + twinClutchKelvin + 'K';
+            if (stBar) stBar.textContent = '● ' + lblC;
+            if (actionHud) actionHud.show(lblC);
+            sendAct('kelvin', kPct, activeZone);
+            return;
+          }
           if (!vsm) return;
           const res = vsm.press('rotary_step', dir, activeZone, { dialAngleDeg: deg });
           const stNow = vsm.getState ? vsm.getState() : null;
+          if (stNow && Number.isFinite(Number(stNow.kelvin))) twinClutchKelvin = Number(stNow.kelvin);
           const lbl = (res && res.ledText)
             ? (activeModelId + ' · ' + res.ledText)
             : (res && res.action === 'kelvin' ? ('🎡 CCT ' + (res.kelvin || (2700 + Math.round((res.value || 0) * 38))) + 'K') : ('○↻ Brightness ' + (res && res.value !== undefined ? res.value : 0) + '%'));
@@ -839,10 +997,11 @@ class SmartHomeTwinEngine extends EventEmitter {
     }
     const vbStr = vbX + ' ' + vbY + ' ' + vbW + ' ' + vbH;
     const stageRect = stageEl.getBoundingClientRect();
-    const availW = Math.max(240, (stageRect.width || window.innerWidth) - 8);
-    const availH = Math.max(300, (stageRect.height || (window.innerHeight - 96)) - 4);
+    const isSplit = document.body.classList.contains('is-3d-split');
+    const availW = Math.max(isSplit ? 120 : 240, (stageRect.width || window.innerWidth) - 8);
+    const availH = Math.max(isSplit ? 120 : 300, (stageRect.height || (window.innerHeight - 96)) - 4);
     let scale = Math.min(availW / vbW, availH / vbH);
-    if (window.innerWidth >= 768) scale = Math.min(scale, 520 / vbW);
+    if (window.innerWidth >= 768 && !isSplit) scale = Math.min(scale, 520 / vbW);
     const wPx = Math.floor(vbW * scale);
     const hPx = Math.floor(vbH * scale);
     [overSvg, underSvg].forEach(s => {
@@ -861,6 +1020,12 @@ class SmartHomeTwinEngine extends EventEmitter {
     const hdrActs = document.getElementById('hdrActs');
     if (hdrActs) {
       hdrActs.querySelectorAll('.tw-hdr-btn').forEach(x => x.remove());
+      const b3d = document.createElement('button');
+      b3d.type = 'button'; b3d.className = 'btn tw-hdr-btn' + (want3d ? ' active' : '');
+      b3d.setAttribute('data-twin-3d-toggle', '1');
+      b3d.textContent = twT('🏠 3D View', '🏠 3D 实景');
+      b3d.onclick = () => { want3d = !want3d; sync3dStageLayout(); renderToolbar(); };
+      hdrActs.appendChild(b3d);
       const ceB = cueEng();
       if (ceB) {
         const bc = document.createElement('button');
@@ -879,7 +1044,7 @@ class SmartHomeTwinEngine extends EventEmitter {
         document.documentElement.lang = twLang === 'zh' ? 'zh-CN' : 'en';
         try { localStorage.setItem('mlrs_ui_lang_v1', twLang === 'zh' ? 'zh-CN' : 'en'); } catch (_) {}
         if (stBar) stBar.textContent = twT('Tap any button or slide to control live', '点击任意按键或滑动实时控制');
-        syncMetaAndOrderCta(); renderCandidateBar(); renderToolbar();
+        syncMetaAndOrderCta(); renderCandidateBar(); renderToolbar(); renderRotClutchBar(); sync3dStageLayout();
       };
       hdrActs.appendChild(bl);
       if (isSt) {
@@ -903,12 +1068,13 @@ class SmartHomeTwinEngine extends EventEmitter {
     tb.querySelector('#twPeelRng').oninput = (e) => { peel = Number(e.target.value || 0); const pv = tb.querySelector('#twPeelVal'); if (pv) pv.textContent = peel + '%'; renderStage(); };
   }
   const _origRenderStage = renderStage;
-  renderStage = function() { _origRenderStage(); requestAnimationFrame(() => { fitTwinSvgToViewport(); setTimeout(fitTwinSvgToViewport, 60); }); };
-  window.addEventListener('resize', fitTwinSvgToViewport, { passive: true });
-  window.addEventListener('orientationchange', fitTwinSvgToViewport, { passive: true });
+  renderStage = function() { _origRenderStage(); renderRotClutchBar(); requestAnimationFrame(() => { fitTwinSvgToViewport(); setTimeout(fitTwinSvgToViewport, 60); }); };
+  window.addEventListener('resize', () => { sync3dStageLayout(); fitTwinSvgToViewport(); }, { passive: true });
+  window.addEventListener('orientationchange', () => { setTimeout(() => { sync3dStageLayout(); fitTwinSvgToViewport(); }, 80); }, { passive: true });
   syncMetaAndOrderCta();
   renderCandidateBar();
   renderToolbar();
+  renderRotClutchBar();
   renderStage();
 })();
 </script>

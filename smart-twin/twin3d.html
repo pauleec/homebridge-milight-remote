@@ -2147,6 +2147,7 @@ function createCutawaySmartHome3D(opts) {
     const bp = typeof stateMap !== 'undefined' ? stateMap.get('bed_pendant') : null;
     const ac = typeof stateMap !== 'undefined' ? stateMap.get('z3_ac') : null;
     const pg = typeof stateMap !== 'undefined' ? stateMap.get('z0_driveway') : null;
+    const gr = typeof stateMap !== 'undefined' ? stateMap.get('z6_garage') : null;
     const gt = typeof stateMap !== 'undefined' ? stateMap.get('z7_gate') : null;
     const fn = typeof stateMap !== 'undefined' ? stateMap.get('patio_fountain') : null;
     return {
@@ -2165,6 +2166,7 @@ function createCutawaySmartHome3D(opts) {
       loungeLight: { on: Boolean(l && l.on), bri: Number((l && l.bri) || 0) },
       bedPendant: { on: Boolean(bp && bp.on), bri: Number((bp && bp.bri) || 0), hue: Number((bp && bp.hue) || 0), sat: Number((bp && bp.sat) || 0), ct: Number((bp && bp.ct) || 0), colorMode: (bp && bp.colorMode) || 'ct' },
       pergolaLight: { on: Boolean(pg && pg.on), bri: Number((pg && pg.bri) || 0), hue: Number((pg && pg.hue) || 0), sat: Number((pg && pg.sat) || 0), ct: Number((pg && pg.ct) || 0), colorMode: (pg && pg.colorMode) || 'ct' },
+      garage: { position: Number((gr && gr.position) || 0), open: Boolean(gr && (gr.open || gr.position > 5)), locked: gr ? (gr.locked !== undefined ? Boolean(gr.locked) : Number(gr.position || 0) <= 2) : true },
       gate: { position: Number((gt && gt.position) || 0), open: Boolean(gt && (gt.open || gt.position > 5)), locked: gt ? (gt.locked !== undefined ? Boolean(gt.locked) : Number(gt.position || 0) <= 2) : true },
       fountain: { on: Boolean(fn && fn.on), active: Boolean(fn && (fn.active !== undefined ? fn.active : fn.on)), timer: (fn && fn.timer) || 'continuous' },
       ac: { active: Boolean(ac && ac.active), on: Boolean(ac && ac.on), mode: (ac && ac.hvacMode) || 'cool', temp: Number((ac && ac.temp) || 22), fanMode: (ac && ac.fanMode) || 'auto', swing: Boolean(ac && ac.swing) }
@@ -3326,7 +3328,9 @@ function createCutawaySmartHome3D(opts) {
           if (_rfActive) {
             allowPin = _rf.deviceIds.indexOf(d.id) >= 0
               || (d.id === 'patio_fountain' && _rf.deviceIds.indexOf('z8_fountain') >= 0)
-              || (d.id === 'z8_fountain' && _rf.deviceIds.indexOf('patio_fountain') >= 0);
+              || (d.id === 'z8_fountain' && _rf.deviceIds.indexOf('patio_fountain') >= 0)
+              || (d.id === 'z6_garage' && _rf.deviceIds.indexOf('virt_garage_door') >= 0)
+              || (d.id === 'z7_gate' && (_rf.deviceIds.indexOf('virt_gate_patio') >= 0 || _rf.deviceIds.indexOf('virt_gate_driveway') >= 0));
           } else if (_camPNow === 'lounge') allowPin = /lounge|living|sofa|curtain|blind|fan|ac/i.test(d.id + ' ' + (d.room || ''));
           else if (_camPNow === 'suite') allowPin = /bed|suite|master|bath|purif|radiat/i.test(d.id + ' ' + (d.room || ''));
           else if (_camPNow === 'kitchen') allowPin = /kitch|study|humid|garage|gate|drive|entry|sprink|fountain/i.test(d.id + ' ' + (d.room || ''));
@@ -3487,7 +3491,7 @@ function createCutawaySmartHome3D(opts) {
         lounge:  [-3.8, 8.2, 6.8, -3.5, 0.5, -0.8],
         suite:   [-5.2, 8.4, 2.8, -4.8, 0.5, -3.4],
         kitchen: [2.4, 8.4, 6.4, 1.5, 0.5, -0.6],
-        patio:   isPortrait ? [2.6, 11.4, 16.6, 2.0, 1.5, 6.0] : [2.4, 9.8, 14.8, 2.0, 1.5, 5.8],
+        patio:   isPortrait ? [2.8, 12.6, 18.2, 2.2, 1.4, 5.2] : [2.8, 11.2, 16.4, 2.2, 1.3, 4.8],
         top:     [0.01, 20.5, 1.4, -0.3, 0.2, 0.8],
       };
       const c = m[presetKey] || m.whole;
@@ -5325,7 +5329,12 @@ if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search
     const hint = String(msg.targetHint || msg.deviceId || '').toLowerCase();
     let tid = zMap.id;
     let tKind = zMap.kind || 'rgb_cct';
-    if (hint && typeof stateMap !== 'undefined' && stateMap.has(hint)) tid = hint;
+    if (hint && typeof stateMap !== 'undefined' && stateMap.has(hint)) {
+      tid = hint;
+      const smK = stateMap.get(hint);
+      if (smK && smK.kind) tKind = String(smK.kind).toLowerCase();
+      if (/garage|gate|blind|curtain/.test(tid)) tKind = 'cover';
+    }
     else if (/curtain|drape/.test(hint)) { tid = 'z1_curtains'; tKind = 'curtain'; }
     else if (/blind|shade|roller/.test(hint)) { tid = 'z2_blinds'; tKind = 'cover'; }
     else if (/fan/.test(hint)) { tid = 'z4_fan'; tKind = 'fan'; }
@@ -5351,10 +5360,19 @@ if (/[?&]embed=1\b/.test(window.__TWIN_FORCED_SEARCH__ || window.location.search
     let dotCol = '#38bdf8';
 
     if (act === 'off' || act === 'zone_off' || act === 'all_off' || act === 'btn_off' || act === 'close') {
-      patch.on = false; patch.active = false; patch.position = 0; patch.speed = 0;
-      detail = 'OFF'; dotCol = '#94a3b8';
+      patch.on = false; patch.active = false; patch.position = 0; patch.speed = 0; patch.open = false;
+      detail = (tKind === 'cover' || tKind === 'curtain') ? 'CLOSED' : 'OFF'; dotCol = '#94a3b8';
+    } else if (act === 'toggle') {
+      const curObj = (typeof stateMap !== 'undefined' && stateMap.get(tid)) || null;
+      const isCov = (tKind === 'cover' || tKind === 'curtain' || tid === 'z6_garage' || tid === 'z7_gate' || tid === 'z1_curtains' || tid === 'z2_blinds');
+      const curOn = curObj ? (isCov ? (Number(curObj.position || 0) > 5 || Boolean(curObj.open)) : Boolean(curObj.active || curObj.on)) : false;
+      const nextOn = !curOn;
+      patch.on = nextOn; patch.active = nextOn; patch.position = nextOn ? 100 : 0; patch.open = nextOn;
+      if (tKind === 'fan') patch.speed = nextOn ? 75 : 0;
+      detail = isCov ? (nextOn ? 'OPEN 100%' : 'CLOSED') : (nextOn ? 'ON' : 'OFF');
+      dotCol = nextOn ? '#22c55e' : '#94a3b8';
     } else if (act === 'on' || act === 'zone_on' || act === 'all_on' || act === 'btn_on' || act === 'open') {
-      patch.on = true; patch.active = true; patch.position = 100;
+      patch.on = true; patch.active = true; patch.position = 100; patch.open = true;
       if (tKind === 'fan') patch.speed = 75;
       detail = (tKind === 'cover' || tKind === 'curtain') ? 'OPEN 100%' : 'ON';
       dotCol = '#22c55e';
