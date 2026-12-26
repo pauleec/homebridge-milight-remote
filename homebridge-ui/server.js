@@ -732,7 +732,7 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
       const rawPath = String((payload && payload.path) || '/about');
       const cleanNoLead = rawPath.replace(/^\/+/, '');
       const pathOnly = cleanNoLead.split('?')[0];
-      const allowed = ['aliases', 'settings', 'gateways', 'transitions', 'about', 'api/remotes', 'studio/'];
+      const allowed = ['aliases', 'settings', 'gateways', 'transitions', 'about', 'api/remotes', 'api/backup', 'studio/'];
       const okPath = Boolean(cleanNoLead) && !cleanNoLead.includes('..') && !cleanNoLead.includes('\\') && allowed.some((p) => p.endsWith('/') ? pathOnly.startsWith(p) : (pathOnly === p || pathOnly.startsWith(p + '/')));
       if (!okPath) return { ok: false, status: 403, error: 'hub_proxy_path_denied' };
       const method = String((payload && payload.method) || 'GET').toUpperCase();
