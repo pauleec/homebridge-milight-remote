@@ -359,7 +359,7 @@ class SmartHomeTwinEngine extends EventEmitter {
   const candidateModels = buildCandidateList();
   let activeModelId = candidateModels[0] || String(REM.baseModelId || REM.model || 'FUT089').toUpperCase();
   let baseMod = resolveMod(activeModelId);
-  let isSt = Boolean(REM.facia && REM.facia.enabled !== false && Cat && (!Cat.isStencilCapable || Cat.isStencilCapable(baseMod)));
+  let isSt = Boolean(REM.facia && REM.facia.enabled !== false && Cat && (Cat.isStencilEditable ? Cat.isStencilEditable(baseMod) : (!Cat.isStencilCapable || Cat.isStencilCapable(baseMod))));
   function adaptFaciaForModel(srcFacia, targetMod) {
     if (!srcFacia) return null;
     try {
@@ -384,7 +384,9 @@ class SmartHomeTwinEngine extends EventEmitter {
       const show = candidateModels.length > 1 || isTryOut;
       ord.classList.toggle('is-open', show);
       if (show) {
-        ord.textContent = twT('🛒 Love ' + activeModelId + '? Order Panel & Glow Stencil →', '🛒 喜欢 ' + activeModelId + '？定制面板与夜光贴膜 →');
+        ord.textContent = isSt
+          ? twT('🛒 Love ' + activeModelId + '? Order Panel & Glow Stencil →', '🛒 喜欢 ' + activeModelId + '？定制面板与夜光贴膜 →')
+          : twT('🛒 Love ' + activeModelId + '? Order Official MiBoxer ' + activeModelId + ' →', '🛒 喜欢 ' + activeModelId + '？选购原装 MiBoxer ' + activeModelId + ' →');
         const href = 'http://' + location.hostname + ':8581/?openOrderModel=' + encodeURIComponent(activeModelId) + '&remote=' + encodeURIComponent(REM.id || '');
         ord.setAttribute('href', href);
         ord.onclick = (ev) => {
@@ -413,7 +415,8 @@ class SmartHomeTwinEngine extends EventEmitter {
         if (!nextMid || nextMid === activeModelId) return;
         activeModelId = nextMid;
         baseMod = resolveMod(activeModelId);
-        isSt = Boolean(REM.facia && REM.facia.enabled !== false && Cat && (!Cat.isStencilCapable || Cat.isStencilCapable(baseMod)));
+        isSt = Boolean(REM.facia && REM.facia.enabled !== false && Cat && (Cat.isStencilEditable ? Cat.isStencilEditable(baseMod) : (!Cat.isStencilCapable || Cat.isStencilCapable(baseMod))));
+        if (!isSt) { night = false; peel = 0; }
         vsm = makeVsm(activeModelId);
         window.__twinVsm = vsm;
         activeZone = 1;
