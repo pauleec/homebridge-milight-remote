@@ -1428,7 +1428,7 @@ span > button {
           <button type="button" class="mbx-tools-item w24-tools-row compact" id="hbToolsAddGroupBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); switchTab('overview'); setTimeout(function(){ if(window.openHbGroupComposer)window.openHbGroupComposer(null); }, 40);">&#x2728; New Zone Group</button>
         </div>
         <button type="button" class="mbx-tools-item w24-tools-row" id="openRemoteDoctorBtn" data-mlrs-doctor-btn="1" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); if(window.openHbWave7RfLab)window.openHbWave7RfLab();else if(typeof openRemoteDoctorWizard==='function')openRemoteDoctorWizard();">&#x1FA7A; Remote Doctor &amp; Hub Sync</button>
-        <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsScenesBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); var _sc=window.MiLightRemoteStudio&&window.MiLightRemoteStudio.openGuidedSceneComposer; if(_sc)_sc({world:'real',devicePool:(window.__hbSmartDevsState||[]),isZh:window.isZhLang?window.isZhLang():false});">&#x1F3AC; Smart Scenes</button>
+        <button type="button" class="mbx-tools-item w24-tools-row" id="hbToolsScenesBtn" onclick="window.hbCloseToolsPortal && window.hbCloseToolsPortal(); var _sc=window.MiLightRemoteStudio&&window.MiLightRemoteStudio.openGuidedSceneComposer; var _devs=window.collectHbConciergeDevices?window.collectHbConciergeDevices():(window.__hbSmartDevsState||[]); if(_sc)_sc({platform:'hb',world:'real',hubUrl:(window.cfgObj&&window.cfgObj.hubUrl)||'http://192.168.7.121',devices:_devs,devicePool:_devs,isZh:window.isZhLang?window.isZhLang():false,onBackToLauncher:window.openHbGuidedLauncher||null});">&#x1F3AC; Smart Scenes</button>
         <details class="w24-tools-adv" id="hbToolsAdvDetails">
           <summary id="hbToolsAdvSum">&#x2699;&#xFE0F; Hub Status &amp; Advanced &#x25BE;</summary>
           <div class="w24-tools-adv-body">
@@ -2233,8 +2233,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w55_1_ec61c48ae4"></script>
-<script src="./remote_studio.js?v=w55_1_03f871a330"></script>
+<script src="./miboxer_catalog.js?v=w55_2_ec61c48ae4"></script>
+<script src="./remote_studio.js?v=w55_2_320568157d"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -2771,18 +2771,29 @@ window.renderHbWave7WorkbenchDeck = function(countsObj, viewModeOverride) {
       <button type="button" class="btn btn-primary" id="hbW20AddRemoteBtn" style="min-height:36px;padding:4px ${narrow ? '11px' : '14px'};font-size:11.5px;white-space:nowrap;border-radius:999px;">＋ ${addTxt}</button>
     </div>
   </div>`;
+  window.collectHbConciergeDevices = function() {
+    const raw = [];
+    if (Array.isArray(window.__hbSmartDevsState)) window.__hbSmartDevsState.forEach(d => { if (d) raw.push(d); });
+    if (typeof realHbDevices !== 'undefined' && Array.isArray(realHbDevices)) realHbDevices.forEach(d => { if (d) raw.push(d); });
+    if (window.__hbOvDash && Array.isArray(window.__hbOvDash.gateways)) window.__hbOvDash.gateways.forEach(g => { if (g) raw.push(g); });
+    const S = window.MiLightRemoteStudio;
+    const zhL = Boolean(window.MLRS_I18N && window.MLRS_I18N.getLanguage && String(window.MLRS_I18N.getLanguage()).startsWith('zh'));
+    if (S && typeof S.w552DedupeDevices === 'function') return S.w552DedupeDevices(raw, zhL);
+    return raw;
+  };
   window.openHbGuidedLauncher = function() {
     if (window.hbCloseToolsPortal) window.hbCloseToolsPortal();
     if (typeof window.mlrsCloseAllToolsMenus === 'function') window.mlrsCloseAllToolsMenus();
     const S = window.MiLightRemoteStudio;
     if (S && typeof S.openGuidedActionsDrawer === 'function') {
-      const devs = (Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice();
+      const devs = window.collectHbConciergeDevices();
       const zhL = Boolean(window.MLRS_I18N && window.MLRS_I18N.getLanguage && String(window.MLRS_I18N.getLanguage()).startsWith('zh'));
       return S.openGuidedActionsDrawer({
         host: 'studio',
         platform: 'hb',
         hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
         devices: devs,
+        devicePool: devs,
         remotes: (typeof remotes !== 'undefined' && Array.isArray(remotes)) ? remotes : [],
         localRemotes: (typeof remotes !== 'undefined' && Array.isArray(remotes)) ? remotes : [],
         rules: (typeof routingState !== 'undefined' && routingState && routingState.realRules) || [],
@@ -2814,12 +2825,13 @@ window.renderHbWave7WorkbenchDeck = function(countsObj, viewModeOverride) {
     if (typeof window.mlrsCloseAllToolsMenus === 'function') window.mlrsCloseAllToolsMenus();
     const openFn = window.MiLightRemoteStudio && (window.MiLightRemoteStudio.openGuidedRemoteConcierge || window.MiLightRemoteStudio.openGuidedAddRemoteFork);
     if (typeof openFn === 'function') {
-      const devs = (Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice();
+      const devs = window.collectHbConciergeDevices ? window.collectHbConciergeDevices() : ((Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice());
       openFn({
         platform: 'hb',
         initialStep: 0,
         hubUrl: (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
         devices: devs,
+        devicePool: devs,
         localRemotes: (typeof remotes !== 'undefined' && Array.isArray(remotes)) ? remotes : [],
         rules: (typeof routingState !== 'undefined' && routingState && routingState.realRules) || [],
         onBackToLauncher: window.openHbGuidedLauncher,
@@ -7556,12 +7568,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_1_03f871a330';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_2_320568157d';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_1_03f871a330';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_2_320568157d';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7738,7 +7750,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_1_03f871a330';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_2_320568157d';
       }
     }
     ensureVrmDock();
