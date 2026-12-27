@@ -327,6 +327,10 @@ class UniversalHapBinder {
             const doorChar     = findC('Target Door State');
             const lockChar     = findC('Lock Target State');
             const secChar      = findC('Security System Target State');
+            const curPosChar   = findC('Current Position');
+            const tiltChar     = findC('Target Horizontal Tilt Angle') || findC('Target Vertical Tilt Angle') || findC('Current Horizontal Tilt Angle') || findC('Current Vertical Tilt Angle');
+            const curTiltChar  = findC('Current Horizontal Tilt Angle') || findC('Current Vertical Tilt Angle');
+            const holdPosChar  = findC('Hold Position');
             const briChar      = findC('Brightness');
             const hueChar      = findC('Hue');
             const satChar      = findC('Saturation');
@@ -366,6 +370,11 @@ class UniversalHapBinder {
             else if (posChar) kind = 'cover';
             else if (briChar || hueChar || cctChar) kind = 'light';
 
+            const covSupFeat = kind === 'cover'
+              ? ((posChar ? 4 : 0) | ((posChar || holdPosChar) ? 11 : 0) | (tiltChar ? 128 : 0))
+              : undefined;
+            const covCurPos = (kind === 'cover' && curPosChar && curPosChar.value !== undefined && curPosChar.value !== null) ? Number(curPosChar.value) : ((kind === 'cover' && posChar && posChar.value !== undefined && posChar.value !== null) ? Number(posChar.value) : undefined);
+            const covCurTilt = (kind === 'cover' && curTiltChar && curTiltChar.value !== undefined && curTiltChar.value !== null) ? Number(curTiltChar.value) : undefined;
             devices.push({
               key: `${ep.host}:${ep.port}:${acc.aid}:${s.iid}`,
               host: ep.host,
@@ -378,6 +387,10 @@ class UniversalHapBinder {
               model,
               serial,
               kind,
+              ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}),
+              ...(covCurPos !== undefined ? { current_position: covCurPos } : {}),
+              ...(covCurTilt !== undefined ? { current_tilt_position: covCurTilt } : {}),
+              ...(kind === 'cover' ? { attributes: { ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}), ...(covCurPos !== undefined ? { current_position: covCurPos } : {}), ...(covCurTilt !== undefined ? { current_tilt_position: covCurTilt } : {}) } } : {}),
               source: eco.source,
               sourceBadge: eco.badge,
               isAlexaInbound: eco.source === 'alexa_duplex',

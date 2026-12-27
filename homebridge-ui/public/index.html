@@ -2233,8 +2233,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w56_571120de2d"></script>
-<script src="./remote_studio.js?v=w56_56998739ce"></script>
+<script src="./miboxer_catalog.js?v=w57_571120de2d"></script>
+<script src="./remote_studio.js?v=w57_9fb135ec5e"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -2467,11 +2467,16 @@ async function initUi() {
   const host = (location.hostname && location.hostname.length > 1) ? location.hostname : (document.referrer ? new URL(document.referrer).hostname : hostInfo.lanIp);
   /* URL managed dynamically via openSingletonTwin() */
 
-  const [stRes, routeRes, realRes] = await Promise.all([
+  const [stRes, routeRes, realRes, metaRes] = await Promise.all([
     apiReq('/twin-state').catch(()=>({})),
     apiReq('/routing-get').catch(()=>({})),
-    apiReq('/real-devices').catch(()=>({devices:[]}))
+    apiReq('/real-devices').catch(()=>({devices:[]})),
+    (window.homebridge ? homebridge.request('/studio-meta').catch(()=>({})) : Promise.resolve({}))
   ]);
+  const _hbDp = (metaRes && metaRes.deviceProfiles && typeof metaRes.deviceProfiles === 'object') ? metaRes.deviceProfiles : null;
+  if (_hbDp && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.mlrsHydrateDeviceProfiles === 'function') {
+    window.MiLightRemoteStudio.mlrsHydrateDeviceProfiles(_hbDp);
+  }
   if (window.homebridge) {
     const rList = await homebridge.request('/remotes').catch(()=>[]);
     remotes = Array.isArray(rList) ? rList : (rList.remotes || stRes.remotes || []);
@@ -5846,32 +5851,57 @@ window.addEventListener('DOMContentLoaded', initUi);
         tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
         bindContinuousScrub(() => dev.speed, (v) => { dev.speed = v; dev.isOn = v > 0; window.hbDispatchSmartDevice(dev, "speed", { speed: v }); });
       } else if (dev.kind === "cover") {
-        const sub = dev.coverSubtype || "curtain";
+        const S_cov = window.MiLightRemoteStudio;
+        const cp = (S_cov && typeof S_cov.mlrsResolveCoverProfile === "function")
+          ? S_cov.mlrsResolveCoverProfile(dev)
+          : { subtype: (dev.coverSubtype === "venetian_blind" ? "venetian" : (dev.coverSubtype === "curtain" ? "curtain" : "roller")), controlMode: dev.coverControlMode || "position" };
+        const isUpDown = cp.controlMode === "up_stop_down";
+        const isVen = cp.subtype === "venetian";
+        const sub = isVen ? "venetian_blind" : (cp.subtype === "curtain" ? "curtain" : "roller_blind");
         tile.setAttribute("data-cover-subtype", sub);
-        const tiltTxt = (sub === "venetian_blind" || sub === "vertical_blind") ? ` · ${Number(dev.tiltDeg || 0)}°` : "";
-        const stat = dev.position === 0 ? (isZhSd ? "已关闭 · 0%" : "Closed · 0%") : dev.position === 100 ? (isZhSd ? "全开 · 100%" : "Open · 100%") : `${isZhSd ? "开度" : "Open"} ${dev.position}%${tiltTxt}`;
-        const coverSvg = window.renderHbCoverGlyphSvg ? window.renderHbCoverGlyphSvg(dev) : "";
+        tile.setAttribute("data-cover-control-mode", cp.controlMode);
+        const tiltTxt = isVen ? ` · ${Number(dev.tiltDeg || 0)}°` : "";
+        const stat = isUpDown
+          ? (dev.state === "stopped" ? (isZhSd ? "■ 已停" : "■ Stopped") : (dev.position >= 50 ? (isZhSd ? "▲ 已开" : "▲ Open") : (isZhSd ? "▼ 已关" : "▼ Closed")))
+          : (dev.position === 0 ? (isZhSd ? "▼ 已关闭 · 0%" : "▼ Closed · 0%") : dev.position === 100 ? (isZhSd ? "▲ 全开 · 100%" : "▲ Open · 100%") : `${isZhSd ? "开度" : "Open"} ${dev.position}%${tiltTxt}`);
+        const subChipLbl = (S_cov && typeof S_cov.mlrsCoverProfileLabel === "function") ? S_cov.mlrsCoverProfileLabel(cp, isZhSd, true) : (isVen ? "Venetian" : (cp.subtype === "curtain" ? "Curtain" : (isUpDown ? "Roller (Up/Stop/Down)" : "Roller (0–100%)")));
+        const coverSvg = (S_cov && typeof S_cov.mlrsRenderAnimatedCoverSvg === "function")
+          ? S_cov.mlrsRenderAnimatedCoverSvg({ subtype: cp.subtype, controlMode: cp.controlMode, openPct: dev.position, action: dev.state === "stopped" ? "stop" : (dev.position >= 95 ? "open" : (dev.position <= 5 ? "close" : "stop")), size: 28 })
+          : (window.renderHbCoverGlyphSvg ? window.renderHbCoverGlyphSvg(dev) : "");
         tile.innerHTML = `
-          <div class="ha-lt-title ha-lt-title-top" title="${nm}">${nm}</div>
+          <div class="ha-lt-title ha-lt-title-top" title="${nm}" style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${nm}</span>
+            <button type="button" class="w57-cov-chip js-hb-cov-type-btn" data-cover-type-pill="1" style="min-height:24px;padding:1px 7px;font-size:9.5px;border-radius:999px;border:1px solid rgba(37,99,235,.34);background:rgba(219,234,254,.82);color:#1d4ed8;font-weight:800;cursor:pointer;flex-shrink:0;">🪟 ${subChipLbl} ▾</button>
+          </div>
           <div class="ha-lt-hdr">
             <div class="ha-lt-title-wrap"><span class="ha-telem-txt js-sd-stat">${stat}</span></div>
             <div class="ha-lt-acts" style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
-              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="cover" aria-label="${isZhSd ? "窗帘位置与百叶角度" : "Cover position & tilt"}">▲▼</button>
-              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${dev.position > 0 ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:${dev.position > 0 ? "radial-gradient(circle at 34% 26%,#dbeafe,#2563eb 65%,#1e3a8a)" : "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)"};color:${dev.position > 0 ? "#ffffff" : "#334155"};">
+              <button type="button" class="hb-tune-btn lg-pill lg-dom-trig js-sd-sheet" data-dev-inspector="cover" aria-label="${isZhSd ? "窗帘详情与类型" : "Cover settings & type"}">⚙️</button>
+              <button type="button" class="ha-pwr-pill bulb-orb js-sd-toggle ${dev.position > 0 ? "is-on" : ""}" aria-label="${nm}" style="--orb-bg:rgba(219,234,254,.92);color:#1d4ed8;padding:0;overflow:hidden;">
                 ${coverSvg}
               </button>
             </div>
           </div>
           <div class="lg-sd-quick-row lg-sd-quick-3">
-            <button type="button" class="lg-sd-pill ${dev.position >= 95 ? "active" : ""}" data-cov-act="open">${isZhSd ? "开" : "Open"}</button>
-            <button type="button" class="lg-sd-pill" data-cov-act="stop">${isZhSd ? "停" : "Stop"}</button>
-            <button type="button" class="lg-sd-pill ${dev.position <= 5 ? "active" : ""}" data-cov-act="close">${isZhSd ? "关" : "Close"}</button>
+            <button type="button" class="lg-sd-pill ${dev.position >= 95 ? "active" : ""}" data-cov-act="open">${isZhSd ? "▲ 开" : "▲ Up"}</button>
+            <button type="button" class="lg-sd-pill ${dev.state === "stopped" ? "active" : ""}" data-cov-act="stop">${isZhSd ? "■ 停" : "■ Stop"}</button>
+            <button type="button" class="lg-sd-pill ${dev.position <= 5 ? "active" : ""}" data-cov-act="close">${isZhSd ? "▼ 关" : "▼ Down"}</button>
           </div>
-          <div class="lg-mob-scrub-bar" style="display:block;" aria-hidden="true"><div class="lg-mob-scrub-fill js-sd-scrub-fill" style="width:${dev.position}%;background:linear-gradient(90deg,#60a5fa,#1d4ed8);"></div></div>`;
-        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.position = dev.position > 0 ? 0 : 100; window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); notify(); };
-        tile.querySelectorAll("[data-cov-act]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const a = b.getAttribute("data-cov-act"); if (a === "open") dev.position = 100; else if (a === "close") dev.position = 0; else dev.state = "stopped"; window.hbDispatchSmartDevice(dev, a, { position: dev.position }); notify(); }; });
+          ${!isUpDown ? `<div class="lg-mob-scrub-bar" style="display:block;" aria-hidden="true"><div class="lg-mob-scrub-fill js-sd-scrub-fill" style="width:${dev.position}%;background:linear-gradient(90deg,#60a5fa,#1d4ed8);"></div></div>` : ""}`;
+        const hbTypeBtn = tile.querySelector(".js-hb-cov-type-btn");
+        if (hbTypeBtn) {
+          hbTypeBtn.onclick = (e) => {
+            e.stopPropagation();
+            if (S_cov && typeof S_cov.openBlindTypePickerSheet === "function") {
+              const allCovs = (window.__HB_SMART_DEVS || []).filter((x) => x && x.kind === "cover");
+              S_cov.openBlindTypePickerSheet({ device: dev, allCovers: allCovs, platform: "hb", isZh: isZhSd, onSaved: () => notify() });
+            }
+          };
+        }
+        tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.position = dev.position > 0 ? 0 : 100; dev.state = dev.position > 0 ? "open" : "closed"; window.hbDispatchSmartDevice(dev, isUpDown ? (dev.position > 0 ? "open" : "close") : "position", { position: dev.position }); notify(); };
+        tile.querySelectorAll("[data-cov-act]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const a = b.getAttribute("data-cov-act"); if (a === "open") { dev.position = 100; dev.state = "open"; } else if (a === "close") { dev.position = 0; dev.state = "closed"; } else dev.state = "stopped"; window.hbDispatchSmartDevice(dev, a, { position: dev.position }); notify(); }; });
         tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
-        bindContinuousScrub(() => dev.position, (v) => { dev.position = v; window.hbDispatchSmartDevice(dev, "position", { position: v }); });
+        if (!isUpDown) bindContinuousScrub(() => dev.position, (v) => { dev.position = v; window.hbDispatchSmartDevice(dev, "position", { position: v }); });
       } else if (dev.kind === "climate") {
         const isCool = dev.mode === "cool", isHeat = dev.mode === "heat", isOff = dev.mode === "off";
         const orbBg = isCool ? "radial-gradient(circle at 34% 26%,#e0f2fe,#0ea5e9 62%,#0369a1)" : isHeat ? "radial-gradient(circle at 34% 26%,#fef3c7,#f59e0b 62%,#b45309)" : isOff ? "radial-gradient(circle at 34% 26%,#e2e8f0,#94a3b8)" : "radial-gradient(circle at 34% 26%,#d1fae5,#10b981 62%,#047857)";
@@ -6535,6 +6565,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         const sdTitle = document.getElementById("hbOvSmartDevsTitle");
         if (sdTitle) sdTitle.textContent = isZhSd ? "⚡ 智能家居设备（风扇 · 窗帘 · 空调 · 音箱 · 门锁 · 插座）" : "⚡ SMART HOME DEVICES (FAN · COVER · CLIMATE · MEDIA · LOCK)";
         const hbCurSd = (window.mlrsCurateSmartDevices) ? window.mlrsCurateSmartDevices(hbSmartStore, { includeLights: true, excludeMiboxerLights: true }) : { curated: hbSmartStore, others: [] };
+        window.__HB_SMART_DEVS = (hbCurSd && hbCurSd.curated) ? hbCurSd.curated : hbSmartStore;
         sdGrid.innerHTML = "";
         hbCurSd.curated.forEach((dev) => {
           sdGrid.appendChild(window.buildHbSmartDeviceTile(dev, () => window.renderHbOverviewCards()));
@@ -7038,6 +7069,7 @@ window.addEventListener('DOMContentLoaded', initUi);
   });
 
   window.addEventListener("mlrs-lang-changed", () => setTimeout(() => window.renderHbOverviewCards(), 40));
+  window.addEventListener("mlrs-device-profiles-changed", () => setTimeout(() => { if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); }, 30));
   document.addEventListener("click", (e) => {
     if (e.target && (e.target.textContent === "EN" || (e.target.textContent || "").includes("中文"))) {
       setTimeout(() => window.renderHbOverviewCards(), 60);
@@ -7568,12 +7600,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w56_56998739ce';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w57_9fb135ec5e';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w56_56998739ce';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w57_9fb135ec5e';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7750,7 +7782,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w56_56998739ce';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w57_9fb135ec5e';
       }
     }
     ensureVrmDock();
@@ -9546,13 +9578,28 @@ const setHueSatNow = function(h, s, commit) {
           <button type="button" class="hb-sheet-scene js-fan-dir" data-sheet-dir="1">↻ ${zh ? "转向" : "Direction"}: ${dev.direction}</button>
         </div>`;
     } else if (dev.kind === "cover") {
+      const S_hbC = window.MiLightRemoteStudio;
+      const cpHb = (S_hbC && typeof S_hbC.mlrsResolveCoverProfile === "function")
+        ? S_hbC.mlrsResolveCoverProfile(dev)
+        : { subtype: (dev.coverSubtype === "venetian_blind" ? "venetian" : (dev.coverSubtype === "curtain" ? "curtain" : "roller")), controlMode: dev.coverControlMode || "position" };
+      const isHbUpDown = cpHb.controlMode === "up_stop_down";
+      const isHbVen = cpHb.subtype === "venetian";
+      const subLblHb = (S_hbC && typeof S_hbC.mlrsCoverProfileLabel === "function") ? S_hbC.mlrsCoverProfileLabel(cpHb, zh, false) : (isHbVen ? "Venetian Blind" : (cpHb.subtype === "curtain" ? "Curtain" : (isHbUpDown ? "Roller (Up/Stop/Down)" : "Roller (0–100%)")));
+      const glyphHb = (S_hbC && typeof S_hbC.mlrsRenderAnimatedCoverSvg === "function")
+        ? S_hbC.mlrsRenderAnimatedCoverSvg({ subtype: cpHb.subtype, controlMode: cpHb.controlMode, openPct: dev.position, action: dev.state === "stopped" ? "stop" : (dev.position >= 95 ? "open" : (dev.position <= 5 ? "close" : "stop")), size: 32 })
+        : "";
       bodyHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:14px;background:rgba(37,99,235,0.08);margin-bottom:10px;flex-wrap:wrap;">
+          <span class="js-cov-glyph" style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:rgba(219,234,254,0.85);overflow:hidden;">${glyphHb}</span>
+          <span style="flex:1;min-width:110px;font-size:12px;font-weight:800;">${subLblHb}</span>
+          <button type="button" class="hb-sheet-scene js-hb-cov-sh-type" data-cover-type-pill="1" style="min-height:32px;padding:0 10px;font-size:11px;">🪟 ${zh ? "更改类型" : "Change Type"} ▾</button>
+        </div>
         <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
           <button type="button" class="hb-sheet-scene" data-c-act="open">▲ ${zh ? "全开" : "Open"}</button>
           <button type="button" class="hb-sheet-scene" data-c-act="stop">■ ${zh ? "停止" : "Stop"}</button>
           <button type="button" class="hb-sheet-scene" data-c-act="close">▼ ${zh ? "全关" : "Close"}</button>
         </div>
-        <div class="hb-sheet-ctrl">
+        ${!isHbUpDown ? `<div class="hb-sheet-ctrl">
           <div class="hb-sheet-row-lbl"><span>${zh ? "窗帘开合位置" : "Cover Position"}</span><strong class="js-cov-pos">${dev.position}%</strong></div>
           <input type="range" class="hb-sheet-range js-cov-pos-in" data-sheet-pos="1" min="0" max="100" value="${dev.position}" />
           <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);">
@@ -9560,11 +9607,11 @@ const setHueSatNow = function(h, s, commit) {
             <button type="button" class="hb-sheet-scene" data-c-pre="50">${zh ? "半开 50%" : "Half 50%"}</button>
             <button type="button" class="hb-sheet-scene" data-c-pre="100">${zh ? "全开 100%" : "Open 100%"}</button>
           </div>
-        </div>
-        <div class="hb-sheet-ctrl">
+        </div>` : `<div style="padding:8px 12px;border-radius:12px;background:rgba(148,163,184,0.12);font-size:11.5px;color:#334155;font-weight:600;margin-bottom:8px;">${zh ? "当前配置为升降停控制（无精确百分比滑块）。" : "Configured for Up / Stop / Down transport controls (no % position slider)."}</div>`}
+        ${isHbVen ? `<div class="hb-sheet-ctrl">
           <div class="hb-sheet-row-lbl"><span>${zh ? "百叶翻转角度" : "Slat Tilt"}</span><strong class="js-cov-tilt">${dev.tilt || 0}%</strong></div>
           <input type="range" class="hb-sheet-range js-cov-tilt-in" data-sheet-tilt="1" min="0" max="100" value="${dev.tilt || 0}" />
-        </div>`;
+        </div>` : ""}`;
     } else if (dev.kind === "climate") {
       bodyHtml = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;padding:8px 12px;border-radius:14px;background:rgba(37,99,235,0.08);">
@@ -9626,10 +9673,27 @@ const setHueSatNow = function(h, s, commit) {
     if (fOsc) fOsc.onclick = function() { dev.oscillate = !dev.oscillate; fOsc.classList.toggle("active", dev.oscillate); fOsc.textContent = `⇄ ${zh ? "左右摇头" : "Oscillate"}: ${dev.oscillate ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "oscillate", { oscillate: dev.oscillate }); };
     const fDir = backdrop.querySelector(".js-fan-dir");
     if (fDir) fDir.onclick = function() { dev.direction = dev.direction === "forward" ? "reverse" : "forward"; fDir.textContent = `↻ ${zh ? "转向" : "Direction"}: ${dev.direction}`; window.hbDispatchSmartDevice(dev, "direction", { direction: dev.direction }); };
+    const syncHbCovGlyph = function() {
+      const g = backdrop.querySelector(".js-cov-glyph");
+      const S_g = window.MiLightRemoteStudio;
+      if (g && S_g && typeof S_g.mlrsResolveCoverProfile === "function" && typeof S_g.mlrsRenderAnimatedCoverSvg === "function") {
+        const cpG = S_g.mlrsResolveCoverProfile(dev);
+        g.innerHTML = S_g.mlrsRenderAnimatedCoverSvg({ subtype: cpG.subtype, controlMode: cpG.controlMode, openPct: dev.position, action: dev.state === "stopped" ? "stop" : (dev.position >= 95 ? "open" : (dev.position <= 5 ? "close" : "stop")), size: 32 });
+      }
+    };
+    const hbShType = backdrop.querySelector(".js-hb-cov-sh-type");
+    if (hbShType) hbShType.onclick = function() {
+      const S_t = window.MiLightRemoteStudio;
+      if (S_t && typeof S_t.openBlindTypePickerSheet === "function") {
+        const allCovs = (window.__HB_SMART_DEVS || []).filter(function(x){ return x && x.kind === "cover"; });
+        S_t.openBlindTypePickerSheet({ device: dev, allCovers: allCovs, platform: "hb", isZh: zh, onSaved: function() { backdrop.remove(); window.openHbSmartDeviceSheet(dev, onDone); } });
+      }
+    };
     const cPos = backdrop.querySelector(".js-cov-pos-in");
-    if (cPos) cPos.oninput = function(e) { dev.position = Number(e.target.value); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); };
-    backdrop.querySelectorAll("[data-c-act]").forEach(function(b) { b.onclick = function() { const a = b.getAttribute("data-c-act"); if (a === "open") dev.position = 100; else if (a === "close") dev.position = 0; if (cPos) cPos.value = String(dev.position); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; }; });
-    backdrop.querySelectorAll("[data-c-pre]").forEach(function(b) { b.onclick = function() { dev.position = Number(b.getAttribute("data-c-pre")); if (cPos) cPos.value = String(dev.position); backdrop.querySelector(".js-cov-pos").textContent = dev.position + "%"; }; });
+    const cPosLbl = backdrop.querySelector(".js-cov-pos");
+    if (cPos) cPos.oninput = function(e) { dev.position = Number(e.target.value); if (cPosLbl) cPosLbl.textContent = dev.position + "%"; syncHbCovGlyph(); window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); };
+    backdrop.querySelectorAll("[data-c-act]").forEach(function(b) { b.onclick = function() { const a = b.getAttribute("data-c-act"); if (a === "open") { dev.position = 100; dev.state = "open"; } else if (a === "close") { dev.position = 0; dev.state = "closed"; } else dev.state = "stopped"; if (cPos) cPos.value = String(dev.position); if (cPosLbl) cPosLbl.textContent = dev.position + "%"; syncHbCovGlyph(); window.hbDispatchSmartDevice(dev, a, { position: dev.position }); }; });
+    backdrop.querySelectorAll("[data-c-pre]").forEach(function(b) { b.onclick = function() { dev.position = Number(b.getAttribute("data-c-pre")); if (cPos) cPos.value = String(dev.position); if (cPosLbl) cPosLbl.textContent = dev.position + "%"; syncHbCovGlyph(); window.hbDispatchSmartDevice(dev, "position", { position: dev.position }); }; });
     const cTilt = backdrop.querySelector(".js-cov-tilt-in");
     if (cTilt) cTilt.oninput = function(e) { dev.tilt = Number(e.target.value); backdrop.querySelector(".js-cov-tilt").textContent = dev.tilt + "%"; window.hbDispatchSmartDevice(dev, "tilt", { tilt: dev.tilt }); };
     const acIn = backdrop.querySelector(".js-ac-in");

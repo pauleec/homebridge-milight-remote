@@ -137,12 +137,54 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
     });
     this.onRequest('/studio-meta', async (payload) => {
       const hubUrl = String(this._readPlatformConfig().hubUrl || 'http://milight-hub.local').replace(/\/+$/, '');
+      const dpFile = path.join(this.homebridgeStoragePath || __dirname, 'mlrs_device_profiles.json');
+      const loadDp = () => {
+        try {
+          if (fs.existsSync(dpFile)) {
+            const parsed = JSON.parse(fs.readFileSync(dpFile, 'utf8'));
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+          }
+        } catch (_) {}
+        return {};
+      };
+      const saveDp = (patch) => {
+        const cur = loadDp();
+        if (patch && typeof patch === 'object') {
+          for (const [k, v] of Object.entries(patch)) {
+            const sk = String(k || '').trim().toLowerCase();
+            if (!sk) continue;
+            if (v === null) delete cur[sk];
+            else if (v && typeof v === 'object') cur[sk] = v;
+          }
+        }
+        try {
+          fs.writeFileSync(dpFile + '.tmp', JSON.stringify(cur, null, 2), 'utf8');
+          fs.renameSync(dpFile + '.tmp', dpFile);
+        } catch (_) {}
+        return cur;
+      };
+      if (payload && payload.deviceProfiles && typeof payload.deviceProfiles === 'object') {
+        const saved = saveDp(payload.deviceProfiles);
+        if (!payload.hex_id && !payload.device_id && !payload._house_org) {
+          return { success: true, deviceProfiles: saved };
+        }
+      }
       try {
         if (payload && (payload.hex_id || payload.device_id)) {
-          return await this._httpPostJson(`${hubUrl}/api/remotes/studio_meta`, payload);
+          const hubBody = Object.assign({}, payload);
+          delete hubBody.deviceProfiles;
+          return await this._httpPostJson(`${hubUrl}/api/remotes/studio_meta`, hubBody);
         }
-        return await this._httpGetJson(`${hubUrl}/api/remotes/studio_meta`);
-      } catch (e) { return { error: e.message }; }
+        const meta = await this._httpGetJson(`${hubUrl}/api/remotes/studio_meta`);
+        const dp = loadDp();
+        if (meta && typeof meta === 'object') {
+          meta.deviceProfiles = dp;
+          return meta;
+        }
+        return { deviceProfiles: dp };
+      } catch (e) {
+        return { deviceProfiles: loadDp(), error: e.message };
+      }
     });
     this.onRequest('/custom-models', async () => {
       const hubUrl = String(this._readPlatformConfig().hubUrl || 'http://milight-hub.local').replace(/\/+$/, '');
