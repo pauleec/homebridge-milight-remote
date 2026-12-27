@@ -2233,8 +2233,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w55_3_ec61c48ae4"></script>
-<script src="./remote_studio.js?v=w55_3_7c485ec98a"></script>
+<script src="./miboxer_catalog.js?v=w56_571120de2d"></script>
+<script src="./remote_studio.js?v=w56_56998739ce"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -7568,12 +7568,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_3_7c485ec98a';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w56_56998739ce';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_3_7c485ec98a';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w56_56998739ce';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7750,7 +7750,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w55_3_7c485ec98a';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w56_56998739ce';
       }
     }
     ensureVrmDock();
@@ -8836,8 +8836,8 @@ window.addEventListener('DOMContentLoaded', initUi);
   }
   @media (max-width: 767px) {
     body { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important; }
-    #miboxerLinkedBar .mbx-primary-seg,
-    #miboxerLinkedBar #hbTopGuideBtn { display: none !important; }
+    #miboxerLinkedBar .mbx-primary-seg { display: none !important; }
+    #miboxerLinkedBar #hbTopGuideBtn { display: inline-flex !important; height: 34px !important; min-height: 34px !important; padding: 0 9px !important; font-size: 12px !important; gap: 4px !important; flex-shrink: 0 !important; align-items: center !important; white-space: nowrap !important; }
     #miboxerLinkedBar {
       flex-wrap: nowrap !important;
       padding: 6px 10px !important;
@@ -10090,9 +10090,9 @@ const setHueSatNow = function(h, s, commit) {
       flex: 0 0 auto !important; min-width: 0 !important;
     }
     html body #miboxerLinkedBar .hb-studio-tier-pill,
-    html body #miboxerLinkedBar #hbTopGuideBtn,
     html body #miboxerLinkedBar #btnToggleWidth,
     html body #miboxerLinkedBar #hbHubTelemStrip { display: none !important; }
+    html body #miboxerLinkedBar #hbTopGuideBtn { display: inline-flex !important; height: 34px !important; min-height: 34px !important; padding: 0 8px !important; font-size: 11.5px !important; gap: 4px !important; flex-shrink: 0 !important; align-items: center !important; white-space: nowrap !important; margin-right: 0 !important; }
     html body #miboxerLinkedBar .hb-mbx-logo-capsule {
       height: 34px !important; min-height: 34px !important; padding: 0 9px !important;
       border-radius: 999px !important; display: inline-flex !important; align-items: center !important;
