@@ -2234,8 +2234,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w58_b914db5847"></script>
-<script src="./remote_studio.js?v=w58_bde8e363ac"></script>
+<script src="./miboxer_catalog.js?v=w58_1_b914db5847"></script>
+<script src="./remote_studio.js?v=w58_1_be657c1484"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -5781,17 +5781,30 @@ window.addEventListener('DOMContentLoaded', initUi);
       const isZhSd = (typeof isHbZhNow === "function") ? isHbZhNow() : false;
       const notify = () => { if (typeof onChanged === "function") onChanged(); else if (typeof window.renderHbOverviewCards === "function") window.renderHbOverviewCards(); };
       const tile = document.createElement("div");
-      const active = dev.kind === "fan" ? dev.isOn
+      const isUnavail = Boolean(dev.isUnavailable) || dev.available === false || /^(unavailable|unknown)$/i.test(String(dev.state || ""));
+      const active = !isUnavail && (dev.kind === "fan" ? dev.isOn
         : dev.kind === "cover" ? dev.position > 0
         : dev.kind === "climate" ? dev.mode !== "off"
         : dev.kind === "media" ? dev.playing
-        : dev.kind === "switch" ? dev.isOn
-        : !dev.locked;
-      tile.className = "ha-lt-card lg-smart-card" + (active ? " is-on" : "") + " dev-kind-" + dev.kind + (dev.kind === "climate" ? (" dev-mode-" + dev.mode) : "");
+        : (dev.kind === "switch" || dev.kind === "light") ? dev.isOn
+        : !dev.locked);
+      tile.className = "ha-lt-card lg-smart-card" + (active ? " is-on" : "") + (isUnavail ? " is-unavailable" : "") + " dev-kind-" + dev.kind + (dev.kind === "climate" ? (" dev-mode-" + dev.mode) : "");
       tile.setAttribute("data-smart-dev-tile", "1");
       tile.setAttribute("data-dev-kind", dev.kind);
       tile.setAttribute("data-dev-id", dev.id);
-      const nm = isZhSd ? (dev.nameZh || dev.name) : dev.name;
+      if (isUnavail) tile.setAttribute("data-dev-unavailable", "1");
+      const _escHb = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const nm = _escHb(isZhSd ? (dev.nameZh || dev.name) : dev.name);
+      if (isUnavail) {
+        tile.innerHTML = `
+          <div class="ha-lt-title ha-lt-title-top" data-dev-title="1" title="${nm}">${nm}</div>
+          <div class="ha-lt-hdr">
+            <div class="ha-lt-title-wrap" style="min-width:0;max-width:100%;display:flex;flex-direction:column;gap:2px;"><span class="ha-telem-txt js-sd-stat" style="color:#b45309;font-weight:800;white-space:normal;line-height:1.2;">${isZhSd ? "⚠️ 离线" : "⚠️ Offline"}</span><span style="font-size:10.5px;color:#92400e;opacity:0.88;white-space:normal;line-height:1.25;">${isZhSd ? "检查电源 / Wi-Fi" : "Check power / Wi-Fi"}</span></div>
+            <div class="ha-lt-acts"><button type="button" class="ha-pwr-pill bulb-orb" style="opacity:0.65;">⚠️</button></div>
+          </div>`;
+        tile.onclick = (e) => { e.stopPropagation(); if (typeof window.showHbToast === "function") window.showHbToast(`⚠️ ${dev.name || dev.id}: ${isZhSd ? "设备当前离线" : "Device is offline"}`); else console.warn("[MiLightStudio] Offline device:", dev.id); };
+        return tile;
+      }
       const S_cap = window.MiLightRemoteStudio;
       const cap = (S_cap && typeof S_cap.mlrsIntrospectDeviceCapabilities === "function") ? S_cap.mlrsIntrospectDeviceCapabilities(dev) : null;
 
@@ -5833,8 +5846,8 @@ window.addEventListener('DOMContentLoaded', initUi);
         const fCap = cap ? cap.fan : { mode: dev.isBinaryFanSwitch ? "binary" : "variable_pct", isBinarySwitch: Boolean(dev.isBinaryFanSwitch), canOscillate: true, canDirection: true, speedCount: 0, speedButtons: [], modePresets: [] };
         const fMode = fCap.mode;
         const isBinFan = fMode === "binary";
-        const curSpdVal = (fMode === "preset_speeds" || fMode === "stepped_speeds") ? fCap.resolveCurrentSpeed(dev) : dev.speed;
-        const dur = dev.isOn ? (isBinFan ? "0.95s" : Math.max(0.35, 2.2 - ((fMode === "preset_speeds" || fMode === "stepped_speeds" ? (curSpdVal / Math.max(1, fCap.speedCount)) : (dev.speed / 100)) * 1.75)).toFixed(2) + "s") : "0s";
+        const curSpdVal = (fMode === "preset_speeds" || fMode === "stepped_speeds" || fMode === "sibling_speeds") ? fCap.resolveCurrentSpeed(dev) : dev.speed;
+        const dur = dev.isOn ? (isBinFan ? "0.95s" : Math.max(0.35, 2.2 - ((fMode === "preset_speeds" || fMode === "stepped_speeds" || fMode === "sibling_speeds" ? (curSpdVal / Math.max(1, fCap.speedCount)) : (dev.speed / 100)) * 1.75)).toFixed(2) + "s") : "0s";
         const stat = (S_cap && typeof S_cap.mlrsFormatFanSpeedStatus === "function")
           ? S_cap.mlrsFormatFanSpeedStatus(dev, cap, isZhSd)
           : (isBinFan ? (dev.isOn ? (isZhSd ? "风扇开关 · 已开" : "Fan Switch · ON") : (isZhSd ? "风扇开关 · 已关" : "Fan Switch · OFF")) : (dev.isOn ? `${isZhSd ? "运转" : "Spinning"} · ${dev.speed}%` : (isZhSd ? "已关" : "OFF")));
@@ -5843,7 +5856,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         let fanBodyHtml = "";
         if (isBinFan) {
           fanBodyHtml = `<div class="lg-sd-quick-row"><button type="button" class="lg-sd-pill ${dev.isOn ? "active" : ""}" data-bin-fan-tog="1">${dev.isOn ? (isZhSd ? "关闭风扇" : "Turn Off") : (isZhSd ? "开启风扇" : "Turn On")}</button></div>`;
-        } else if (fMode === "preset_speeds" || fMode === "stepped_speeds") {
+        } else if (fMode === "preset_speeds" || fMode === "stepped_speeds" || fMode === "sibling_speeds") {
           const nSpd = fCap.speedCount || fCap.speedButtons.length || 6;
           const activeIdx = dev.isOn ? Number(curSpdVal || 0) : 0;
           fanBodyHtml = `<div class="lg-sd-quick-row" data-fan-mode="${fMode}" style="display:grid;grid-template-columns:repeat(${nSpd},minmax(0,1fr));gap:3px;">
@@ -5886,7 +5899,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         tile.querySelector(".js-sd-toggle").onclick = fireHbFanToggle;
         const binHbFanBtn = tile.querySelector("[data-bin-fan-tog]");
         if (binHbFanBtn) binHbFanBtn.onclick = fireHbFanToggle;
-        tile.querySelectorAll("[data-fan-idx]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const idx = Number(b.getAttribute("data-fan-idx")); dev.isOn = idx > 0; dev.speedIndex = idx; if (fMode === "preset_speeds" && fCap.speedPresets[idx - 1]) { dev.preset_mode = fCap.speedPresets[idx - 1]; dev.presetMode = dev.preset_mode; window.hbDispatchSmartDevice(dev, "preset", { preset_mode: dev.preset_mode }); } else { dev.speed = fCap.speedIndexToPct(idx); dev.percentage = dev.speed; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); } notify(); }; });
+        tile.querySelectorAll("[data-fan-idx]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const idx = Number(b.getAttribute("data-fan-idx")); dev.isOn = idx > 0; dev.speedIndex = idx; if (idx <= 0) { window.hbDispatchSmartDevice(dev, "toggle", { isOn: false }); } else if (fMode === "sibling_speeds" && fCap.speedOptions[idx - 1] !== undefined) { dev.current_speed_value = fCap.speedOptions[idx - 1]; window.hbDispatchSmartDevice(dev, "speed", { option: dev.current_speed_value, speed_entity_id: fCap.speedEntityId }); } else if (fMode === "preset_speeds" && fCap.speedPresets[idx - 1]) { dev.preset_mode = fCap.speedPresets[idx - 1]; dev.presetMode = dev.preset_mode; window.hbDispatchSmartDevice(dev, "preset", { preset_mode: dev.preset_mode }); } else { dev.speed = fCap.speedIndexToPct(idx); dev.percentage = dev.speed; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); } notify(); }; });
         tile.querySelectorAll("[data-fan-preset]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const pm = b.getAttribute("data-fan-preset"); dev.isOn = true; dev.preset_mode = pm; dev.presetMode = pm; window.hbDispatchSmartDevice(dev, "preset", { preset_mode: pm }); notify(); }; });
         tile.querySelectorAll("[data-fan-spd]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); dev.isOn = true; dev.speed = Number(b.getAttribute("data-fan-spd")); window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); notify(); }; });
         const hbFanSh = tile.querySelector(".js-sd-sheet");
@@ -7675,12 +7688,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_bde8e363ac';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_be657c1484';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_bde8e363ac';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_be657c1484';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7857,7 +7870,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_bde8e363ac';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_be657c1484';
       }
     }
     ensureVrmDock();
@@ -9652,10 +9665,10 @@ const setHueSatNow = function(h, s, commit) {
     if (dev.kind === "fan") {
       const fCap = cap ? cap.fan : { mode: "variable_pct", canOscillate: true, canDirection: true, speedCount: 0, speedButtons: [], modePresets: [] };
       const fMode = fCap.mode;
-      const curSpdVal = (fMode === "preset_speeds" || fMode === "stepped_speeds") ? fCap.resolveCurrentSpeed(dev) : dev.speed;
+      const curSpdVal = (fMode === "preset_speeds" || fMode === "stepped_speeds" || fMode === "sibling_speeds") ? fCap.resolveCurrentSpeed(dev) : dev.speed;
       const statLbl = (S_hsh && typeof S_hsh.mlrsFormatFanSpeedStatus === "function") ? S_hsh.mlrsFormatFanSpeedStatus(dev, cap, zh) : (dev.speed + "%");
       let fMain = "";
-      if (fMode === "preset_speeds" || fMode === "stepped_speeds") {
+      if (fMode === "preset_speeds" || fMode === "stepped_speeds" || fMode === "sibling_speeds") {
         fMain = `<div class="hb-sheet-ctrl">
           <div class="hb-sheet-row-lbl"><span>${zh ? "风扇档位" : "Fan Speed"}</span><strong class="js-sd-val">${statLbl}</strong></div>
           <div class="hb-sheet-scenes" style="display:grid;grid-template-columns:repeat(${Math.min(6, Math.max(2, fCap.speedButtons.length))},minmax(0,1fr));gap:5px;">
@@ -9785,7 +9798,7 @@ const setHueSatNow = function(h, s, commit) {
     const fIn = backdrop.querySelector(".js-fan-in");
     if (fIn) fIn.oninput = function(e) { dev.speed = Number(e.target.value); dev.isOn = dev.speed > 0; backdrop.querySelector(".js-sd-val").textContent = dev.speed + "%"; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); };
     backdrop.querySelectorAll("[data-f-pre]").forEach(function(b) { b.onclick = function() { dev.speed = Number(b.getAttribute("data-f-pre")); dev.isOn = true; if (fIn) fIn.value = String(dev.speed); backdrop.querySelector(".js-sd-val").textContent = dev.speed + "%"; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); }; });
-    backdrop.querySelectorAll("[data-f-idx]").forEach(function(b) { b.onclick = function() { const idx = Number(b.getAttribute("data-f-idx")); const fc = cap ? cap.fan : null; dev.isOn = idx > 0; dev.speedIndex = idx; if (fc && fc.mode === "preset_speeds" && fc.speedPresets[idx - 1]) { dev.preset_mode = fc.speedPresets[idx - 1]; dev.presetMode = dev.preset_mode; window.hbDispatchSmartDevice(dev, "preset", { preset_mode: dev.preset_mode }); } else if (fc) { dev.speed = fc.speedIndexToPct(idx); dev.percentage = dev.speed; window.hbDispatchSmartDevice(dev, idx > 0 ? "speed" : "toggle", idx > 0 ? { speed: dev.speed } : { isOn: false }); } backdrop.querySelectorAll("[data-f-idx]").forEach(function(x){ x.classList.toggle("active", idx > 0 && x === b); }); const v = backdrop.querySelector(".js-sd-val"); if (v && S_hsh && typeof S_hsh.mlrsFormatFanSpeedStatus === "function") v.textContent = S_hsh.mlrsFormatFanSpeedStatus(dev, cap, zh); }; });
+    backdrop.querySelectorAll("[data-f-idx]").forEach(function(b) { b.onclick = function() { const idx = Number(b.getAttribute("data-f-idx")); const fc = cap ? cap.fan : null; dev.isOn = idx > 0; dev.speedIndex = idx; if (idx <= 0) { window.hbDispatchSmartDevice(dev, "toggle", { isOn: false }); } else if (fc && fc.mode === "sibling_speeds" && fc.speedOptions[idx - 1] !== undefined) { dev.current_speed_value = fc.speedOptions[idx - 1]; window.hbDispatchSmartDevice(dev, "speed", { option: dev.current_speed_value, speed_entity_id: fc.speedEntityId }); } else if (fc && fc.mode === "preset_speeds" && fc.speedPresets[idx - 1]) { dev.preset_mode = fc.speedPresets[idx - 1]; dev.presetMode = dev.preset_mode; window.hbDispatchSmartDevice(dev, "preset", { preset_mode: dev.preset_mode }); } else if (fc) { dev.speed = fc.speedIndexToPct(idx); dev.percentage = dev.speed; window.hbDispatchSmartDevice(dev, "speed", { speed: dev.speed }); } backdrop.querySelectorAll("[data-f-idx]").forEach(function(x){ x.classList.toggle("active", idx > 0 && x === b); }); const v = backdrop.querySelector(".js-sd-val"); if (v && S_hsh && typeof S_hsh.mlrsFormatFanSpeedStatus === "function") v.textContent = S_hsh.mlrsFormatFanSpeedStatus(dev, cap, zh); }; });
     backdrop.querySelectorAll("[data-f-preset]").forEach(function(b) { b.onclick = function() { const pm = b.getAttribute("data-f-preset"); dev.isOn = true; dev.preset_mode = pm; dev.presetMode = pm; backdrop.querySelectorAll("[data-f-preset]").forEach(function(x){ x.classList.toggle("active", x === b); }); window.hbDispatchSmartDevice(dev, "preset", { preset_mode: pm }); }; });
     const fOsc = backdrop.querySelector(".js-fan-osc");
     if (fOsc) fOsc.onclick = function() { dev.oscillate = !dev.oscillate; fOsc.classList.toggle("active", dev.oscillate); fOsc.textContent = `⇄ ${zh ? "左右摇头" : "Oscillate"}: ${dev.oscillate ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "oscillate", { oscillate: dev.oscillate }); };
