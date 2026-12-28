@@ -18476,6 +18476,203 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
     </div>`;
   }
 
+  function _mlrsMediaArtFallbackSvg(isTv, size) {
+    const px = Math.max(20, Math.min(128, Number(size) || 32));
+    if (isTv) {
+      return `<svg viewBox="0 0 32 32" width="${px}" height="${px}" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="rgba(2,132,199,0.18)"/><rect x="6" y="8" width="20" height="13" rx="2.5" stroke="#0284c7" stroke-width="2" fill="rgba(56,189,248,0.16)"/><path d="M12 24h8M16 21v3" stroke="#0284c7" stroke-width="2" stroke-linecap="round"/></svg>`;
+    }
+    return `<svg viewBox="0 0 32 32" width="${px}" height="${px}" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="rgba(2,132,199,0.16)"/><circle cx="16" cy="16" r="10" stroke="#0284c7" stroke-width="1.8" fill="rgba(14,165,233,0.14)"/><circle cx="16" cy="16" r="3.2" fill="#0284c7"/><circle cx="16" cy="16" r="1.2" fill="#e0f2fe"/><path d="M19.5 10.5l3.5-1.2v5.4" stroke="#0369a1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function _mlrsSanitizeArtUrl(raw, origin) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);/i.test(s)) return s;
+    if (/^https?:\/\//i.test(s)) return s;
+    if (s.startsWith('/') && !s.startsWith('//')) {
+      try {
+        const base = String(origin || (typeof window !== 'undefined' && window.location ? window.location.origin : '')).trim();
+        if (base && /^https?:\/\//i.test(base)) return new URL(s, base).href;
+      } catch (_e) {}
+      return s;
+    }
+    return '';
+  }
+
+  function _mlrsHumanSpeakerName(eid) {
+    const raw = String(eid || '');
+    const obj = raw.includes('.') ? raw.split('.').slice(1).join('.') : raw;
+    return obj.replace(/_+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim() || raw;
+  }
+
+  function mlrsResolveMediaNowPlaying(dev, allStatesMap, opts) {
+    dev = dev || {};
+    opts = opts || {};
+    const zh = Boolean(opts.isZh);
+    const eid = String(dev.entity_id || dev.id || '').trim();
+    const liveSt = (allStatesMap && eid && allStatesMap[eid]) ? allStatesMap[eid] : null;
+    const baseAttrs = (dev.attributes && typeof dev.attributes === 'object') ? dev.attributes : {};
+    const liveAttrs = (liveSt && liveSt.attributes && typeof liveSt.attributes === 'object') ? liveSt.attributes : {};
+    const stateLow = String((liveSt && liveSt.state !== undefined) ? liveSt.state : (dev.state !== undefined ? dev.state : (dev.playing ? 'playing' : 'paused'))).toLowerCase();
+    const gmRaw = Array.isArray(liveAttrs.group_members) ? liveAttrs.group_members : (Array.isArray(baseAttrs.group_members) ? baseAttrs.group_members : (Array.isArray(dev.group_members) ? dev.group_members : []));
+    const groupMembers = gmRaw.map((x) => String(x || '').trim()).filter(Boolean);
+    const coordId = groupMembers.length > 0 ? groupMembers[0] : (dev.group_coordinator || '');
+    const coordSt = (allStatesMap && coordId && coordId !== eid && allStatesMap[coordId]) ? allStatesMap[coordId] : null;
+    const coordAttrs = (coordSt && coordSt.attributes && typeof coordSt.attributes === 'object') ? coordSt.attributes : {};
+
+    const pick = (...vals) => {
+      for (let i = 0; i < vals.length; i++) {
+        const v = vals[i];
+        if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+      }
+      return '';
+    };
+
+    const title = pick(liveAttrs.media_title, dev.media_title, baseAttrs.media_title, dev.track, coordAttrs.media_title);
+    const artist = pick(liveAttrs.media_artist, dev.media_artist, baseAttrs.media_artist, coordAttrs.media_artist);
+    const album = pick(liveAttrs.media_album_name, dev.media_album_name, baseAttrs.media_album_name, coordAttrs.media_album_name);
+    const channel = pick(liveAttrs.media_channel, dev.media_channel, baseAttrs.media_channel, coordAttrs.media_channel);
+    const contentType = pick(liveAttrs.media_content_type, dev.media_content_type, baseAttrs.media_content_type, coordAttrs.media_content_type).toLowerCase();
+    const source = pick(liveAttrs.source, dev.source, dev.media_source, dev.source_active, baseAttrs.source, coordAttrs.source);
+    const rawPic = pick(
+      liveAttrs.entity_picture_local,
+      liveAttrs.entity_picture,
+      dev.entity_picture_local,
+      dev.entity_picture,
+      baseAttrs.entity_picture_local,
+      baseAttrs.entity_picture,
+      coordAttrs.entity_picture_local,
+      coordAttrs.entity_picture
+    );
+    const artUrl = _mlrsSanitizeArtUrl(rawPic, opts.origin);
+    const isPlaying = stateLow === 'playing' || stateLow === 'buffering';
+    const isPaused = stateLow === 'paused';
+    const isIdle = !isPlaying && !isPaused;
+    const isTv = contentType === 'tvshow' || /\b(?:tv|optical|hdmi|arc|spdif|line[\s-]?in)\b/i.test(`${source} ${title} ${channel}`);
+    const hasMetadata = Boolean(title || artist || album || channel || artUrl);
+    const primaryText = title || channel || (source && !isIdle ? source : '') || (isPlaying ? (zh ? '正在播放' : 'Playing') : (isPaused ? (zh ? '已暂停' : 'Paused') : (zh ? '待机' : 'Idle')));
+    let secondaryText = '';
+    if (artist) {
+      secondaryText = artist;
+    } else if (album && album !== primaryText) {
+      secondaryText = album;
+    } else if (source && source !== primaryText) {
+      secondaryText = source;
+    } else if (isTv) {
+      secondaryText = zh ? '电视 / 光纤音频' : 'TV Audio';
+    } else if (isIdle) {
+      secondaryText = zh ? '就绪 · 点击控制' : 'Ready · Tap for controls';
+    } else {
+      secondaryText = isPlaying ? (zh ? '正在播放' : 'Now Playing') : (zh ? '已暂停' : 'Paused');
+    }
+
+    const groupSize = groupMembers.length;
+    const extraRooms = Math.max(0, groupSize - 1);
+    const presetNames = Array.isArray(dev.group_member_names) ? dev.group_member_names : [];
+    const groupMemberNames = groupMembers.map((m, idx) => {
+      const mSt = allStatesMap && allStatesMap[m];
+      if (mSt && mSt.attributes && mSt.attributes.friendly_name) return String(mSt.attributes.friendly_name).trim();
+      if (presetNames[idx]) return String(presetNames[idx]).trim();
+      return _mlrsHumanSpeakerName(m);
+    });
+    const coordinatorName = groupMemberNames[0] || pick(dev.name, _mlrsHumanSpeakerName(coordId || eid));
+    let groupSummary = '';
+    if (extraRooms > 0) {
+      if (isPlaying) {
+        groupSummary = zh
+          ? `正在 ${coordinatorName} + ${extraRooms} 个房间播放`
+          : `Playing on ${coordinatorName} + ${extraRooms} ${extraRooms === 1 ? 'room' : 'rooms'}`;
+      } else {
+        groupSummary = zh
+          ? `已编组：${coordinatorName} + ${extraRooms} 个房间`
+          : `Grouped: ${coordinatorName} + ${extraRooms} ${extraRooms === 1 ? 'room' : 'rooms'}`;
+      }
+    }
+
+    return {
+      stateLow,
+      isPlaying,
+      isPaused,
+      isIdle,
+      isTv,
+      title,
+      artist,
+      album,
+      channel,
+      source,
+      primaryText,
+      secondaryText,
+      artUrl,
+      hasMetadata,
+      groupMembers,
+      groupSize,
+      extraRooms,
+      coordinatorId: coordId,
+      coordinatorName,
+      groupMemberNames,
+      groupSummary
+    };
+  }
+
+  function mlrsBuildMediaNowPlayingPillHtml(info, opts) {
+    info = info || {};
+    opts = opts || {};
+    const zh = Boolean(opts.isZh);
+    const svg36 = _mlrsMediaArtFallbackSvg(Boolean(info.isTv), 36);
+    const imgLock = 'width:36px;height:36px;min-width:36px;max-width:36px;min-height:36px;max-height:36px;flex:0 0 36px;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;';
+    const artHtml = info.artUrl
+      ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" width="36" height="36" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="${imgLock}" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;">${svg36}</span>`
+      : `<span class="mlrs-np-fb" style="display:inline-flex;width:36px;height:36px;flex:0 0 36px;align-items:center;justify-content:center;">${svg36}</span>`;
+    const cls = info.isPlaying ? 'is-playing' : ((info.isIdle && !info.hasMetadata) ? 'is-idle' : 'is-paused');
+    const aria = `${info.primaryText || (zh ? '媒体播放器' : 'Media Player')}${info.secondaryText ? ' — ' + info.secondaryText : ''}${info.extraRooms > 0 ? ' (+' + info.extraRooms + ')' : ''}`;
+    const grpInline = info.extraRooms > 0
+      ? `<span class="mlrs-np-grp-inline" data-np-group-badge="1" title="${_wFxEsc(info.groupSummary || '')}">🔗+${info.extraRooms}</span>`
+      : '';
+    const subParts = [];
+    if (info.secondaryText) subParts.push(_wFxEsc(info.secondaryText));
+    if (grpInline) subParts.push(grpInline);
+    const subHtml = subParts.join(' · ');
+    const eqHtml = info.isPlaying
+      ? `<span class="mlrs-np-eq" data-np-eq="1" aria-hidden="true" style="flex:0 0 12px;width:12px;height:14px;display:inline-flex;align-items:flex-end;justify-content:center;gap:2px;"><i></i><i></i><i></i></span>`
+      : '';
+    return `<button type="button" class="mlrs-np-pill ${cls}" data-now-playing-pill="1" data-np-state="${_wFxEsc(info.stateLow || 'idle')}" aria-label="${_wFxEsc(aria)}" style="display:flex;flex-direction:row;align-items:center;gap:8px;width:100%;max-width:100%;min-width:0;height:46px;min-height:46px;max-height:48px;padding:5px 8px 5px 5px;margin:2px 0 2px;border-radius:12px;overflow:hidden;box-sizing:border-box;text-align:left;position:relative;cursor:pointer;">
+      <span class="mlrs-np-art" data-np-art="1" style="width:36px;height:36px;min-width:36px;max-width:36px;min-height:36px;max-height:36px;flex:0 0 36px;border-radius:8px;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,0.14);">${artHtml}</span>
+      <span class="mlrs-np-meta" style="flex:1 1 0%;min-width:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:1px;text-align:left;">
+        <span class="mlrs-np-title" data-np-title="1" style="font-size:12px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${_wFxEsc(info.primaryText || (zh ? '待机' : 'Idle'))}</span>
+        <span class="mlrs-np-sub" data-np-sub="1" style="font-size:10.5px;font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;">${subHtml}</span>
+      </span>
+      ${eqHtml}
+    </button>`;
+  }
+
+  function mlrsBuildMediaHeroHtml(info, opts) {
+    info = info || {};
+    opts = opts || {};
+    const zh = Boolean(opts.isZh);
+    const svg88 = _mlrsMediaArtFallbackSvg(Boolean(info.isTv), 88);
+    const heroImgLock = 'width:88px;height:88px;min-width:88px;max-width:88px;min-height:88px;max-height:88px;flex:0 0 88px;aspect-ratio:1/1;object-fit:cover;border-radius:14px;display:block;';
+    const artHtml = info.artUrl
+      ? `<img class="mlrs-np-img" src="${_wFxEsc(info.artUrl)}" alt="" width="88" height="88" decoding="async" referrerpolicy="no-referrer" style="${heroImgLock}" onerror="this.style.display='none';var f=this.nextElementSibling;if(f)f.style.display='inline-flex';" /><span class="mlrs-np-fb" style="display:none;width:88px;height:88px;flex:0 0 88px;align-items:center;justify-content:center;">${svg88}</span>`
+      : `<span class="mlrs-np-fb" style="display:inline-flex;width:88px;height:88px;flex:0 0 88px;align-items:center;justify-content:center;">${svg88}</span>`;
+    const albumParts = [];
+    if (info.album && info.album !== info.title) albumParts.push(info.album);
+    if (info.source && info.source !== info.title && info.source !== info.album) albumParts.push(info.source);
+    const albumLine = albumParts.join(' · ');
+    const memberTip = Array.isArray(info.groupMemberNames) && info.groupMemberNames.length > 0 ? info.groupMemberNames.join(', ') : '';
+    const grpHtml = info.extraRooms > 0
+      ? `<div class="mlrs-np-hero-grp" data-hero-group="1" title="${_wFxEsc(memberTip)}">🔗 ${_wFxEsc(info.groupSummary)}</div>`
+      : '';
+    return `<div class="mlrs-np-hero" data-media-hero="1" style="display:flex;flex-direction:row;align-items:center;gap:12px;min-width:0;box-sizing:border-box;">
+      <div class="mlrs-np-hero-art" style="width:88px;height:88px;min-width:88px;max-width:88px;min-height:88px;max-height:88px;flex:0 0 88px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;">${artHtml}</div>
+      <div class="mlrs-np-hero-meta" style="flex:1 1 0%;min-width:0;display:flex;flex-direction:column;gap:3px;">
+        <div class="mlrs-np-hero-title" data-hero-title="1">${_wFxEsc(info.primaryText || (zh ? '待机' : 'Idle'))}</div>
+        ${info.artist ? `<div class="mlrs-np-hero-artist" data-hero-artist="1">${_wFxEsc(info.artist)}</div>` : `<div class="mlrs-np-hero-artist" data-hero-artist="1" style="opacity:.65">${_wFxEsc(info.secondaryText || '')}</div>`}
+        ${albumLine ? `<div class="mlrs-np-hero-album" data-hero-album="1">${_wFxEsc(albumLine)}</div>` : ''}
+        ${grpHtml}
+      </div>
+    </div>`;
+  }
+
   function w26FormatActionSummary(a, zh) {
     if (!a) return '';
     const rk = mlrsResolveSceneDeviceKind(a);
@@ -18756,7 +18953,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const sat = Number(a.sat !== undefined ? a.sat : 90);
       const kelvin = Number(a.colorTemp || 2700);
       body = `
-        ${(cap === 'rgb_cct' || lCapSc.hasEffects) ? `<div class="w27-mode-seg" data-w27-lmode-seg="1" style="flex-wrap:wrap;">
+        ${(cap === 'rgb_cct' || lCapSc.hasEffects) ? `<div class="w27-mode-seg" data-w27-lmode-seg="1" ${cap === 'rgb_cct' && lCapSc.hasEffects ? 'style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;"' : 'style="flex-wrap:wrap;"'}>
           ${cap === 'rgb_cct' ? `<button type="button" class="w27-mode-btn ${lm === 'rgb' ? 'sel' : ''}" data-act="lmode" data-val="rgb">🎨 ${zh ? '彩光' : 'Color'}</button>` : ''}
           ${(cap === 'rgb_cct' || cap === 'cct') ? `<button type="button" class="w27-mode-btn ${lm === 'cct' ? 'sel' : ''}" data-act="lmode" data-val="cct">☀️ ${zh ? '色温' : 'White'}</button>` : ''}
           ${cap === 'rgb_cct' ? `<button type="button" class="w27-mode-btn ${lm === 'night' ? 'sel' : ''}" data-act="lmode" data-val="night">🌙 ${zh ? '夜灯 5%' : 'Night 5%'}</button>` : ''}
@@ -20516,6 +20713,9 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       mlrsDispatchFanCommand,
       mlrsCategorizeLightEffects,
       mlrsBuildLightEffectsStudioHtml,
+      mlrsResolveMediaNowPlaying,
+      mlrsBuildMediaNowPlayingPillHtml,
+      mlrsBuildMediaHeroHtml,
       mlrsCoverProfileLabel,
       mlrsSaveCoverProfile,
       mlrsRenderAnimatedCoverSvg,
