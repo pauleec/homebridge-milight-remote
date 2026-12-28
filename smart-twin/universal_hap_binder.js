@@ -339,8 +339,12 @@ class UniversalHapBinder {
             const rotDirChar   = findC('Rotation Direction');
             const swingChar    = findC('Swing Mode');
             const thModeChar   = findC('Target Heating Cooling State');
+            const thCurModeChar = findC('Current Heating Cooling State');
             const thTempChar   = findC('Target Temperature');
+            const curTempChar  = findC('Current Temperature');
+            const curHumChar   = findC('Current Relative Humidity');
             const hcStateChar  = findC('Target Heater Cooler State');
+            const hcCurStateChar = findC('Current Heater Cooler State');
             const coolThrChar  = findC('Cooling Threshold Temperature');
             const heatThrChar  = findC('Heating Threshold Temperature');
             const purStateChar = findC('Target Air Purifier State');
@@ -392,20 +396,73 @@ class UniversalHapBinder {
               : undefined;
             const lightMinK = (cctChar && Number(cctChar.maxValue) > 0) ? Math.round(1000000 / Number(cctChar.maxValue)) : undefined;
             const lightMaxK = (cctChar && Number(cctChar.minValue) > 0) ? Math.round(1000000 / Number(cctChar.minValue)) : undefined;
-            const climateModes = (kind === 'thermostat' || kind === 'heater_cooler')
+            const isClimateKind = (kind === 'thermostat' || kind === 'heater_cooler');
+            const climateModes = isClimateKind
               ? (() => {
-                  const vv = (thModeChar && Array.isArray(thModeChar.validValues)) ? thModeChar.validValues : null;
-                  if (vv && vv.length) {
-                    const mMap = { 0: 'off', 1: 'heat', 2: 'cool', 3: 'auto' };
-                    return vv.map((n) => mMap[Number(n)]).filter(Boolean);
+                  if (kind === 'thermostat') {
+                    const vv = (thModeChar && Array.isArray(thModeChar.validValues)) ? thModeChar.validValues : null;
+                    if (vv && vv.length) {
+                      const mMap = { 0: 'off', 1: 'heat', 2: 'cool', 3: 'auto' };
+                      return vv.map((n) => mMap[Number(n)]).filter(Boolean);
+                    }
+                    return ['off', 'cool', 'heat', 'auto'];
+                  }
+                  const vvHc = (hcStateChar && Array.isArray(hcStateChar.validValues)) ? hcStateChar.validValues : null;
+                  const outModes = ['off'];
+                  if (vvHc && vvHc.length) {
+                    const hcMap = { 0: 'auto', 1: 'heat', 2: 'cool' };
+                    vvHc.forEach((n) => {
+                      const nm = hcMap[Number(n)];
+                      if (nm && !outModes.includes(nm)) outModes.push(nm);
+                    });
+                    return outModes;
                   }
                   return ['off', 'cool', 'heat', 'auto'];
                 })()
               : undefined;
             const thRefChar = thTempChar || coolThrChar || heatThrChar;
-            const climateMinT = (thRefChar && Number.isFinite(Number(thRefChar.minValue))) ? Number(thRefChar.minValue) : undefined;
-            const climateMaxT = (thRefChar && Number.isFinite(Number(thRefChar.maxValue))) ? Number(thRefChar.maxValue) : undefined;
-            const climateStep = (thRefChar && Number(thRefChar.minStep) > 0) ? Number(thRefChar.minStep) : undefined;
+            const climateMinT = (thRefChar && Number.isFinite(Number(thRefChar.minValue))) ? Number(thRefChar.minValue) : (isClimateKind ? 16 : undefined);
+            const climateMaxT = (thRefChar && Number.isFinite(Number(thRefChar.maxValue))) ? Number(thRefChar.maxValue) : (isClimateKind ? 30 : undefined);
+            const climateStep = (thRefChar && Number(thRefChar.minStep) > 0) ? Number(thRefChar.minStep) : (isClimateKind ? 1 : undefined);
+            const climateCurTemp = (isClimateKind && curTempChar && Number.isFinite(Number(curTempChar.value))) ? Number(curTempChar.value) : undefined;
+            const climateHum = (isClimateKind && curHumChar && Number.isFinite(Number(curHumChar.value))) ? Number(curHumChar.value) : undefined;
+            let climateMode;
+            let climateTargetTemp;
+            let climateAction;
+            let climateFanModes;
+            let climateFanMode;
+            let climateSwingModes;
+            let climateSwingMode;
+            if (kind === 'thermostat') {
+              const tMap = { 0: 'off', 1: 'heat', 2: 'cool', 3: 'auto' };
+              const cMap = { 0: 'idle', 1: 'heating', 2: 'cooling' };
+              climateMode = tMap[Number(thModeChar?.value ?? 0)] || 'off';
+              climateAction = cMap[Number(thCurModeChar?.value ?? 0)] || 'idle';
+              climateTargetTemp = (thTempChar && Number.isFinite(Number(thTempChar.value))) ? Number(thTempChar.value) : 22;
+            } else if (kind === 'heater_cooler') {
+              const isAct = Number(actChar?.value ?? 0) === 1;
+              const hcTgt = Number(hcStateChar?.value ?? 2);
+              const hcMap = { 0: 'auto', 1: 'heat', 2: 'cool' };
+              const hcActMap = { 0: 'idle', 1: 'idle', 2: 'heating', 3: 'cooling' };
+              climateMode = isAct ? (hcMap[hcTgt] || 'cool') : 'off';
+              climateAction = isAct ? (hcActMap[Number(hcCurStateChar?.value ?? 0)] || 'idle') : 'off';
+              const coolV = (coolThrChar && Number.isFinite(Number(coolThrChar.value))) ? Number(coolThrChar.value) : null;
+              const heatV = (heatThrChar && Number.isFinite(Number(heatThrChar.value))) ? Number(heatThrChar.value) : null;
+              climateTargetTemp = (climateMode === 'heat' ? (heatV ?? coolV) : (coolV ?? heatV)) ?? 22;
+              if (rotChar) {
+                climateFanModes = ['auto', 'low', 'medium', 'high'];
+                const rv = Number(rotChar.value ?? 0);
+                climateFanMode = rv <= 0 ? 'auto' : (rv <= 40 ? 'low' : (rv <= 75 ? 'medium' : 'high'));
+              }
+              if (swingChar) {
+                climateSwingModes = ['off', 'on'];
+                climateSwingMode = Number(swingChar.value ?? 0) === 1 ? 'on' : 'off';
+              }
+            }
+            const liveOn = onChar ? Boolean(onChar.value) : (actChar ? Number(actChar.value) === 1 : undefined);
+            const liveBri = briChar && Number.isFinite(Number(briChar.value)) ? Number(briChar.value) : undefined;
+            const liveRot = rotChar && Number.isFinite(Number(rotChar.value)) ? Number(rotChar.value) : undefined;
+            const liveLocked = lockChar ? Number(lockChar.value) === 1 : undefined;
             const hapAttrs = {
               ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}),
               ...(fanSupFeat !== undefined ? { supported_features: fanSupFeat } : {}),
@@ -419,6 +476,12 @@ class UniversalHapBinder {
               ...(climateMinT !== undefined ? { min_temp: climateMinT } : {}),
               ...(climateMaxT !== undefined ? { max_temp: climateMaxT } : {}),
               ...(climateStep !== undefined ? { target_temp_step: climateStep } : {}),
+              ...(climateCurTemp !== undefined ? { current_temperature: climateCurTemp } : {}),
+              ...(climateTargetTemp !== undefined ? { temperature: climateTargetTemp } : {}),
+              ...(climateHum !== undefined ? { current_humidity: climateHum } : {}),
+              ...(climateAction ? { hvac_action: climateAction } : {}),
+              ...(climateFanModes ? { fan_modes: climateFanModes, fan_mode: climateFanMode } : {}),
+              ...(climateSwingModes ? { swing_modes: climateSwingModes, swing_mode: climateSwingMode } : {}),
             };
             devices.push({
               key: `${ep.host}:${ep.port}:${acc.aid}:${s.iid}`,
@@ -432,6 +495,11 @@ class UniversalHapBinder {
               model,
               serial,
               kind,
+              ...(isClimateKind ? { hapKind: kind, state: climateMode, hvac_mode: climateMode, current_temperature: climateCurTemp, temperature: climateTargetTemp, hvac_action: climateAction, ...(climateHum !== undefined ? { humidity: climateHum } : {}), ...(climateFanModes ? { fan_modes: climateFanModes, fan_mode: climateFanMode } : {}), ...(climateSwingModes ? { swing_modes: climateSwingModes, swing_mode: climateSwingMode } : {}) } : {}),
+              ...(liveOn !== undefined && !isClimateKind ? { isOn: liveOn, state: liveOn ? 'on' : 'off' } : {}),
+              ...(liveBri !== undefined ? { brightnessPct: liveBri, brightness: Math.round((liveBri / 100) * 255) } : {}),
+              ...(liveRot !== undefined && !isClimateKind ? { percentage: liveRot, speed: liveRot } : {}),
+              ...(liveLocked !== undefined ? { locked: liveLocked, state: liveLocked ? 'locked' : 'unlocked' } : {}),
               ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}),
               ...(fanSupFeat !== undefined ? { supported_features: fanSupFeat, fanSupportedFeatures: fanSupFeat } : {}),
               ...(rotChar ? { rotMin: Number(rotChar.minValue ?? 0), rotMax: Number(rotChar.maxValue ?? 100), ...(rotMinStep !== undefined ? { rotMinStep, percentage_step: rotMinStep } : {}) } : {}),
@@ -573,18 +641,35 @@ class UniversalHapBinder {
       ch.push({ iid: ht.secIid, value: st.secState });
     } else if (ht.thTempIid && ht.thModeIid) {
       // Thermostat (Nest SDM / Gree AC)
-      if (isOffCmd) {
+      const tMin = Number.isFinite(Number(ht.min_temp)) ? Number(ht.min_temp) : 16;
+      const tMax = Number.isFinite(Number(ht.max_temp)) ? Number(ht.max_temp) : 30;
+      const explicitMode = (ruleSpec && ruleSpec.hvacMode) ? String(ruleSpec.hvacMode).toLowerCase() : null;
+      const explicitTemp = (ruleSpec && ruleSpec.temperature !== undefined && Number.isFinite(Number(ruleSpec.temperature))) ? Number(ruleSpec.temperature) : null;
+      if (act === 'set_hvac_mode' && explicitMode) {
+        const mMap = { off: 0, heat: 1, cool: 2, auto: 3, heat_cool: 3 };
+        const code = mMap[explicitMode] !== undefined ? mMap[explicitMode] : 2;
+        st.thMode = code;
+        ch.push({ iid: ht.thModeIid, value: code });
+      } else if (act === 'set_temperature' && explicitTemp !== null) {
+        st.tempC = Math.max(tMin, Math.min(tMax, explicitTemp));
+        if (explicitMode && explicitMode !== 'off') {
+          const mMap = { heat: 1, cool: 2, auto: 3, heat_cool: 3 };
+          if (mMap[explicitMode] !== undefined) st.thMode = mMap[explicitMode];
+        }
+        ch.push({ iid: ht.thTempIid, value: st.tempC });
+      } else if (isOffCmd) {
+        st.thMode = 0;
         ch.push({ iid: ht.thModeIid, value: 0 });
       } else if (act === 'mode' || act === 'mode_speed_up' || act === 'mode_speed_down') {
         st.thMode = st.thMode === 2 ? 1 : (st.thMode === 1 ? 3 : 2);
         ch.push({ iid: ht.thModeIid, value: st.thMode });
       } else if (isStepUp || isStepDown) {
-        st.tempC = Math.max(16, Math.min(30, (Number(st.tempC) || 21) + (isStepUp ? 1 : -1)));
+        st.tempC = Math.max(tMin, Math.min(tMax, (Number(st.tempC) || 21) + (isStepUp ? 1 : -1)));
         ch.push({ iid: ht.thModeIid, value: st.thMode || 2 });
         ch.push({ iid: ht.thTempIid, value: st.tempC });
       } else if (isAnalog || act === 'hue') {
         const effPct = act === 'hue' ? Math.round((deg / 360) * 100) : pct;
-        st.tempC = Math.max(16, Math.min(30, Math.round(16 + (effPct / 100) * 14)));
+        st.tempC = Math.max(tMin, Math.min(tMax, Math.round(tMin + (effPct / 100) * (tMax - tMin))));
         ch.push({ iid: ht.thModeIid, value: st.thMode || 2 });
         ch.push({ iid: ht.thTempIid, value: st.tempC });
       } else if (isNightCmd) {
@@ -595,7 +680,38 @@ class UniversalHapBinder {
       }
     } else if (ht.actIid && (ht.hcStateIid || ht.coolThrIid || ht.heatThrIid)) {
       // HeaterCooler Split AC
-      if (isOffCmd) {
+      const tMin = Number.isFinite(Number(ht.min_temp)) ? Number(ht.min_temp) : 16;
+      const tMax = Number.isFinite(Number(ht.max_temp)) ? Number(ht.max_temp) : 30;
+      const explicitMode = (ruleSpec && ruleSpec.hvacMode) ? String(ruleSpec.hvacMode).toLowerCase() : null;
+      const explicitTemp = (ruleSpec && ruleSpec.temperature !== undefined && Number.isFinite(Number(ruleSpec.temperature))) ? Number(ruleSpec.temperature) : null;
+      const explicitFan = (ruleSpec && ruleSpec.fanMode) ? String(ruleSpec.fanMode).toLowerCase() : null;
+      const explicitSwing = (ruleSpec && ruleSpec.swingMode) ? String(ruleSpec.swingMode).toLowerCase() : null;
+      if (act === 'set_hvac_mode' && explicitMode) {
+        if (explicitMode === 'off') {
+          ch.push({ iid: ht.actIid, value: 0 });
+        } else {
+          const hcMap = { auto: 0, heat_cool: 0, heat: 1, cool: 2 };
+          st.hcState = hcMap[explicitMode] !== undefined ? hcMap[explicitMode] : 2;
+          ch.push({ iid: ht.actIid, value: 1 });
+          if (ht.hcStateIid) ch.push({ iid: ht.hcStateIid, value: st.hcState });
+        }
+      } else if (act === 'set_temperature' && explicitTemp !== null) {
+        const t = Math.max(tMin, Math.min(tMax, explicitTemp));
+        st.tempC = t;
+        ch.push({ iid: ht.actIid, value: 1 });
+        if (ht.coolThrIid && (st.hcState === 2 || st.hcState === 0 || !ht.heatThrIid)) ch.push({ iid: ht.coolThrIid, value: t });
+        if (ht.heatThrIid && (st.hcState === 1 || st.hcState === 0 || !ht.coolThrIid)) ch.push({ iid: ht.heatThrIid, value: t });
+      } else if (act === 'set_fan_mode' && explicitFan && ht.rotIid) {
+        const fMap = { auto: 0, low: 33, medium: 66, med: 66, high: 100 };
+        const rv = fMap[explicitFan] !== undefined ? fMap[explicitFan] : (Number.isFinite(Number(explicitFan)) ? Math.max(0, Math.min(100, Number(explicitFan))) : 50);
+        st.speed = rv;
+        ch.push({ iid: ht.actIid, value: 1 });
+        ch.push({ iid: ht.rotIid, value: rv });
+      } else if (act === 'set_swing_mode' && explicitSwing && ht.swingIid) {
+        const sv = /^(off|0|false)$/i.test(explicitSwing) ? 0 : 1;
+        st.swing = sv;
+        ch.push({ iid: ht.swingIid, value: sv });
+      } else if (isOffCmd) {
         ch.push({ iid: ht.actIid, value: 0 });
       } else {
         ch.push({ iid: ht.actIid, value: 1 });
@@ -603,13 +719,13 @@ class UniversalHapBinder {
           st.hcState = st.hcState === 2 ? 1 : (st.hcState === 1 ? 0 : 2);
           ch.push({ iid: ht.hcStateIid, value: st.hcState });
         } else if (isStepUp || isStepDown) {
-          const t = Math.max(16, Math.min(30, (Number(st.tempC) || 21) + (isStepUp ? 1 : -1)));
+          const t = Math.max(tMin, Math.min(tMax, (Number(st.tempC) || 21) + (isStepUp ? 1 : -1)));
           st.tempC = t;
           if (ht.coolThrIid) ch.push({ iid: ht.coolThrIid, value: t });
           if (ht.heatThrIid) ch.push({ iid: ht.heatThrIid, value: t });
         } else if (isAnalog || act === 'hue') {
           const effPct = act === 'hue' ? Math.round((deg / 360) * 100) : pct;
-          const t = Math.max(16, Math.min(30, Math.round(16 + (effPct / 100) * 14)));
+          const t = Math.max(tMin, Math.min(tMax, Math.round(tMin + (effPct / 100) * (tMax - tMin))));
           if (ht.coolThrIid) ch.push({ iid: ht.coolThrIid, value: t });
           if (ht.heatThrIid) ch.push({ iid: ht.heatThrIid, value: t });
           if (ht.rotIid && act === 'brightness') ch.push({ iid: ht.rotIid, value: Math.max(15, pct) });

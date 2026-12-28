@@ -2746,6 +2746,55 @@ class SmartHomeTwinEngine extends EventEmitter {
         this.applyExternalPatch(id, p);
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close", 'Access-Control-Allow-Origin': '*' });
         res.end(JSON.stringify({ ok: true, device: this.devices.get(id) }));
+      } else if (req.method === 'POST' && u.pathname === '/api/hap_dispatch') {
+        const remoteAddr = String((req.socket && req.socket.remoteAddress) || '');
+        const isLoopback = (remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1');
+        const tokHeader = String(req.headers['x-twin-token'] || u.searchParams.get('token') || '');
+        const expectedTok = String(this._getOrCreateTwinToken() || '');
+        const cryptoMod = require('crypto');
+        let tokOk = false;
+        if (tokHeader && expectedTok && tokHeader.length === expectedTok.length) {
+          try { tokOk = cryptoMod.timingSafeEqual(Buffer.from(tokHeader), Buffer.from(expectedTok)); } catch (_) { tokOk = false; }
+        }
+        if (!isLoopback && !tokOk) {
+          res.writeHead(403, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({ ok: false, error: 'forbidden' }));
+          return;
+        }
+        const b = await readJson();
+        const key = String(b.key || b.deviceId || '');
+        const aid = Number(b.aid || 0);
+        // Never trust client-supplied host/port/IIDs (prevents SSRF & HAP PIN leak) — always resolve server-side!
+        if (!this._lastHapCache || !this._lastHapCache.length) {
+          this._lastHapCache = await this.listRealHomebridgeDevices(false).catch(() => []);
+        }
+        let ht = (this._lastHapCache || []).find((d) => (key && d.key === key) || (aid > 0 && Number(d.aid) === aid)) || null;
+        if (!ht) {
+          this._lastHapCache = await this.listRealHomebridgeDevices(false).catch(() => []);
+          ht = (this._lastHapCache || []).find((d) => (key && d.key === key) || (aid > 0 && Number(d.aid) === aid)) || null;
+        }
+        if (!ht || !ht.aid) {
+          res.writeHead(404, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({ ok: false, error: 'hap_target_not_found', key }));
+        } else {
+          const actRaw = String(b.action || '').toLowerCase();
+          const pl = (b.payload && typeof b.payload === 'object') ? b.payload : {};
+          let effAct = actRaw;
+          let effPct = 50;
+          const ruleSpec = {};
+          if (actRaw === 'mode' || actRaw === 'set_hvac_mode') { effAct = 'set_hvac_mode'; ruleSpec.hvacMode = pl.mode || pl.hvac_mode || 'cool'; }
+          else if (actRaw === 'temperature' || actRaw === 'set_temperature') { effAct = 'set_temperature'; ruleSpec.temperature = pl.targetTemp ?? pl.temperature; }
+          else if (actRaw === 'fan_mode' || actRaw === 'set_fan_mode') { effAct = 'set_fan_mode'; ruleSpec.fanMode = pl.fanSpeed || pl.fan_mode || 'auto'; }
+          else if (actRaw === 'swing_mode' || actRaw === 'set_swing_mode') { effAct = 'set_swing_mode'; ruleSpec.swingMode = pl.swing_mode !== undefined ? pl.swing_mode : (pl.swing ? 'on' : 'off'); }
+          else if (actRaw === 'toggle') { effAct = pl.isOn === false ? 'off' : 'on'; if (pl.speed !== undefined) effPct = Number(pl.speed); }
+          else if (actRaw === 'speed') { effAct = 'brightness'; effPct = Number(pl.speed ?? pl.percentage ?? 50); }
+          else if (actRaw === 'position') { effAct = 'slider'; effPct = Number(pl.position ?? 50); }
+          else if (actRaw === 'open' || actRaw === 'unlock') { effAct = 'on'; effPct = 100; }
+          else if (actRaw === 'close' || actRaw === 'lock') { effAct = 'off'; effPct = 0; }
+          this.hapBinder.executeHapTarget(ht, 'direct', effAct, effPct, 0, ruleSpec);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Connection': 'close' });
+          res.end(JSON.stringify({ ok: true, key: ht.key, aid: ht.aid, action: effAct }));
+        }
       } else if (req.method === 'POST' && u.pathname === '/api/plumbing_doctor') {
         let body = ''; req.on('data', c => (body += c));
         req.on('end', async () => {

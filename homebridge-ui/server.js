@@ -124,6 +124,26 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
       const p = Number(this._readPlatformConfig().twinPort) || 8588;
       try { return await this._httpGetJson(`http://127.0.0.1:${p}/api/real_devices`); } catch (_) { return { devices: [] }; }
     });
+    this.onRequest('/dispatch', async (payload) => {
+      const p = Number(this._readPlatformConfig().twinPort) || 8588;
+      const body = (payload && typeof payload === 'object') ? payload : {};
+      try {
+        if (body.isVirtual3d && !body.hapTarget && !body.key) {
+          return await this._httpPostJson(`http://127.0.0.1:${p}/api/command`, Object.assign({ id: body.deviceId }, body.payload || {}));
+        }
+        const safeBody = {
+          deviceId: body.deviceId,
+          key: body.key || (body.hapTarget && body.hapTarget.key) || body.deviceId,
+          aid: body.aid || (body.hapTarget && body.hapTarget.aid) || undefined,
+          kind: body.kind,
+          action: body.action,
+          payload: (body.payload && typeof body.payload === 'object') ? body.payload : {}
+        };
+        return await this._httpPostJson(`http://127.0.0.1:${p}/api/hap_dispatch`, safeBody);
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    });
     this.onRequest('/test-rule', async (payload) => {
       const p = Number(this._readPlatformConfig().twinPort) || 8588;
       try { return await this._httpPostJson(`http://127.0.0.1:${p}/api/test_rule`, payload || {}); } catch (e) { return { error: e.message }; }
