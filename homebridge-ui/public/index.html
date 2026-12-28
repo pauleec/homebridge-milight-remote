@@ -2235,7 +2235,7 @@ span > button {
   </div>
 </div>
 <script src="./miboxer_catalog.js?v=w58_1_b914db5847"></script>
-<script src="./remote_studio.js?v=w58_1_be657c1484"></script>
+<script src="./remote_studio.js?v=w58_1_735c52b5d2"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -7688,12 +7688,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_be657c1484';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_735c52b5d2';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_be657c1484';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_735c52b5d2';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7870,7 +7870,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_be657c1484';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_735c52b5d2';
       }
     }
     ensureVrmDock();
@@ -9761,6 +9761,17 @@ const setHueSatNow = function(h, s, commit) {
           ${cCap.hvacModes.map(function(m) { return `<button type="button" class="hb-sheet-scene ${dev.mode === m ? "active" : ""}" data-ac-m="${m}">${mMapHb[m] || m}</button>`; }).join("")}
         </div>
         ${acExtHb.length ? `<div class="hb-sheet-scenes" style="grid-template-columns:repeat(${acExtHb.length},1fr);margin-top:8px;">${acExtHb.join("")}</div>` : ""}`;
+    } else if (dev.kind === "light") {
+      const lCapHb = cap ? cap.light : { hasBrightness: true, hasColorTemp: false, hasColor: false, minKelvin: 2700, maxKelvin: 6500, hasEffects: false, effectList: [] };
+      const curKHb = Number(dev.color_temp_kelvin || Math.round((lCapHb.minKelvin + lCapHb.maxKelvin) / 2));
+      const lBriHb = dev.isOn ? Math.max(1, Number(dev.brightnessPct ?? 100)) : 0;
+      const curRgbHb = Array.isArray(dev.rgb_color) && dev.rgb_color.length >= 3 ? dev.rgb_color.slice(0, 3).join(",") : "";
+      bodyHtml = `
+        <div class="hb-sheet-ctrl"><button type="button" class="hb-sheet-scene js-lt-pwr ${dev.isOn ? "active" : ""}" style="width:100%;min-height:42px;">💡 ${dev.isOn ? (zh ? "已开启 · 点击关闭" : "ON · Tap to Turn Off") : (zh ? "已关闭 · 点击开启" : "OFF · Tap to Turn On")}</button></div>
+        ${lCapHb.hasBrightness ? `<div class="hb-sheet-ctrl"><div class="hb-sheet-row-lbl"><span>${zh ? "亮度" : "Brightness"}</span><strong class="js-lt-bri">${lBriHb}%</strong></div><input type="range" class="hb-sheet-range js-lt-bri-in" min="0" max="100" value="${lBriHb}" /></div>` : ""}
+        ${lCapHb.hasColorTemp ? `<div class="hb-sheet-ctrl"><div class="hb-sheet-row-lbl"><span>${zh ? "色温" : "Color Temp"}</span><strong class="js-lt-k">${curKHb}K</strong></div><input type="range" class="hb-sheet-range js-lt-k-in" min="${lCapHb.minKelvin}" max="${lCapHb.maxKelvin}" step="100" value="${curKHb}" /></div>` : ""}
+        ${lCapHb.hasColor ? `<div class="hb-sheet-ctrl"><div class="hb-sheet-row-lbl"><span>${zh ? "色彩" : "Color"}</span></div><div class="hb-sheet-scenes" style="grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;">${[[255,80,40,"#ff5028"],[255,180,40,"#ffb428"],[60,220,130,"#3cdc82"],[56,189,248,"#38bdf8"],[120,110,255,"#786eff"],[255,80,190,"#ff50be"]].map(function(c){ var k=c[0]+","+c[1]+","+c[2]; return `<button type="button" class="hb-sheet-scene ${curRgbHb === k ? "active" : ""}" data-lt-rgb="${k}" style="min-height:36px;padding:0;background:${c[3]};border-color:rgba(255,255,255,.8);"></button>`; }).join("")}</div></div>` : ""}
+        ${lCapHb.hasEffects && S_hsh && typeof S_hsh.mlrsBuildLightEffectsStudioHtml === "function" ? `<div class="hb-sheet-ctrl"><div class="hb-sheet-row-lbl"><span>${zh ? "动态灯效工作室" : "Effects Studio"}</span></div><div class="js-lt-fx-studio-host">${S_hsh.mlrsBuildLightEffectsStudioHtml({ effectList: lCapHb.effectList, activeEffect: dev.effect || "", effectSpeedEntityId: lCapHb.effectSpeedEntityId || "", effectSpeedVal: lCapHb.effectSpeedVal ?? 100, effectSpeedMin: lCapHb.effectSpeedMin ?? 10, effectSpeedMax: lCapHb.effectSpeedMax ?? 200, effectSpeedAvailable: Boolean(lCapHb.effectSpeedAvailable), isZh: zh, clsPrefix: "hb-sheet-scene" })}</div></div>` : ""}`;
     } else if (dev.kind === "media") {
       bodyHtml = `
         <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;opacity:0.86;">🎵 ${dev.track || "Ambient Audio"} · ${dev.source || "AirPlay"}</div>
@@ -9849,6 +9860,32 @@ const setHueSatNow = function(h, s, commit) {
     if (lkBtn) lkBtn.onclick = function() { dev.locked = !dev.locked; dev.pendingUnlock = false; lkBtn.classList.toggle("active", dev.locked); lkBtn.textContent = dev.locked ? (zh ? "🔓 确认解锁 (安全确认)" : "🔓 Confirm Unlock (2-Step Safe)") : (zh ? "🔒 立即上锁" : "🔒 Lock Securely Now"); };
     const swBtn = backdrop.querySelector(".js-sw-tog");
     if (swBtn) swBtn.onclick = function() { dev.isOn = !dev.isOn; swBtn.classList.toggle("active", dev.isOn); swBtn.textContent = dev.isOn ? (zh ? "关闭插座" : "Turn Off") : (zh ? "开启插座" : "Turn On"); };
+    const hbLtPwr = backdrop.querySelector(".js-lt-pwr");
+    const syncHbLtPwr = function() { if (!hbLtPwr) return; hbLtPwr.classList.toggle("active", dev.isOn); hbLtPwr.textContent = "💡 " + (dev.isOn ? (zh ? "已开启 · 点击关闭" : "ON · Tap to Turn Off") : (zh ? "已关闭 · 点击开启" : "OFF · Tap to Turn On")); };
+    const hbFxHost = backdrop.querySelector(".js-lt-fx-studio-host");
+    const rerenderHbFx = function() {
+      if (!hbFxHost || !S_hsh || typeof S_hsh.mlrsBuildLightEffectsStudioHtml !== "function") return;
+      var lCh = (S_hsh.mlrsIntrospectDeviceCapabilities ? S_hsh.mlrsIntrospectDeviceCapabilities(dev).light : {}) || {};
+      hbFxHost.innerHTML = S_hsh.mlrsBuildLightEffectsStudioHtml({ effectList: lCh.effectList || dev.effect_list || [], activeEffect: dev.effect || "", effectSpeedEntityId: lCh.effectSpeedEntityId || "", effectSpeedVal: dev.effect_speed_val ?? lCh.effectSpeedVal ?? 100, effectSpeedMin: lCh.effectSpeedMin ?? 10, effectSpeedMax: lCh.effectSpeedMax ?? 200, effectSpeedAvailable: Boolean(lCh.effectSpeedAvailable || dev.effect_speed_available), isZh: zh, clsPrefix: "hb-sheet-scene" });
+      bindHbFx();
+    };
+    const bindHbFx = function() {
+      if (!hbFxHost) return;
+      hbFxHost.querySelectorAll("[data-lt-fx-chip]").forEach(function(b) { b.onclick = function() { var fx = b.getAttribute("data-lt-fx-chip"); dev.effect = fx; dev.isOn = true; backdrop.querySelectorAll("[data-lt-rgb]").forEach(function(x){ x.classList.remove("active"); }); syncHbLtPwr(); rerenderHbFx(); window.hbDispatchSmartDevice(dev, "effect", { effect: fx }); }; });
+      var hbFxSel = hbFxHost.querySelector(".js-lt-fx-sel");
+      if (hbFxSel) hbFxSel.onchange = function() { var fx = hbFxSel.value || ""; dev.effect = fx || null; dev.isOn = true; syncHbLtPwr(); rerenderHbFx(); window.hbDispatchSmartDevice(dev, fx ? "effect" : "kelvin", fx ? { effect: fx } : { color_temp_kelvin: 3000 }); };
+      var hbFxExit = hbFxHost.querySelector("[data-lt-fx-exit='1']");
+      if (hbFxExit) hbFxExit.onclick = function() { dev.effect = null; dev.isOn = true; syncHbLtPwr(); rerenderHbFx(); window.hbDispatchSmartDevice(dev, "kelvin", { color_temp_kelvin: 3000 }); };
+      var hbFxSpd = hbFxHost.querySelector("[data-lt-fx-speed='1']");
+      if (hbFxSpd) hbFxSpd.oninput = function(e) { var v = Number(e.target.value); dev.effect_speed_val = v; var l = hbFxHost.querySelector(".js-lt-fx-speed-val"); if (l) l.textContent = String(v); window.hbDispatchSmartDevice(dev, "effect_speed", { value: v }); };
+    };
+    if (hbLtPwr) hbLtPwr.onclick = function() { dev.isOn = !dev.isOn; syncHbLtPwr(); window.hbDispatchSmartDevice(dev, "toggle", { isOn: dev.isOn }); };
+    const hbLtBri = backdrop.querySelector(".js-lt-bri-in");
+    if (hbLtBri) hbLtBri.oninput = function(e) { var v = Number(e.target.value); dev.brightnessPct = v; dev.isOn = v > 0; var lbl = backdrop.querySelector(".js-lt-bri"); if (lbl) lbl.textContent = v + "%"; syncHbLtPwr(); window.hbDispatchSmartDevice(dev, "brightness", { brightness_pct: v }); };
+    const hbLtK = backdrop.querySelector(".js-lt-k-in");
+    if (hbLtK) hbLtK.oninput = function(e) { var k = Number(e.target.value); dev.color_temp_kelvin = k; dev.effect = null; dev.isOn = true; var lbl = backdrop.querySelector(".js-lt-k"); if (lbl) lbl.textContent = k + "K"; syncHbLtPwr(); rerenderHbFx(); window.hbDispatchSmartDevice(dev, "kelvin", { color_temp_kelvin: k }); };
+    backdrop.querySelectorAll("[data-lt-rgb]").forEach(function(b) { b.onclick = function() { var rgb = b.getAttribute("data-lt-rgb").split(",").map(Number); dev.rgb_color = rgb; dev.effect = null; dev.isOn = true; backdrop.querySelectorAll("[data-lt-rgb]").forEach(function(x){ x.classList.toggle("active", x === b); }); syncHbLtPwr(); rerenderHbFx(); window.hbDispatchSmartDevice(dev, "rgb", { rgb_color: rgb }); }; });
+    bindHbFx();
     document.body.appendChild(backdrop);
   };
 
