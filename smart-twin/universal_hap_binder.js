@@ -336,6 +336,7 @@ class UniversalHapBinder {
             const satChar      = findC('Saturation');
             const cctChar      = findC('Color Temperature');
             const rotChar      = findC('Rotation Speed');
+            const rotDirChar   = findC('Rotation Direction');
             const swingChar    = findC('Swing Mode');
             const thModeChar   = findC('Target Heating Cooling State');
             const thTempChar   = findC('Target Temperature');
@@ -371,10 +372,54 @@ class UniversalHapBinder {
             else if (briChar || hueChar || cctChar) kind = 'light';
 
             const covSupFeat = kind === 'cover'
-              ? ((posChar ? 4 : 0) | ((posChar || holdPosChar) ? 11 : 0) | (tiltChar ? 128 : 0))
+              ? ((posChar ? (1 | 2 | 4) : (1 | 2)) | (holdPosChar ? 8 : 0) | (tiltChar ? 128 : 0))
               : undefined;
             const covCurPos = (kind === 'cover' && curPosChar && curPosChar.value !== undefined && curPosChar.value !== null) ? Number(curPosChar.value) : ((kind === 'cover' && posChar && posChar.value !== undefined && posChar.value !== null) ? Number(posChar.value) : undefined);
             const covCurTilt = (kind === 'cover' && curTiltChar && curTiltChar.value !== undefined && curTiltChar.value !== null) ? Number(curTiltChar.value) : undefined;
+            const fanSupFeat = kind === 'fan'
+              ? ((rotChar ? 1 : 0) | (swingChar ? 2 : 0) | (rotDirChar ? 4 : 0))
+              : undefined;
+            const rotMinStep = (rotChar && Number(rotChar.minStep) > 0) ? Number(rotChar.minStep) : undefined;
+            const lightColorModes = kind === 'light'
+              ? (() => {
+                  const cm = [];
+                  if (hueChar || satChar) cm.push('hs');
+                  if (cctChar) cm.push('color_temp');
+                  if (!cm.length && briChar) cm.push('brightness');
+                  if (!cm.length) cm.push('onoff');
+                  return cm;
+                })()
+              : undefined;
+            const lightMinK = (cctChar && Number(cctChar.maxValue) > 0) ? Math.round(1000000 / Number(cctChar.maxValue)) : undefined;
+            const lightMaxK = (cctChar && Number(cctChar.minValue) > 0) ? Math.round(1000000 / Number(cctChar.minValue)) : undefined;
+            const climateModes = (kind === 'thermostat' || kind === 'heater_cooler')
+              ? (() => {
+                  const vv = (thModeChar && Array.isArray(thModeChar.validValues)) ? thModeChar.validValues : null;
+                  if (vv && vv.length) {
+                    const mMap = { 0: 'off', 1: 'heat', 2: 'cool', 3: 'auto' };
+                    return vv.map((n) => mMap[Number(n)]).filter(Boolean);
+                  }
+                  return ['off', 'cool', 'heat', 'auto'];
+                })()
+              : undefined;
+            const thRefChar = thTempChar || coolThrChar || heatThrChar;
+            const climateMinT = (thRefChar && Number.isFinite(Number(thRefChar.minValue))) ? Number(thRefChar.minValue) : undefined;
+            const climateMaxT = (thRefChar && Number.isFinite(Number(thRefChar.maxValue))) ? Number(thRefChar.maxValue) : undefined;
+            const climateStep = (thRefChar && Number(thRefChar.minStep) > 0) ? Number(thRefChar.minStep) : undefined;
+            const hapAttrs = {
+              ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}),
+              ...(fanSupFeat !== undefined ? { supported_features: fanSupFeat } : {}),
+              ...(rotMinStep !== undefined ? { percentage_step: rotMinStep } : {}),
+              ...(covCurPos !== undefined ? { current_position: covCurPos } : {}),
+              ...(covCurTilt !== undefined ? { current_tilt_position: covCurTilt } : {}),
+              ...(lightColorModes ? { supported_color_modes: lightColorModes } : {}),
+              ...(lightMinK !== undefined ? { min_color_temp_kelvin: lightMinK } : {}),
+              ...(lightMaxK !== undefined ? { max_color_temp_kelvin: lightMaxK } : {}),
+              ...(climateModes ? { hvac_modes: climateModes } : {}),
+              ...(climateMinT !== undefined ? { min_temp: climateMinT } : {}),
+              ...(climateMaxT !== undefined ? { max_temp: climateMaxT } : {}),
+              ...(climateStep !== undefined ? { target_temp_step: climateStep } : {}),
+            };
             devices.push({
               key: `${ep.host}:${ep.port}:${acc.aid}:${s.iid}`,
               host: ep.host,
@@ -388,9 +433,18 @@ class UniversalHapBinder {
               serial,
               kind,
               ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}),
+              ...(fanSupFeat !== undefined ? { supported_features: fanSupFeat, fanSupportedFeatures: fanSupFeat } : {}),
+              ...(rotChar ? { rotMin: Number(rotChar.minValue ?? 0), rotMax: Number(rotChar.maxValue ?? 100), ...(rotMinStep !== undefined ? { rotMinStep, percentage_step: rotMinStep } : {}) } : {}),
               ...(covCurPos !== undefined ? { current_position: covCurPos } : {}),
               ...(covCurTilt !== undefined ? { current_tilt_position: covCurTilt } : {}),
-              ...(kind === 'cover' ? { attributes: { ...(covSupFeat !== undefined ? { supported_features: covSupFeat } : {}), ...(covCurPos !== undefined ? { current_position: covCurPos } : {}), ...(covCurTilt !== undefined ? { current_tilt_position: covCurTilt } : {}) } } : {}),
+              ...(lightColorModes ? { supported_color_modes: lightColorModes } : {}),
+              ...(lightMinK !== undefined ? { min_color_temp_kelvin: lightMinK } : {}),
+              ...(lightMaxK !== undefined ? { max_color_temp_kelvin: lightMaxK } : {}),
+              ...(climateModes ? { hvac_modes: climateModes } : {}),
+              ...(climateMinT !== undefined ? { min_temp: climateMinT } : {}),
+              ...(climateMaxT !== undefined ? { max_temp: climateMaxT } : {}),
+              ...(climateStep !== undefined ? { target_temp_step: climateStep } : {}),
+              attributes: hapAttrs,
               source: eco.source,
               sourceBadge: eco.badge,
               isAlexaInbound: eco.source === 'alexa_duplex',
@@ -406,6 +460,7 @@ class UniversalHapBinder {
               satIid: satChar?.iid || null,
               cctIid: cctChar?.iid || null,
               rotIid: rotChar?.iid || null,
+              rotDirIid: rotDirChar?.iid || null,
               swingIid: swingChar?.iid || null,
               thModeIid: thModeChar?.iid || null,
               thTempIid: thTempChar?.iid || null,
