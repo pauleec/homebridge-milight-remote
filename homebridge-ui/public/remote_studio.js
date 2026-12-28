@@ -18756,7 +18756,7 @@ function classifyAndStampFaciaOwnership(facia, touchZones, extraBindings) {
       const sat = Number(a.sat !== undefined ? a.sat : 90);
       const kelvin = Number(a.colorTemp || 2700);
       body = `
-        ${(cap === 'rgb_cct' || lCapSc.hasEffects) ? `<div class="w27-mode-seg" data-w27-lmode-seg="1" ${cap === 'rgb_cct' && lCapSc.hasEffects ? 'style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;"' : 'style="flex-wrap:wrap;"'}>
+        ${(cap === 'rgb_cct' || lCapSc.hasEffects) ? `<div class="w27-mode-seg" data-w27-lmode-seg="1" style="flex-wrap:wrap;">
           ${cap === 'rgb_cct' ? `<button type="button" class="w27-mode-btn ${lm === 'rgb' ? 'sel' : ''}" data-act="lmode" data-val="rgb">🎨 ${zh ? '彩光' : 'Color'}</button>` : ''}
           ${(cap === 'rgb_cct' || cap === 'cct') ? `<button type="button" class="w27-mode-btn ${lm === 'cct' ? 'sel' : ''}" data-act="lmode" data-val="cct">☀️ ${zh ? '色温' : 'White'}</button>` : ''}
           ${cap === 'rgb_cct' ? `<button type="button" class="w27-mode-btn ${lm === 'night' ? 'sel' : ''}" data-act="lmode" data-val="night">🌙 ${zh ? '夜灯 5%' : 'Night 5%'}</button>` : ''}

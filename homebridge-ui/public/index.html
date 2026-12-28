@@ -2234,8 +2234,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w58_1_b914db5847"></script>
-<script src="./remote_studio.js?v=w58_1_735c52b5d2"></script>
+<script src="./miboxer_catalog.js?v=w60_b914db5847"></script>
+<script src="./remote_studio.js?v=w60_31692de0fb"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -5996,7 +5996,15 @@ window.addEventListener('DOMContentLoaded', initUi);
         tile.querySelectorAll("[data-ac-mode]").forEach((b) => { b.onclick = (e) => { e.stopPropagation(); dev.mode = b.getAttribute("data-ac-mode"); window.hbDispatchSmartDevice(dev, "mode", { mode: dev.mode }); notify(); }; });
         tile.querySelector(".js-sd-sheet").onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
       } else if (dev.kind === "media") {
-        const stat = dev.muted ? (isZhSd ? "🔇 已静音" : "🔇 Muted") : (dev.playing ? `${isZhSd ? "播放中" : "Playing"} · ${dev.volume}%` : `${isZhSd ? "已暂停" : "Paused"} · ${dev.volume}%`);
+        const npInfoHb = (S_cap && typeof S_cap.mlrsResolveMediaNowPlaying === "function")
+          ? S_cap.mlrsResolveMediaNowPlaying(dev, null, { isZh: isZhSd })
+          : null;
+        const npPillHb = (npInfoHb && S_cap && typeof S_cap.mlrsBuildMediaNowPlayingPillHtml === "function")
+          ? S_cap.mlrsBuildMediaNowPlayingPillHtml(npInfoHb, { isZh: isZhSd })
+          : "";
+        const _mStHb = String(dev.state || "").toLowerCase();
+        const _mLblHb = dev.playing ? (isZhSd ? "播放中" : "Playing") : (_mStHb === "idle" ? (isZhSd ? "待机" : "Idle") : ((_mStHb === "off" || _mStHb === "standby") ? (isZhSd ? "已关" : "Off") : (isZhSd ? "已暂停" : "Paused")));
+        const stat = dev.muted ? (isZhSd ? "🔇 已静音" : "🔇 Muted") : `${_mLblHb} · ${dev.volume}%`;
         tile.innerHTML = `
           <div class="ha-lt-title ha-lt-title-top" data-dev-title="1" title="${nm}">${nm}</div>
           <div class="ha-lt-hdr">
@@ -6008,11 +6016,14 @@ window.addEventListener('DOMContentLoaded', initUi);
               </button>
             </div>
           </div>
+          ${npPillHb}
           <div class="lg-sd-quick-row">
             <button type="button" class="lg-sd-pill ${dev.playing ? "active" : ""}" data-med-act="play">${dev.playing ? (isZhSd ? "⏸ 暂停" : "⏸ Pause") : (isZhSd ? "▶ 播放" : "▶ Play")}</button>
             <button type="button" class="lg-sd-pill ${dev.muted ? "active" : ""}" data-med-act="mute">${dev.muted ? "🔇" : "🔊"}</button>
           </div>
           <div class="lg-mob-scrub-bar" style="display:block;" aria-hidden="true"><div class="lg-mob-scrub-fill js-sd-scrub-fill" style="width:${dev.muted ? 0 : dev.volume}%;background:linear-gradient(90deg,#38bdf8,#2563eb);"></div></div>`;
+        const npPillHbEl = tile.querySelector("[data-now-playing-pill='1']");
+        if (npPillHbEl) npPillHbEl.onclick = (e) => { e.stopPropagation(); window.openHbSmartDeviceSheet(dev, onChanged); };
         tile.querySelector(".js-sd-toggle").onclick = (e) => { e.stopPropagation(); dev.playing = !dev.playing; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); notify(); };
         tile.querySelector("[data-med-act='play']").onclick = (e) => { e.stopPropagation(); dev.playing = !dev.playing; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); notify(); };
         tile.querySelector("[data-med-act='mute']").onclick = (e) => { e.stopPropagation(); dev.muted = !dev.muted; window.hbDispatchSmartDevice(dev, "mute", { muted: dev.muted }); notify(); };
@@ -7688,12 +7699,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_735c52b5d2';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w60_31692de0fb';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_735c52b5d2';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w60_31692de0fb';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7870,7 +7881,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w58_1_735c52b5d2';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w60_31692de0fb';
       }
     }
     ensureVrmDock();
@@ -9077,6 +9088,52 @@ window.addEventListener('DOMContentLoaded', initUi);
   .lg-eq-svg.is-playing .eq-b1 { transform-origin: 6.5px 19px; animation: mcEq1 0.9s ease-in-out infinite; }
   .lg-eq-svg.is-playing .eq-b2 { transform-origin: 12px 19px; animation: mcEq2 0.75s ease-in-out infinite; }
   .lg-eq-svg.is-playing .eq-b3 { transform-origin: 17.5px 19px; animation: mcEq3 1.05s ease-in-out infinite; }
+  /* Wave 60: Sonos / Media What's Playing Pill + Hero Sheet */
+  @keyframes mlrsNpEq { 0%, 100% { height: 4px; } 50% { height: 12px; } }
+  @media (max-width: 520px) {
+    .lg-smart-card.dev-kind-media { grid-column: 1 / -1 !important; }
+  }
+  .lg-smart-card button.mlrs-np-pill,
+  button.mlrs-np-pill {
+    position: relative; z-index: 2; display: flex !important; align-items: center !important; gap: 9px !important;
+    width: 100% !important; max-width: 100% !important; min-width: 0 !important; min-height: 46px !important;
+    padding: 6px 9px !important; margin: 6px 0 7px !important;
+    border-radius: 12px !important; box-sizing: border-box !important; cursor: pointer !important; text-align: left !important;
+    border: 1px solid rgba(2, 132, 199, 0.28) !important;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(224, 242, 254, 0.70)) !important;
+    color: #0f172a !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    overflow: hidden !important; -webkit-tap-highlight-color: transparent;
+  }
+  button.mlrs-np-pill.is-idle { opacity: 0.92 !important; border-color: rgba(148, 163, 184, 0.36) !important; background: rgba(248, 250, 252, 0.78) !important; }
+  button.mlrs-np-pill.is-playing { border-color: rgba(2, 132, 199, 0.44) !important; background: linear-gradient(135deg, rgba(240, 249, 255, 0.92), rgba(186, 230, 253, 0.68)) !important; }
+  html.theme-evening button.mlrs-np-pill, html.dark button.mlrs-np-pill {
+    border-color: rgba(56, 189, 248, 0.34) !important;
+    background: linear-gradient(135deg, rgba(15, 28, 48, 0.86), rgba(12, 42, 74, 0.72)) !important;
+    color: #f8fafc !important;
+  }
+  .mlrs-np-art { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: rgba(2, 132, 199, 0.12); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16); }
+  .mlrs-np-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mlrs-np-fb { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  .mlrs-np-meta { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+  button.mlrs-np-pill .mlrs-np-title { font-size: 12px !important; font-weight: 800 !important; line-height: 1.25 !important; color: #0f172a !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+  button.mlrs-np-pill .mlrs-np-sub { font-size: 11px !important; font-weight: 600 !important; line-height: 1.2 !important; color: #334155 !important; opacity: 1 !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+  html.theme-evening button.mlrs-np-pill .mlrs-np-title, html.dark button.mlrs-np-pill .mlrs-np-title { color: #f8fafc !important; }
+  html.theme-evening button.mlrs-np-pill .mlrs-np-sub, html.dark button.mlrs-np-pill .mlrs-np-sub { color: #cbd5e1 !important; opacity: 1 !important; }
+  .mlrs-np-badges { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .mlrs-np-grp { font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 999px; background: rgba(2, 132, 199, 0.15); color: #0369a1; white-space: nowrap; flex-shrink: 0; }
+  .mlrs-np-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0; }
+  .mlrs-np-eq i { display: block; width: 2.5px; height: 6px; border-radius: 2px; background: #0284c7; animation: mlrsNpEq 0.9s ease-in-out infinite; }
+  .mlrs-np-eq i:nth-child(2) { animation-delay: 0.2s; animation-duration: 0.75s; }
+  .mlrs-np-eq i:nth-child(3) { animation-delay: 0.4s; animation-duration: 1.05s; }
+  @media (prefers-reduced-motion: reduce) { .mlrs-np-eq i { animation: none !important; height: 8px !important; } }
+  .mlrs-np-hero { display: flex; align-items: center; gap: 12px; padding: 10px; margin-bottom: 12px; border-radius: 16px; border: 1px solid rgba(14, 165, 233, 0.26); background: linear-gradient(135deg, rgba(240, 249, 255, 0.78), rgba(224, 242, 254, 0.48)); box-sizing: border-box; min-width: 0; }
+  .hb-lg-sheet-backdrop.theme-evening .mlrs-np-hero { border-color: rgba(56, 189, 248, 0.32); background: linear-gradient(135deg, rgba(15, 28, 48, 0.80), rgba(12, 42, 74, 0.56)); }
+  .mlrs-np-hero-art { width: 88px; height: 88px; border-radius: 14px; flex-shrink: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(2, 132, 199, 0.14); box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.32); }
+  .mlrs-np-hero-meta { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .mlrs-np-hero-title { font-size: 15px; font-weight: 800; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .mlrs-np-hero-artist { font-size: 12.5px; font-weight: 700; opacity: 0.86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mlrs-np-hero-album { font-size: 11.5px; font-weight: 600; opacity: 0.68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mlrs-np-hero-grp { margin-top: 4px; align-self: flex-start; max-width: 100%; font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: rgba(2, 132, 199, 0.15); color: #0369a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
   .lg-smart-card.dev-mode-cool { border-color: rgba(14, 165, 233, 0.65) !important; background-image: radial-gradient(125% 115% at 0% 0%, rgba(14, 165, 233, 0.22) 0%, transparent 66%) !important; }
   .lg-smart-card.dev-mode-heat { border-color: rgba(245, 158, 11, 0.68) !important; background-image: radial-gradient(125% 115% at 0% 0%, rgba(245, 158, 11, 0.24) 0%, transparent 66%) !important; }
   .lg-dom-trig { min-width: 36px !important; min-height: 36px !important; padding: 0 8px !important; border-radius: 999px !important; font-size: 12px !important; font-weight: 900 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
@@ -9773,8 +9830,14 @@ const setHueSatNow = function(h, s, commit) {
         ${lCapHb.hasColor ? `<div class="hb-sheet-ctrl"><div class="hb-sheet-row-lbl"><span>${zh ? "色彩" : "Color"}</span></div><div class="hb-sheet-scenes" style="grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;">${[[255,80,40,"#ff5028"],[255,180,40,"#ffb428"],[60,220,130,"#3cdc82"],[56,189,248,"#38bdf8"],[120,110,255,"#786eff"],[255,80,190,"#ff50be"]].map(function(c){ var k=c[0]+","+c[1]+","+c[2]; return `<button type="button" class="hb-sheet-scene ${curRgbHb === k ? "active" : ""}" data-lt-rgb="${k}" style="min-height:36px;padding:0;background:${c[3]};border-color:rgba(255,255,255,.8);"></button>`; }).join("")}</div></div>` : ""}
         ${lCapHb.hasEffects && S_hsh && typeof S_hsh.mlrsBuildLightEffectsStudioHtml === "function" ? `<div class="hb-sheet-ctrl"><div class="hb-sheet-row-lbl"><span>${zh ? "动态灯效工作室" : "Effects Studio"}</span></div><div class="js-lt-fx-studio-host">${S_hsh.mlrsBuildLightEffectsStudioHtml({ effectList: lCapHb.effectList, activeEffect: dev.effect || "", effectSpeedEntityId: lCapHb.effectSpeedEntityId || "", effectSpeedVal: lCapHb.effectSpeedVal ?? 100, effectSpeedMin: lCapHb.effectSpeedMin ?? 10, effectSpeedMax: lCapHb.effectSpeedMax ?? 200, effectSpeedAvailable: Boolean(lCapHb.effectSpeedAvailable), isZh: zh, clsPrefix: "hb-sheet-scene" })}</div></div>` : ""}`;
     } else if (dev.kind === "media") {
+      const npHbSh = (S_hsh && typeof S_hsh.mlrsResolveMediaNowPlaying === "function")
+        ? S_hsh.mlrsResolveMediaNowPlaying(dev, null, { isZh: zh })
+        : null;
+      const heroHbHtml = (npHbSh && S_hsh && typeof S_hsh.mlrsBuildMediaHeroHtml === "function")
+        ? S_hsh.mlrsBuildMediaHeroHtml(npHbSh, { isZh: zh })
+        : `<div style="font-size:12.5px;font-weight:700;margin-bottom:10px;opacity:0.86;">🎵 ${dev.track || "Ambient Audio"} · ${dev.source || "AirPlay"}</div>`;
       bodyHtml = `
-        <div style="font-size:12.5px;font-weight:700;margin-bottom:10px;opacity:0.86;">🎵 ${dev.track || "Ambient Audio"} · ${dev.source || "AirPlay"}</div>
+        <div class="js-m-hero-host">${heroHbHtml}</div>
         <div class="hb-sheet-scenes" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px;">
           <button type="button" class="hb-sheet-scene" data-m-tr="-1">⏮ ${zh ? "上一首" : "Prev"}</button>
           <button type="button" class="hb-sheet-scene js-m-play ${dev.playing ? "active" : ""}" data-sheet-play="1">${dev.playing ? "⏸ Pause" : "▶ Play"}</button>
@@ -9851,6 +9914,7 @@ const setHueSatNow = function(h, s, commit) {
     if (acSw) acSw.onclick = function() { dev.swing = !dev.swing; acSw.classList.toggle("active", dev.swing); acSw.textContent = `↕ ${zh ? "扫风" : "Swing"}: ${dev.swing ? "ON" : "OFF"}`; window.hbDispatchSmartDevice(dev, "swing", { swing: dev.swing }); };
     const mPlay = backdrop.querySelector(".js-m-play");
     if (mPlay) mPlay.onclick = function() { dev.playing = !dev.playing; mPlay.classList.toggle("active", dev.playing); mPlay.textContent = dev.playing ? "⏸ Pause" : "▶ Play"; window.hbDispatchSmartDevice(dev, "play_pause", { playing: dev.playing }); };
+    backdrop.querySelectorAll("[data-m-tr]").forEach(function(b) { b.onclick = function() { window.hbDispatchSmartDevice(dev, "track", { delta: Number(b.getAttribute("data-m-tr")) }); }; });
     const mVol = backdrop.querySelector(".js-m-vol-in");
     if (mVol) mVol.oninput = function(e) { dev.volume = Number(e.target.value); dev.muted = dev.volume === 0; backdrop.querySelector(".js-m-vol").textContent = dev.volume + "%"; window.hbDispatchSmartDevice(dev, "volume", { volume: dev.volume }); };
     const mMute = backdrop.querySelector(".js-m-mute");
