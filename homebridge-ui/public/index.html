@@ -5213,9 +5213,17 @@ window.addEventListener('DOMContentLoaded', initUi);
   function computeAura(st) {
     const d = getUiDict();
     const isOn = String((st && (st.state || st.status)) || "OFF").toUpperCase() === "ON";
-    const level = Math.max(0, Math.min(100, Number((st && (st.level ?? st.brightness)) ?? (isOn ? 100 : 0))));
+    const hasLevel = Boolean(st && (typeof st.level === "number" || typeof st.brightness === "number"));
+    const hasKelvin = Boolean(st && ((typeof st.color_temp === "number" && st.color_temp > 120) || typeof st.kelvin === "number"));
+    const level = hasLevel
+      ? Math.max(0, Math.min(100, Number(typeof st.level === "number" ? st.level : Math.round((st.brightness / 255) * 100))))
+      : (isOn ? 100 : 0);
     const isNight = String((st && st.bulb_mode) || "").toLowerCase() === "night";
-    const mireds = Math.max(153, Math.min(370, Number((st && st.color_temp) || 280)));
+    const mireds = (st && typeof st.color_temp === "number" && st.color_temp > 120)
+      ? Math.max(153, Math.min(370, st.color_temp))
+      : ((st && typeof st.kelvin === "number")
+        ? Math.round(153 + ((100 - Math.max(0, Math.min(100, st.kelvin))) / 100) * (370 - 153))
+        : 280);
     const pct = (mireds - 153) / (370 - 153);
     const kelvin = Math.round(6500 - pct * (6500 - 2700));
     const isRgb = !isNight && (String((st && st.color_mode) || "").toLowerCase() === "rgb" || String((st && st.bulb_mode) || "").toLowerCase() === "color") && Boolean(st && st.color);
@@ -5225,9 +5233,13 @@ window.addEventListener('DOMContentLoaded', initUi);
     const effS = isRgb ? hsv.s : 0;
     const cctRgb = kelvin < 3500 ? { r: 255, g: 184, b: 108 } : (kelvin > 5200 ? { r: 186, g: 230, b: 253 } : { r: 253, g: 230, b: 188 });
     const rgb = isNight ? { r: 245, g: 158, b: 11 } : (isRgb ? hsvToRgb(effH, Math.max(18, effS), 100) : cctRgb);
-    const swatchName = isNight ? (isZh() ? "夜灯" : "Night") : (isRgb ? describeHueName(effH, effS) : `${kelvin}K ${describeKelvinName(kelvin)}`);
-    const telem = !isOn ? d.off : (isRgb ? `${level}% · H${effH}° S${effS}%` : `${level}% · ${kelvin}K`);
-    return { isOn, level, isRgb, isNight, rgb, hsv: { h: effH, s: effS }, cct: { mireds, k: kelvin }, swatchName, telem };
+    const swatchName = isNight ? (isZh() ? "夜灯" : "Night") : (isRgb ? describeHueName(effH, effS) : (hasKelvin ? `${kelvin}K ${describeKelvinName(kelvin)}` : (isZh() ? "白光" : "White")));
+    const telem = !isOn
+      ? d.off
+      : (isRgb
+        ? (hasLevel ? `${level}% · H${effH}° S${effS}%` : `H${effH}° S${effS}%`)
+        : (hasLevel && hasKelvin ? `${level}% · ${kelvin}K` : (hasLevel ? `${level}%` : (hasKelvin ? `${kelvin}K` : (isZh() ? "已开" : "ON")))));
+    return { isOn, level, hasLevel, hasKelvin, isRgb, isNight, rgb, hsv: { h: effH, s: effS }, cct: { mireds, k: kelvin, hasKelvin }, swatchName, telem };
   }
 
   function bindHueCoin(coinEl, dotEl, initH, initS, onPreview, onCommit) {
@@ -5459,6 +5471,9 @@ window.addEventListener('DOMContentLoaded', initUi);
         return describeHueName(hsvObj.h || 0, hsvObj.s || 80);
       }
       if (caps.colorTemp) {
+        if (cctObj && cctObj.hasKelvin === false) {
+          return isZhTile ? "白光" : "White";
+        }
         const kv = Math.round((cctObj && cctObj.k) || 4000);
         const wLbl = kv <= 3100 ? (isZhTile ? "暖白" : "Warm") : kv <= 4600 ? (isZhTile ? "自然白" : "Neutral") : (isZhTile ? "日光" : "Daylight");
         return `${wLbl} ${kv}K`;
@@ -5468,7 +5483,7 @@ window.addEventListener('DOMContentLoaded', initUi);
     const modeDetail = buildModeText(aura.isOn, aura.level, aura.isRgb, aura.hsv, aura.cct, isNightSt);
     const mobTelemTxt = !aura.isOn
       ? (isZhTile ? "已关" : "OFF")
-      : (isNightSt ? modeDetail : `${Math.round(aura.level || 0)}% · ${modeDetail}`);
+      : (isNightSt ? modeDetail : (!aura.hasLevel && !aura.hasKelvin && !aura.isRgb ? (isZhTile ? "已开" : "ON") : (aura.hasLevel ? `${Math.round(aura.level || 0)}% · ${modeDetail}` : modeDetail)));
 
     const specAria = caps.color
       ? (isZhTile ? "打开彩光色盘、色温与夜灯控制" : "Color wheel, Kelvin & Nightlight")

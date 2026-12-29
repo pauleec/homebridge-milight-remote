@@ -375,6 +375,39 @@ class MiLightStudioHubPlatform {
     }
 
     this._pruneRemovedHubLights(activeUuids);
+    try {
+      const gws = await httpJsonRequest(`${this.hubUrl}/gateways`, 'GET', null, 3500);
+      if (Array.isArray(gws)) {
+        const nowTs = Date.now();
+        for (const gw of gws) {
+          const d = gw && gw.device;
+          const st = gw && gw.state;
+          if (!d || !st || typeof st !== 'object' || Object.keys(st).length === 0) continue;
+          const devId = Number(d.device_id);
+          const grpId = Number(d.group_id);
+          const rType = String(d.device_type || 'fut089').toLowerCase();
+          if (!Number.isFinite(devId) || !Number.isFinite(grpId)) continue;
+          const hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0');
+          const entry = this.lightZoneMap.get(`${hex}:${rType}:${grpId}`);
+          if (!entry || nowTs < entry.ignoreInboundUntil) continue;
+          const C = this.api.hap.Characteristic;
+          if (st.state !== undefined) {
+            const isOn = String(st.state).toUpperCase() === 'ON';
+            entry.state.on = isOn;
+            entry.svc.updateCharacteristic(C.On, isOn);
+          }
+          if (typeof st.level === 'number') {
+            entry.state.bri = Math.round(clampNum(st.level, 0, 100));
+            entry.svc.updateCharacteristic(C.Brightness, entry.state.bri);
+          }
+          if (entry.caps.ct && typeof st.color_temp === 'number') {
+            entry.state.ct = Math.round(clampNum(st.color_temp, 153, 370));
+            entry.svc.updateCharacteristic(C.ColorTemperature, entry.state.ct);
+          }
+        }
+        this._recomputeGroupStatesFromMembers();
+      }
+    } catch (_) {}
     const exportedGroups = groupDefs.filter((g) => !isReservedVoiceAllLights(g, this.config || {}));
     const topoSig = `${zones.map((z) => `${z.key}:${z.alias}`).sort().join('|')}#${exportedGroups.map((g) => `${g.key}:${g.alias}`).sort().join('|')}`;
     if (this._lastSyncedTopoSig !== topoSig) {
@@ -636,7 +669,7 @@ class MiLightStudioHubPlatform {
       }
       ctChar.onGet(() => clampNum(entry.state.ct || 250, 153, 370));
       ctChar.onSet((v) => {
-        if (entry.adaptiveLighting && entry.adaptiveLighting.isAdaptiveLightingActive()) {
+        if (entry.state.on && entry.adaptiveLighting && entry.adaptiveLighting.isAdaptiveLightingActive()) {
           entry.adaptiveLighting.disableAdaptiveLighting();
         }
         this._queueLightPatch(entry, { ct: Math.round(clampNum(v, 153, 370)) });
@@ -674,6 +707,12 @@ class MiLightStudioHubPlatform {
       entry.state.on = false;
       entry.ignoreInboundUntil = now + 1500;
       this._sendHubCommand(entry, { state: 'OFF' });
+      return;
+    }
+
+    // Prevent background/pure CT writes from turning an OFF light ON
+    if (!entry.state.on && p.on === undefined && !hasBriWrite && !hasColorWrite && hasCtWrite) {
+      entry.state.ct = clampNum(Math.round(Number(p.ct) || 250), 153, 370);
       return;
     }
 
@@ -1127,6 +1166,7 @@ class MiLightStudioHubPlatform {
 
     let data;
     try { data = JSON.parse(payload); } catch (_) { return; }
+    if (!data || typeof data !== 'object' || Object.keys(data).length === 0) return;
 
     const C = this.api.hap.Characteristic;
     const { svc, caps } = entry;
