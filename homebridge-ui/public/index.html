@@ -2234,8 +2234,8 @@ span > button {
     </div>
   </div>
 </div>
-<script src="./miboxer_catalog.js?v=w60_2_b914db5847"></script>
-<script src="./remote_studio.js?v=w60_2_0efdbada7d"></script>
+<script src="./miboxer_catalog.js?v=w62_b914db5847"></script>
+<script src="./remote_studio.js?v=w62_5d25fd2860"></script>
 <script src="./three.min.js?v=wave21"></script>
 <script>
 const isStandalone8588 = !window.homebridge;
@@ -2970,7 +2970,7 @@ function syncHbSmartWorkbench() {
     __hbWbInst = MiLightRemoteStudio.mountSmartHomeWorkbench(host, {
       platform: 'hb',
       initialViewMode: window.__hbStudioViewMode || 'remotes',
-      getHubUrl: () => (window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121',
+      getHubUrl: () => String((window.cfgObj && window.cfgObj.hubUrl) || 'http://192.168.7.121').replace(/\/+$/, ''),
       getDevices: () => (Array.isArray(window.__hbSmartDevsState) ? window.__hbSmartDevsState : []).slice(),
       getRemotes: () => remotes || [],
       onPromoteHubRemote: (cand, onPrune) => {
@@ -3101,9 +3101,49 @@ function syncHbSmartWorkbench() {
       },
       onLinkPhysical: async (rem, physHex, meta) => {
         const phys = remotes.find((p) => String(p.hex || getHex(getDevId(p))).toUpperCase() === String(physHex || '').toUpperCase()) || (meta && meta.deviceId ? { device_id: meta.deviceId, hex: physHex, name: meta.name } : null);
-        if (rem && physHex) rem.linked_hex_id = physHex;
+        if (rem && physHex) {
+          rem.linked_hex_id = physHex;
+          rem.isVirtualTryOut = false;
+          rem.virtual_tryout = false;
+          if (rem.facia && typeof rem.facia === 'object') { rem.facia.isVirtualTryOut = false; rem.facia.managed_by = 'smarthome'; }
+        }
         if (rem && meta && meta.modelId && !rem.visual_model) rem.visual_model = meta.modelId;
+        if (rem && window.MiLightRemoteStudio && typeof window.MiLightRemoteStudio.deleteVirtualTryOutRemote === 'function') {
+          try { window.MiLightRemoteStudio.deleteVirtualTryOutRemote(rem.hex || rem.id); } catch (_) {}
+        }
+        if (rem && physHex) {
+          const rKey = String(rem.hex || rem.hex_id || getHex(getDevId(rem)) || '').toUpperCase();
+          if (rKey && !remotes.some((x) => String((x && (x.hex || x.hex_id || getHex(getDevId(x)))) || '').toUpperCase() === rKey)) {
+            remotes.push(rem);
+          }
+        }
         await saveHbRemoteLink(rem, phys);
+      },
+      onLightingCommand: (rem, payload) => apiReq('/hub-gateway-cmd', {
+        device_id: payload.device_id,
+        device_type: payload.device_type || payload.remote_type || 'fut089',
+        remote_type: payload.device_type || payload.remote_type || 'fut089',
+        group_id: payload.group_id,
+        command: payload.command || { state: payload.action === 'off' ? 'OFF' : 'ON' }
+      }),
+      onSmartAction: async (rem, payload, matchRule) => {
+        if (matchRule && matchRule.hapTarget) {
+          const r = await apiReq('/dispatch', {
+            deviceId: matchRule.hapTarget.key || matchRule.hapTarget.aid,
+            key: matchRule.hapTarget.key,
+            aid: matchRule.hapTarget.aid,
+            kind: matchRule.hapTarget.kind,
+            action: payload.action,
+            payload: { action: payload.action, value: payload.value, zone: payload.zone }
+          }).catch(() => null);
+          if (r && r.ok !== false) return { ok: true, dispatched: `${payload.action} -> ${matchRule.hapTarget.name || matchRule.name}` };
+        }
+        const vr = await apiReq('/virtual-send', payload).catch(() => null);
+        return vr || { ok: true, dispatched: `${payload.action} Z${payload.zone}` };
+      },
+      onDeleteVirtualTryOut: (hex) => {
+        const k = String(hex || '').toUpperCase();
+        remotes = (remotes || []).filter((x) => String((x && (x.hex || x.hex_id || getHex(getDevId(x)))) || '').toUpperCase() !== k);
       },
       onOpenStencilStudio: (rem) => openHbStencilDesigner(getDevId(rem)),
       onOpenSampleCatalog: () => { if (window.MiLightRemoteStudio && MiLightRemoteStudio.openSampleRemotesBrowser) MiLightRemoteStudio.openSampleRemotesBrowser({ hubUrl: cfgObj.hubUrl || 'http://milight-hub.local', onSaveCustomModel: () => syncHubRemotesNow() }); },
@@ -7766,12 +7806,12 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.srcdoc = htmlAcc;
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w60_2_0efdbada7d';
+        fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w62_5d25fd2860';
       }
     } catch (_) {
       const pubHost = window.hbResolve3dHost ? window.hbResolve3dHost() : (location.hostname || '192.168.6.196');
       fr.removeAttribute('srcdoc');
-      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w60_2_0efdbada7d';
+      fr.src = 'http://' + pubHost + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w62_5d25fd2860';
     } finally {
       sp.proxyLoading = false;
     }
@@ -7948,7 +7988,7 @@ window.addEventListener('DOMContentLoaded', initUi);
         fr.src = './smart-twin/twin3d.html?embed=1&static=1&platform=hb&labels=' + encodeURIComponent(sp.labelsOn ? 'rooms' : 'pins') + '&v=wave22';
       } else {
         fr.removeAttribute('srcdoc');
-        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w60_2_0efdbada7d';
+        fr.src = 'http://' + host + ':8588/?embed=1&platform=hb&labels=' + encodeURIComponent(lblMode) + '&v=w62_5d25fd2860';
       }
     }
     ensureVrmDock();

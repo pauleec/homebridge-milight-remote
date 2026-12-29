@@ -1001,8 +1001,14 @@ class SmartHomeTwinEngine extends EventEmitter {
     const vbStr = vbX + ' ' + vbY + ' ' + vbW + ' ' + vbH;
     const stageRect = stageEl.getBoundingClientRect();
     const isSplit = document.body.classList.contains('is-3d-split');
-    const availW = Math.max(isSplit ? 120 : 240, (stageRect.width || window.innerWidth) - 8);
-    const availH = Math.max(isSplit ? 120 : 300, (stageRect.height || (window.innerHeight - 96)) - 4);
+    const isTallHandheld = vbH > 1.7 * vbW;
+    const isMobPortrait = !isSplit && window.innerWidth <= 640;
+    let availW = Math.max(isSplit ? 120 : 240, (stageRect.width || window.innerWidth) - 8);
+    let availH = Math.max(isSplit ? 120 : 300, (stageRect.height || (window.innerHeight - 96)) - 4);
+    if (isMobPortrait && isTallHandheld) {
+      availW = Math.min(availW, Math.floor(Math.min(window.innerWidth * 0.78, 230)));
+      availH = Math.min(availH, Math.floor(Math.min(window.innerHeight * 0.58, 470)));
+    }
     let scale = Math.min(availW / vbW, availH / vbH);
     if (window.innerWidth >= 768 && !isSplit) scale = Math.min(scale, 520 / vbW);
     const wPx = Math.floor(vbW * scale);
@@ -1013,8 +1019,8 @@ class SmartHomeTwinEngine extends EventEmitter {
       s.setAttribute('preserveAspectRatio', 'xMidYMid meet');
       s.removeAttribute('width');
       s.removeAttribute('height');
-      s.style.setProperty('max-width', 'none', 'important');
-      s.style.setProperty('max-height', 'none', 'important');
+      s.style.setProperty('max-width', (isMobPortrait && isTallHandheld) ? 'min(78vw, 230px)' : 'none', 'important');
+      s.style.setProperty('max-height', (isMobPortrait && isTallHandheld) ? 'min(58dvh, 470px)' : 'none', 'important');
       s.style.setProperty('width', wPx + 'px', 'important');
       s.style.setProperty('height', hPx + 'px', 'important');
     });
@@ -2849,19 +2855,20 @@ class SmartHomeTwinEngine extends EventEmitter {
             res.end(JSON.stringify({ error: e.message }));
           }
         });
-      } else if (req.method === 'POST' && u.pathname === '/api/virtual_send') {
+      } else if (req.method === 'POST' && (u.pathname === '/api/virtual_send' || u.pathname === '/api/twin_act')) {
         const p = await readJson();
-        const devId = Number(p.device_id || 0), hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0'), z = Number(p.group_id ?? p.zone ?? 1);
+        const rawHx = String(p.hexId || p.hex || '').replace(/^0x/i, '');
+        const devId = Number((rawHx ? parseInt(rawHx, 16) : 0) || p.device_id || 0), hex = '0x' + devId.toString(16).toUpperCase().padStart(4, '0'), z = Number(p.group_id ?? p.zone ?? 1);
         this.uiTxMarks.set(`${hex}:${z}`, { ts: Date.now(), act: String(p.action || '').toLowerCase(), uiPct: p.value !== undefined ? Number(p.value) : null });
         const updated = this.executeLocalVirtualSend(p);
         try {
           if (typeof this._broadcastSse === 'function') {
-            this._broadcastSse('twin_act', { hexId: hex, zone: z, action: String(p.action || '').toLowerCase(), value: p.value, remote: p.remote || p.id || hex, ts: Date.now() });
+            this._broadcastSse('twin_act', { hexId: hex, zone: z, action: String(p.action || '').toLowerCase(), value: p.value, targetId: p.targetId, targetHint: p.targetHint, remote: p.remote || p.id || hex, ts: Date.now() });
           }
         } catch (_) {}
         res.writeHead(200, { 'Content-Type': 'application/json', "Connection": "close", 'Access-Control-Allow-Origin': '*' });
-        res.end(JSON.stringify({ ok: true, updated }));
-        if (devId > 0 && devId < 0x8A11) {
+        res.end(JSON.stringify({ ok: true, updated, dispatched: p.targetId ? `${p.action} ${p.targetId}=${p.value ?? ''}` : `${hex}/Z${z} ${p.action}` }));
+        if (devId > 0 && devId < 0x8A11 && u.pathname === '/api/virtual_send' && !p.targetId) {
           try {
             const postStr = JSON.stringify({ device_id: devId, remote_type: p.remote_type || 'fut089', group_id: z, action: p.hub_action || p.action, value: p.value });
             const hu = new URL(`${this.hubUrl}/api/remotes/virtual_send`);
