@@ -150,7 +150,7 @@
 <div class="wrap">
   <header>
     <h1>K0 4-Scene Rotary Panel Owner Guide</h1>
-    <p class="lead">Verified word-for-word against the live RF Hub and Smart Spaces Studio interfaces. Every step shows Xiaohei using the real bare factory K0 panel (86×86mm matte charcoal housing, horizontal midline seam with recessed stadium grooves, 4 corner silkscreen marks 1..4 in open-top ⊔ brackets, ~7 o'clock pinhole LED, and a smooth 51% center rotary knob with upright ⏻ and bottom MiBOXER® wordmark).</p>
+    <p class="lead">Verified word-for-word against the live RF Hub and Smart Spaces Studio interfaces. Every step shows Xiaohei using the real bare factory K0 panel (86×86mm matte charcoal housing, horizontal midline seam with recessed stadium grooves, 4 corner silkscreen marks 1..4 in open-top ⊔ brackets, hidden-until-lit top-center rectangular RED LED, and a smooth 51% center rotary knob with upright ⏻ and bottom MiBOXER® wordmark).</p>
   </header>
 
   <span class="part-tag">Part 1</span>
@@ -182,7 +182,7 @@
       <!-- Second orange arrow -->
       <path d="M454 102 C482 102, 502 102, 528 102" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
       <path d="M518 94 L530 102 L518 110" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      <!-- Bare K0 on screen (matte charcoal, horizontal stadium grooves, smooth 51% knob, ~7h pinhole LED, 4 corner ⊔ marks) -->
+      <!-- Bare K0 on screen (matte charcoal, horizontal stadium grooves, smooth 51% knob, hidden-until-lit top-center rect RED LED, 4 corner ⊔ marks) -->
       <rect x="542" y="56" width="102" height="102" rx="8" fill="#2c2e31" stroke="#3f4247" stroke-width="2"/>
       <line x1="542" y1="107" x2="554" y2="107" stroke="#18191c" stroke-width="1.2"/>
       <line x1="632" y1="107" x2="644" y2="107" stroke="#18191c" stroke-width="1.2"/>
@@ -199,7 +199,7 @@
       <circle cx="593" cy="107" r="26" fill="#2e3135" stroke="#3f4348" stroke-width="1.2"/>
       <path d="M590.5 104.5 A4 4 0 1 0 595.5 104.5" fill="none" stroke="#cfd4dc" stroke-width="1.3" stroke-linecap="round"/>
       <line x1="593" y1="102.5" x2="593" y2="106.8" stroke="#cfd4dc" stroke-width="1.3" stroke-linecap="round"/>
-      <circle cx="583" cy="118" r="1.8" fill="#10b981"/>
+      <rect x="590.4" y="69.3" width="5.2" height="3" rx="1.5" fill="#ff2a2a"/>
       <text x="593" y="147" text-anchor="middle" fill="#9ea4ac" font-size="4.8" font-weight="600">MiBOXER®</text>
       <!-- Red callout -->
       <text x="376" y="34" text-anchor="middle" fill="#dc2626" font-size="12" font-weight="800">RF cannot see plastic shell shape</text>
@@ -231,7 +231,7 @@
       <circle cx="138" cy="106" r="32.5" fill="#2e3135" stroke="#3f4348" stroke-width="1.4"/>
       <path d="M135 103 A5 5 0 1 0 141 103" fill="none" stroke="#cfd4dc" stroke-width="1.6" stroke-linecap="round"/>
       <line x1="138" y1="100.5" x2="138" y2="105.8" stroke="#cfd4dc" stroke-width="1.6" stroke-linecap="round"/>
-      <circle cx="126" cy="120" r="2.3" fill="#10b981"/>
+      <rect x="134.8" y="58.7" width="6.4" height="3.7" rx="1.85" fill="#ff2a2a"/>
       <text x="138" y="157" text-anchor="middle" fill="#9ea4ac" font-size="6" font-weight="600">MiBOXER®</text>
       <!-- Rotation arc around knob -->
       <path d="M104 72 A48 48 0 0 1 174 74" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
@@ -268,11 +268,11 @@
         <tr><th>Physical K0 Action</th><th>Typical Household Mapping</th><th>Live Visual Proof</th></tr>
       </thead>
       <tbody>
-        <tr><td><strong>Scenes 1–4 (open-top ⊔ corners)</strong></td><td>Top-Left (1), Top-Right (2), Bottom-Left (3), Bottom-Right (4) Smart Scenes (Tap: Activate · Hold 3s: Save)</td><td>Matching corner numeral &amp; bracket light white while ~7 o'clock LED blinks</td></tr>
+        <tr><td><strong>Scenes 1–4 (open-top ⊔ corners)</strong></td><td>Top-Left (1), Top-Right (2), Bottom-Left (3), Bottom-Right (4) Smart Scenes (Tap: Activate · Hold 3s: Save)</td><td>Matching corner numeral &amp; bracket light white while top-center rectangular RED LED flashes</td></tr>
         <tr><td><strong>Rotate Knob (Brightness)</strong></td><td>Patio Blind position (0–100%) or Bedside Lamps brightness (tracked per hardware <code>rf_seq</code> detent, incl. 0%/100% rails)</td><td>Knob rotates smoothly + clock pointer readout updates</td></tr>
-        <tr><td><strong>Hold Center 3s (LED Blinks) → Rotate (Color Temp)</strong></td><td>Bedside Lamps color temperature (Kelvin) or Gree AC setpoint</td><td>Knob rotates without shrinking while ~7 o'clock pinhole LED blinks warm/cool</td></tr>
-        <tr><td><strong>Center Knob Press (ON / OFF)</strong></td><td>Toggle selected light, fan, or Smart Scene ON/OFF</td><td>Knob depresses + ~7 o'clock LED flashes green/amber</td></tr>
-        <tr><td><strong>Center Knob Hold while OFF (Night Light)</strong></td><td>Night light / Quiet Off / All Off</td><td>Knob holds deep + ~7 o'clock LED flashes amber</td></tr>
+        <tr><td><strong>Hold Center 3s (LED Blinks) → Rotate (Color Temp)</strong></td><td>Bedside Lamps color temperature (Kelvin) or Gree AC setpoint</td><td>Knob rotates without shrinking while top-center rectangular RED LED blinks</td></tr>
+        <tr><td><strong>Center Knob Press (ON / OFF)</strong></td><td>Toggle selected light, fan, or Smart Scene ON/OFF</td><td>Knob depresses + top-center rectangular RED LED flashes red</td></tr>
+        <tr><td><strong>Center Knob Hold while OFF (Night Light)</strong></td><td>Night light / Quiet Off / All Off</td><td>Knob holds deep + top-center rectangular RED LED flashes red</td></tr>
       </tbody>
     </table>
     <p style="margin-top:12px;">When satisfied, tap <span class="ui-ref" data-dom-ref="studio.step4.reviewBtn">✅ Review &amp; Confirm Setup →</span> to open <span class="ui-ref" data-dom-ref="studio.step4.stepPill5">5. Confirm</span>.</p>
@@ -292,9 +292,8 @@
       <rect x="40" y="34" width="248" height="122" rx="14" fill="#f0f9ff" stroke="#0284c7" stroke-width="2.2"/>
       <text x="164" y="56" text-anchor="middle" fill="#0369a1" font-size="13" font-weight="800">Path A: Default (No Stencil)</text>
       <rect x="122" y="68" width="84" height="72" rx="12" fill="#1e2430" stroke="#111827" stroke-width="2"/>
-      <circle cx="164" cy="77" r="2.6" fill="#94a3b8"/>
+      <rect x="161.2" y="75.8" width="5.6" height="3.2" rx="1.6" fill="#1f2124" opacity="0.25"/>
       <circle cx="164" cy="108" r="21" fill="#2a3242" stroke="#94a3b8" stroke-width="1.8"/>
-      <circle cx="164" cy="93" r="2.4" fill="#38bdf8"/>
       <text x="164" y="172" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">Zero overlays · full Smart Scenes</text>
 
       <!-- Xiaohei in middle deciding -->
@@ -309,7 +308,7 @@
       <!-- Peripheral collar pills keeping knob & LED clear -->
       <rect x="479" y="72" width="26" height="10" rx="3" fill="#38bdf8" opacity="0.85"/>
       <rect x="527" y="72" width="26" height="10" rx="3" fill="#38bdf8" opacity="0.85"/>
-      <circle cx="516" cy="77" r="2.6" fill="#10b981"/>
+      <rect x="513.2" y="75.8" width="5.6" height="3.2" rx="1.6" fill="#ff2a2a"/>
       <circle cx="516" cy="108" r="20" fill="#2a3242" stroke="#94a3b8" stroke-width="1.8"/>
       <rect x="479" y="126" width="22" height="10" rx="3" fill="#cbd5e1"/>
       <rect x="505" y="126" width="22" height="10" rx="3" fill="#cbd5e1"/>
