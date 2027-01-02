@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>K0 Rotary Push-Dimmer Owner Guide (Live-DOM Verified)</title>
+<title>K0 4-Scene Rotary Panel Owner Guide (Live-DOM Verified)</title>
 <style>
   :root {
     --ink: #111827;
@@ -150,7 +150,7 @@
 <div class="wrap">
   <header>
     <h1>K0 4-Scene Rotary Panel Owner Guide</h1>
-    <p class="lead">Verified word-for-word against the live RF Hub and Smart Spaces Studio interfaces. Every step shows Xiaohei using the real bare factory K0 panel (86×86mm horizontally split 2-half rocker with 4 recessed U-trough Scene corners and an upright 12 o'clock ⏻ center knob, 9 physical actions total).</p>
+    <p class="lead">Verified word-for-word against the live RF Hub and Smart Spaces Studio interfaces. Every step shows Xiaohei using the real bare factory K0 panel (86×86mm matte charcoal housing, horizontal midline seam with recessed stadium grooves, 4 corner silkscreen marks 1..4 in open-top ⊔ brackets, ~7 o'clock pinhole LED, and a smooth 51% center rotary knob with upright ⏻ and bottom MiBOXER® wordmark).</p>
   </header>
 
   <span class="part-tag">Part 1</span>
@@ -182,24 +182,31 @@
       <!-- Second orange arrow -->
       <path d="M454 102 C482 102, 502 102, 528 102" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
       <path d="M518 94 L530 102 L518 110" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-      <!-- Bare K0 on screen (split-rocker + 4 U-troughs + upright 12 o'clock power) -->
-      <rect x="542" y="56" width="102" height="102" rx="10" fill="#1e2430" stroke="#111827" stroke-width="2.5"/>
-      <line x1="542" y1="107" x2="644" y2="107" stroke="#64748b" stroke-width="1.6"/>
-      <circle cx="593" cy="67" r="2.8" fill="#10b981"/>
-      <text x="556" y="75" fill="#cbd5e1" font-size="9" font-weight="800">1</text>
-      <text x="626" y="75" fill="#cbd5e1" font-size="9" font-weight="800">2</text>
-      <text x="556" y="146" fill="#cbd5e1" font-size="9" font-weight="800">3</text>
-      <text x="626" y="146" fill="#cbd5e1" font-size="9" font-weight="800">4</text>
-      <circle cx="593" cy="107" r="25" fill="#2a3242" stroke="#94a3b8" stroke-width="2"/>
-      <rect x="591.5" y="83" width="3" height="6" rx="1.5" fill="#38bdf8"/>
-      <path d="M589 102 A6.5 6.5 0 1 0 597 102" fill="none" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="593" y1="99" x2="593" y2="106" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Bare K0 on screen (matte charcoal, horizontal stadium grooves, smooth 51% knob, ~7h pinhole LED, 4 corner ⊔ marks) -->
+      <rect x="542" y="56" width="102" height="102" rx="8" fill="#2c2e31" stroke="#3f4247" stroke-width="2"/>
+      <line x1="542" y1="107" x2="554" y2="107" stroke="#18191c" stroke-width="1.2"/>
+      <line x1="632" y1="107" x2="644" y2="107" stroke="#18191c" stroke-width="1.2"/>
+      <rect x="554" y="105.5" width="12" height="3" rx="1.5" fill="#151618"/>
+      <rect x="620" y="105.5" width="12" height="3" rx="1.5" fill="#151618"/>
+      <text x="557" y="70" text-anchor="middle" fill="#aeb4bc" font-size="7" font-weight="600">1</text>
+      <path d="M551 70 L551 73 L563 73 L563 70" fill="none" stroke="#aeb4bc" stroke-width="1"/>
+      <text x="629" y="70" text-anchor="middle" fill="#aeb4bc" font-size="7" font-weight="600">2</text>
+      <path d="M623 70 L623 73 L635 73 L635 70" fill="none" stroke="#aeb4bc" stroke-width="1"/>
+      <text x="557" y="146" text-anchor="middle" fill="#aeb4bc" font-size="7" font-weight="600">3</text>
+      <path d="M551 146 L551 149 L563 149 L563 146" fill="none" stroke="#aeb4bc" stroke-width="1"/>
+      <text x="629" y="146" text-anchor="middle" fill="#aeb4bc" font-size="7" font-weight="600">4</text>
+      <path d="M623 146 L623 149 L635 149 L635 146" fill="none" stroke="#aeb4bc" stroke-width="1"/>
+      <circle cx="593" cy="107" r="26" fill="#2e3135" stroke="#3f4348" stroke-width="1.2"/>
+      <path d="M590.5 104.5 A4 4 0 1 0 595.5 104.5" fill="none" stroke="#cfd4dc" stroke-width="1.3" stroke-linecap="round"/>
+      <line x1="593" y1="102.5" x2="593" y2="106.8" stroke="#cfd4dc" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="583" cy="118" r="1.8" fill="#10b981"/>
+      <text x="593" y="147" text-anchor="middle" fill="#9ea4ac" font-size="4.8" font-weight="600">MiBOXER®</text>
       <!-- Red callout -->
       <text x="376" y="34" text-anchor="middle" fill="#dc2626" font-size="12" font-weight="800">RF cannot see plastic shell shape</text>
       <!-- Blue proof -->
       <text x="593" y="176" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">100% bare split-rocker K0</text>
     </svg>
-    <p class="note-honest">Before you move the remote, the pill reads <span class="ui-ref" data-dom-ref="hub.waitingPill">Waiting for physical RF event — move remote or step test below</span>. You can also preview each control action with <span class="ui-ref" data-dom-ref="hub.stepBtn">▶ Step Next Surface</span>. If the on-screen ⏻ knob pointer disagrees with your physical dial, tap <strong>Zero 12 o'clock</strong> beneath the dial (press the knob once to auto-zero, or drag / tap 12, 3, 6, 9 with zero RF sent).</p>
+    <p class="note-honest">Before you move the remote, the pill reads <span class="ui-ref" data-dom-ref="hub.waitingPill">Waiting for physical RF event — move remote or step test below</span>. You can also preview each control action with <span class="ui-ref" data-dom-ref="hub.stepBtn">▶ Step Next Surface</span>. If the on-screen ⏻ knob pointer disagrees with your physical dial, tap <strong>Align 12:00</strong> beneath the dial to snap immediately to 12:00 (zero RF), or open <strong>More Calibrate ▾</strong> to drag/tap 12, 3, 6, 9 or run the live-counting <strong>12:00 → 6:00</strong> half-turn calibration.</p>
   </section>
 
   <section class="step-card">
@@ -207,22 +214,25 @@
     <p>Inside Smart Spaces Studio, open <span class="ui-ref" data-dom-ref="studio.step4.stepPill4">4. Surfaces</span> (<span class="ui-ref" data-dom-ref="studio.step4.headerTitle">🎛️ Configure K0 Surfaces</span>). Confirm the truthful link banner reads <span class="ui-ref" data-dom-ref="studio.step4.linkBannerText">🟢 Linked via RF Hub (192.168.7.121 · ID 0xE4D1 · fut089)</span> with a direct link <span class="ui-ref" data-dom-ref="studio.step4.openHubBtn">Open on RF Hub ↗</span> back to the RF Hub mirror.</p>
     <svg class="sketch" viewBox="0 0 680 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Xiaohei twisting bare K0 puck and watching the virtual dial rotate and LED flash">
       <rect width="680" height="205" fill="#ffffff"/>
-      <!-- Bare K0 split-rocker rotating left -->
-      <rect x="74" y="42" width="128" height="128" rx="12" fill="#1e2430" stroke="#111827" stroke-width="2.5"/>
-      <line x1="74" y1="106" x2="202" y2="106" stroke="#64748b" stroke-width="2"/>
-      <path d="M82 64 L82 52 Q82 48 86 48 L108 48 Q112 48 112 52 L112 56 Q112 60 108 60 L90 60 Q86 60 86 64 Z" fill="rgba(15,23,42,0.5)" stroke="#64748b" stroke-width="1"/>
-      <path d="M194 64 L194 52 Q194 48 190 48 L168 48 Q164 48 164 52 L164 56 Q164 60 168 60 L186 60 Q190 60 190 64 Z" fill="rgba(15,23,42,0.5)" stroke="#64748b" stroke-width="1"/>
-      <path d="M82 148 L82 160 Q82 164 86 164 L108 164 Q112 164 112 160 L112 156 Q112 152 108 152 L90 152 Q86 152 86 148 Z" fill="rgba(15,23,42,0.5)" stroke="#64748b" stroke-width="1"/>
-      <path d="M194 148 L194 160 Q194 164 190 164 L168 164 Q164 164 164 160 L164 156 Q164 152 168 152 L186 152 Q190 152 190 148 Z" fill="rgba(15,23,42,0.5)" stroke="#64748b" stroke-width="1"/>
-      <text x="95" y="61" fill="#e2e8f0" font-size="9.5" font-weight="800">1</text>
-      <text x="176" y="61" fill="#e2e8f0" font-size="9.5" font-weight="800">2</text>
-      <text x="95" y="160" fill="#e2e8f0" font-size="9.5" font-weight="800">3</text>
-      <text x="176" y="160" fill="#e2e8f0" font-size="9.5" font-weight="800">4</text>
-      <circle cx="138" cy="54" r="3.6" fill="#10b981"/>
-      <circle cx="138" cy="106" r="32" fill="#2a3242" stroke="#94a3b8" stroke-width="2.2"/>
-      <rect x="136.2" y="75.5" width="3.6" height="8" rx="1.8" fill="#38bdf8"/>
-      <path d="M132 100 A8.5 8.5 0 1 0 144 100" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
-      <line x1="138" y1="95.5" x2="138" y2="105.5" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Bare K0 photographic layout rotating left -->
+      <rect x="74" y="42" width="128" height="128" rx="10" fill="#2c2e31" stroke="#3f4247" stroke-width="2.2"/>
+      <line x1="74" y1="106" x2="89" y2="106" stroke="#18191c" stroke-width="1.4"/>
+      <line x1="187" y1="106" x2="202" y2="106" stroke="#18191c" stroke-width="1.4"/>
+      <rect x="89" y="104.2" width="15" height="3.6" rx="1.8" fill="#151618"/>
+      <rect x="172" y="104.2" width="15" height="3.6" rx="1.8" fill="#151618"/>
+      <text x="93" y="60" text-anchor="middle" fill="#aeb4bc" font-size="8.5" font-weight="600">1</text>
+      <path d="M86 60 L86 64 L100 64 L100 60" fill="none" stroke="#aeb4bc" stroke-width="1.1"/>
+      <text x="183" y="60" text-anchor="middle" fill="#aeb4bc" font-size="8.5" font-weight="600">2</text>
+      <path d="M176 60 L176 64 L190 64 L190 60" fill="none" stroke="#aeb4bc" stroke-width="1.1"/>
+      <text x="93" y="155" text-anchor="middle" fill="#aeb4bc" font-size="8.5" font-weight="600">3</text>
+      <path d="M86 155 L86 159 L100 159 L100 155" fill="none" stroke="#aeb4bc" stroke-width="1.1"/>
+      <text x="183" y="155" text-anchor="middle" fill="#aeb4bc" font-size="8.5" font-weight="600">4</text>
+      <path d="M176 155 L176 159 L190 159 L190 155" fill="none" stroke="#aeb4bc" stroke-width="1.1"/>
+      <circle cx="138" cy="106" r="32.5" fill="#2e3135" stroke="#3f4348" stroke-width="1.4"/>
+      <path d="M135 103 A5 5 0 1 0 141 103" fill="none" stroke="#cfd4dc" stroke-width="1.6" stroke-linecap="round"/>
+      <line x1="138" y1="100.5" x2="138" y2="105.8" stroke="#cfd4dc" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="126" cy="120" r="2.3" fill="#10b981"/>
+      <text x="138" y="157" text-anchor="middle" fill="#9ea4ac" font-size="6" font-weight="600">MiBOXER®</text>
       <!-- Rotation arc around knob -->
       <path d="M104 72 A48 48 0 0 1 174 74" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
       <path d="M167 66 L176 75 L164 78" fill="none" stroke="#ea580c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -241,10 +251,10 @@
       <text x="526" y="55" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="800">9 Real K0 Surfaces</text>
       <rect x="424" y="65" width="204" height="20" rx="5" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/>
       <text x="434" y="79" fill="#0369a1" font-size="11" font-weight="800">Scenes 1–4 (Top-L/R, Bot-L/R)</text>
-      <text x="434" y="99" fill="#334155" font-size="11">No-Push Turn (5% = 15° detent)</text>
-      <text x="434" y="119" fill="#334155" font-size="11">Push &amp; Turn (Kelvin / Tilt)</text>
-      <text x="434" y="139" fill="#334155" font-size="11">Short Push 1x &amp; Double-Push 2x</text>
-      <text x="434" y="159" fill="#334155" font-size="11">Long-Hold 3s (Night / All Off)</text>
+      <text x="434" y="99" fill="#334155" font-size="11">Rotate Knob (Brightness, rf_seq)</text>
+      <text x="434" y="119" fill="#334155" font-size="11">Hold Center 3s -&gt; Rotate (CCT)</text>
+      <text x="434" y="139" fill="#334155" font-size="11">Center Knob Press (ON / OFF)</text>
+      <text x="434" y="159" fill="#334155" font-size="11">Hold while OFF (Night Light)</text>
       <text x="526" y="191" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">Burst retransmits deduplicated</text>
     </svg>
     <p class="note-proof">The caption below the bare K0 puck reads verbatim: <span class="ui-ref" data-dom-ref="studio.step4.caption">Twist knob, push+twist, or click to test — or move your physical K0 live</span>.</p>
@@ -252,18 +262,17 @@
 
   <section class="step-card">
     <div class="step-head"><span class="step-num">3</span><h3>Map K0's 9 Physical Surfaces in <span class="ui-ref" data-dom-ref="studio.step4.matrixTitle">🎛️ Customize K0 Control Surfaces</span></h3></div>
-    <p>Assign each of K0's 9 real physical actions (4 corner Scene quadrants + 5 center knob gestures) to your actual household Home Assistant devices or Smart Scenes. No stencil is shown during mapping so you see the exact bare factory hardware. Use <strong>Zero 12 o'clock</strong> beneath the dial anytime to align the virtual ⏻ pointer, or expand <strong>Turn rate off? Calibrate half-turn (12 → 6)</strong> to tune degrees per percent.</p>
+    <p>Assign each of K0's real physical actions (4 corner Scene quadrants + center knob gestures) to your actual household Home Assistant devices or Smart Scenes. No stencil is shown during mapping so you see the exact bare factory hardware. Use <strong>Align 12:00</strong> beneath the dial anytime to snap the virtual ⏻ pointer to 12:00 (zero RF), or expand <strong>More Calibrate ▾</strong> to run the live-counting <strong>12:00 → 6:00</strong> half-turn calibration.</p>
     <table class="map-table">
       <thead>
         <tr><th>Physical K0 Action</th><th>Typical Household Mapping</th><th>Live Visual Proof</th></tr>
       </thead>
       <tbody>
-        <tr><td><strong>Scenes 1–4 (U-trough corners)</strong></td><td>Top-Left (1), Top-Right (2), Bottom-Left (3), Bottom-Right (4) Smart Scenes or devices</td><td>Matching corner quadrant depresses individually while the knob stays still</td></tr>
-        <tr><td><strong>No-Push Turn</strong></td><td>Patio Blind position (0–100%) or Bedside Lamps brightness (default 3.0 deg/% from 5% = 15° detents)</td><td>Knob rotates live + clock pointer readout updates</td></tr>
-        <tr><td><strong>Push &amp; Turn</strong></td><td>Bedside Lamps color temperature (Kelvin) or Gree AC setpoint</td><td>Knob depresses &amp; rotates with blue ring</td></tr>
-        <tr><td><strong>Short Push 1x</strong></td><td>Toggle selected light, fan, or Smart Scene ON/OFF</td><td>Knob pulses + LED flashes green</td></tr>
-        <tr><td><strong>Double-Push 2x</strong></td><td>Run secondary Smart Scene (e.g. Alfresco Evening)</td><td>Knob double-pulses + row highlights</td></tr>
-        <tr><td><strong>Long-Hold 3s</strong></td><td>Night light / Quiet Off / All Off</td><td>Knob holds deep + LED flashes amber</td></tr>
+        <tr><td><strong>Scenes 1–4 (open-top ⊔ corners)</strong></td><td>Top-Left (1), Top-Right (2), Bottom-Left (3), Bottom-Right (4) Smart Scenes (Tap: Activate · Hold 3s: Save)</td><td>Matching corner numeral &amp; bracket light white while ~7 o'clock LED blinks</td></tr>
+        <tr><td><strong>Rotate Knob (Brightness)</strong></td><td>Patio Blind position (0–100%) or Bedside Lamps brightness (tracked per hardware <code>rf_seq</code> detent, incl. 0%/100% rails)</td><td>Knob rotates smoothly + clock pointer readout updates</td></tr>
+        <tr><td><strong>Hold Center 3s (LED Blinks) → Rotate (Color Temp)</strong></td><td>Bedside Lamps color temperature (Kelvin) or Gree AC setpoint</td><td>Knob rotates without shrinking while ~7 o'clock pinhole LED blinks warm/cool</td></tr>
+        <tr><td><strong>Center Knob Press (ON / OFF)</strong></td><td>Toggle selected light, fan, or Smart Scene ON/OFF</td><td>Knob depresses + ~7 o'clock LED flashes green/amber</td></tr>
+        <tr><td><strong>Center Knob Hold while OFF (Night Light)</strong></td><td>Night light / Quiet Off / All Off</td><td>Knob holds deep + ~7 o'clock LED flashes amber</td></tr>
       </tbody>
     </table>
     <p style="margin-top:12px;">When satisfied, tap <span class="ui-ref" data-dom-ref="studio.step4.reviewBtn">✅ Review &amp; Confirm Setup →</span> to open <span class="ui-ref" data-dom-ref="studio.step4.stepPill5">5. Confirm</span>.</p>
