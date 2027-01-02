@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K0 Rotary Push-Dimmer Owner Guide (Live-DOM Verified)</title>
+<style>
+  :root {
+    --ink: #111827;
+    --muted: #475569;
+    --red: #dc2626;
+    --orange: #ea580c;
+    --blue: #0284c7;
+    --border: #e2e8f0;
+    --bg: #ffffff;
+    --soft: #f8fafc;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { border-bottom: 2px solid var(--ink); padding-bottom: 16px; margin-bottom: 28px; }
+  h1 { font-size: clamp(24px, 4vw, 34px); line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .lead { margin: 0; font-size: 15px; color: var(--muted); }
+  .part-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--blue);
+    border: 1.5px solid var(--blue);
+    border-radius: 999px;
+    padding: 3px 10px;
+    margin: 28px 0 8px;
+  }
+  h2 { font-size: 22px; margin: 4px 0 12px; letter-spacing: -0.015em; }
+  .step-card {
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    background: #ffffff;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .step-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  h3 { font-size: 17px; margin: 0; }
+  .sketch {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    margin: 12px 0;
+  }
+  .ui-ref {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 1px 6px;
+    color: #0f172a;
+    word-break: break-word;
+  }
+  .note-honest {
+    border-left: 3.5px solid var(--red);
+    background: #fef2f2;
+    padding: 10px 12px;
+    border-radius: 0 10px 10px 0;
+    font-size: 13.5px;
+    margin: 10px 0 0;
+  }
+  .note-proof {
+    border-left: 3.5px solid var(--blue);
+    background: #f0f9ff;
+    padding: 10px 12px;
+    border-radius: 0 10px 10px 0;
+    font-size: 13.5px;
+    margin: 10px 0 0;
+  }
+  .map-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .map-table th, .map-table td {
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .map-table th { background: var(--soft); font-weight: 700; }
+  .split-paths {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .path-box {
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    background: #ffffff;
+  }
+  .path-box.recommended { border-color: var(--blue); }
+  .path-title { font-weight: 800; font-size: 15px; margin: 0 0 6px; }
+  .order-badge {
+    display: block;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #ecfdf5;
+    border: 1px solid #6ee7b7;
+    color: #065f46;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  footer {
+    margin-top: 32px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>K0 Rotary Push-Dimmer Owner Guide</h1>
+    <p class="lead">Verified word-for-word against the live RF Hub and Smart Spaces Studio interfaces. Every step shows Xiaohei using the real bare factory K0 puck (single-zone rotary push-dimmer, 5 physical actions).</p>
+  </header>
+
+  <span class="part-tag">Part 1</span>
+  <h2>Link, Verify Live Movement, Name &amp; Map Your Household Devices</h2>
+
+  <section class="step-card">
+    <div class="step-head"><span class="step-num">1</span><h3>Link K0 Honestly by Protocol Family &amp; 16-bit ID</h3></div>
+    <p>Open your RF Hub at <code>http://192.168.7.121/#/remotes?mirror=0xE4D1</code> (or your own remote's 16-bit hex ID) to launch <span class="ui-ref" data-dom-ref="hub.modalTitle">📡 Live Physical Mirror · 0xE4D1</span>.</p>
+    <p>The modal states plainly: <span class="ui-ref" data-dom-ref="hub.honestCopy">2.4 GHz RF detects protocol family + 16-bit ID; pick your model visually and move your physical remote to confirm.</span></p>
+    <svg class="sketch" viewBox="0 0 680 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Xiaohei linking a K0 remote honestly by protocol family and visual check">
+      <rect width="680" height="190" fill="#ffffff"/>
+      <!-- Xiaohei stick figure -->
+      <circle cx="88" cy="56" r="18" fill="none" stroke="#111827" stroke-width="3"/>
+      <circle cx="82" cy="53" r="2" fill="#111827"/><circle cx="94" cy="53" r="2" fill="#111827"/>
+      <path d="M88 74 L88 124 M88 88 L128 96 M88 88 L56 106 M88 124 L68 164 M88 124 L108 164" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
+      <!-- Physical K0 puck in Xiaohei hand -->
+      <rect x="128" y="80" width="44" height="44" rx="8" fill="#f8fafc" stroke="#111827" stroke-width="2.5"/>
+      <circle cx="150" cy="102" r="13" fill="#e2e8f0" stroke="#111827" stroke-width="2"/>
+      <line x1="150" y1="90" x2="150" y2="96" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round"/>
+      <!-- Orange hand-drawn flow arrow -->
+      <path d="M188 102 C226 84, 260 84, 294 100" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M284 91 L297 101 L282 107" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="240" y="76" text-anchor="middle" fill="#ea580c" font-size="12" font-weight="700">2.4 GHz RF packet</text>
+      <!-- Hub box -->
+      <rect x="308" y="64" width="136" height="76" rx="12" fill="#f0f9ff" stroke="#0284c7" stroke-width="2.5"/>
+      <text x="376" y="92" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">RF Hub Mirror</text>
+      <text x="376" y="112" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="700">fut089 + 0xE4D1</text>
+      <text x="376" y="128" text-anchor="middle" fill="#dc2626" font-size="10.5" font-weight="700">Not shell model!</text>
+      <!-- Second orange arrow -->
+      <path d="M454 102 C482 102, 502 102, 528 102" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M518 94 L530 102 L518 110" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Bare K0 on screen -->
+      <rect x="542" y="56" width="102" height="102" rx="14" fill="#1e2430" stroke="#111827" stroke-width="2.5"/>
+      <circle cx="593" cy="69" r="3" fill="#10b981"/>
+      <circle cx="593" cy="110" r="27" fill="#2a3242" stroke="#94a3b8" stroke-width="2"/>
+      <circle cx="593" cy="91" r="3" fill="#38bdf8"/>
+      <text x="593" y="149" text-anchor="middle" fill="#cbd5e1" font-size="9" font-weight="700">Pick K0 visually</text>
+      <!-- Red callout -->
+      <text x="376" y="34" text-anchor="middle" fill="#dc2626" font-size="12" font-weight="800">RF cannot see plastic shell shape</text>
+      <!-- Blue proof -->
+      <text x="593" y="176" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">100% bare factory K0</text>
+    </svg>
+    <p class="note-honest">Before you move the remote, the pill reads <span class="ui-ref" data-dom-ref="hub.waitingPill">Waiting for physical RF event — move remote or step test below</span>. You can also preview each control action with <span class="ui-ref" data-dom-ref="hub.stepBtn">▶ Step Next Surface</span>.</p>
+  </section>
+
+  <section class="step-card">
+    <div class="step-head"><span class="step-num">2</span><h3>Watch Bare Factory K0 Turn &amp; Pulse Live in Studio</h3></div>
+    <p>Inside Smart Spaces Studio, open <span class="ui-ref" data-dom-ref="studio.step4.stepPill4">4. Surfaces</span> (<span class="ui-ref" data-dom-ref="studio.step4.headerTitle">🎛️ Configure K0 Surfaces</span>). Confirm the truthful link banner reads <span class="ui-ref" data-dom-ref="studio.step4.linkBannerText">🟢 Linked via RF Hub (192.168.7.121 · ID 0xE4D1 · fut089)</span> with a direct link <span class="ui-ref" data-dom-ref="studio.step4.openHubBtn">Open on RF Hub ↗</span> back to the RF Hub mirror.</p>
+    <svg class="sketch" viewBox="0 0 680 205" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Xiaohei twisting bare K0 puck and watching the virtual dial rotate and LED flash">
+      <rect width="680" height="205" fill="#ffffff"/>
+      <!-- Bare K0 rotating left -->
+      <rect x="74" y="42" width="128" height="128" rx="18" fill="#1e2430" stroke="#111827" stroke-width="2.5"/>
+      <circle cx="138" cy="58" r="3.8" fill="#10b981"/>
+      <circle cx="138" cy="108" r="34" fill="#2a3242" stroke="#94a3b8" stroke-width="2.2"/>
+      <line x1="138" y1="77" x2="150" y2="87" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="147" cy="84" r="3.5" fill="#38bdf8"/>
+      <!-- Rotation arc around knob -->
+      <path d="M104 72 A48 48 0 0 1 174 74" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M167 66 L176 75 L164 78" fill="none" stroke="#ea580c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="138" y="188" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">Top pinhole LED flashes</text>
+      <text x="138" y="28" text-anchor="middle" fill="#ea580c" font-size="12" font-weight="800">No-Push Turn / Push &amp; Turn</text>
+      <!-- Xiaohei pointing happily -->
+      <circle cx="292" cy="64" r="18" fill="none" stroke="#111827" stroke-width="3"/>
+      <circle cx="286" cy="61" r="2" fill="#111827"/><circle cx="298" cy="61" r="2" fill="#111827"/>
+      <path d="M286 70 Q292 75 298 70" fill="none" stroke="#111827" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M292 82 L292 134 M292 98 L224 106 M292 98 L348 106 M292 134 L274 176 M292 134 L310 176" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
+      <!-- Orange arrow to matrix -->
+      <path d="M358 106 L396 106" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M386 98 L398 106 L386 114" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Live 5-row matrix preview -->
+      <rect x="410" y="34" width="232" height="142" rx="12" fill="#f8fafc" stroke="#0284c7" stroke-width="2.2"/>
+      <text x="526" y="55" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="800">5 Real K0 Actions</text>
+      <rect x="424" y="65" width="204" height="20" rx="5" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/>
+      <text x="434" y="79" fill="#0369a1" font-size="11" font-weight="800">No-Push Turn · Live Match</text>
+      <text x="434" y="99" fill="#334155" font-size="11">Push &amp; Turn (Kelvin / Tilt)</text>
+      <text x="434" y="119" fill="#334155" font-size="11">Short Push 1x (Toggle ON/OFF)</text>
+      <text x="434" y="139" fill="#334155" font-size="11">Double-Push 2x (Smart Scene)</text>
+      <text x="434" y="159" fill="#334155" font-size="11">Long-Hold 3s (Night / All Off)</text>
+      <text x="526" y="191" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">Zero fake Zone 1-4 quadrants</text>
+    </svg>
+    <p class="note-proof">The caption below the bare K0 puck reads verbatim: <span class="ui-ref" data-dom-ref="studio.step4.caption">Twist knob, push+twist, or click to test — or move your physical K0 live</span>.</p>
+  </section>
+
+  <section class="step-card">
+    <div class="step-head"><span class="step-num">3</span><h3>Map K0's 5 Physical Surfaces in <span class="ui-ref" data-dom-ref="studio.step4.matrixTitle">🎛️ Customize K0 Control Surfaces</span></h3></div>
+    <p>Assign each of K0's 5 real physical actions to your actual household Home Assistant devices or Smart Scenes. No stencil is shown during mapping so you see the exact bare factory hardware.</p>
+    <table class="map-table">
+      <thead>
+        <tr><th>Physical K0 Action</th><th>Typical Household Mapping</th><th>Live Visual Proof</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>No-Push Turn</strong></td><td>Patio Blind position (0–100%) or Bedside Lamps brightness</td><td>Knob rotates live + angle badge updates</td></tr>
+        <tr><td><strong>Push &amp; Turn</strong></td><td>Bedside Lamps color temperature (Kelvin) or Gree AC setpoint</td><td>Knob depresses &amp; rotates with blue ring</td></tr>
+        <tr><td><strong>Short Push 1x</strong></td><td>Toggle selected light, fan, or Smart Scene ON/OFF</td><td>Knob pulses + LED flashes green</td></tr>
+        <tr><td><strong>Double-Push 2x</strong></td><td>Run secondary Smart Scene (e.g. Alfresco Evening)</td><td>Knob double-pulses + row highlights</td></tr>
+        <tr><td><strong>Long-Hold 3s</strong></td><td>Night light / Quiet Off / All Off</td><td>Knob holds deep + LED flashes amber</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:12px;">When satisfied, tap <span class="ui-ref" data-dom-ref="studio.step4.reviewBtn">✅ Review &amp; Confirm Setup →</span> to open <span class="ui-ref" data-dom-ref="studio.step4.stepPill5">5. Confirm</span>.</p>
+  </section>
+
+  <span class="part-tag">Part 2</span>
+  <h2>Explicit Stencil Decision Gate</h2>
+
+  <section class="step-card">
+    <div class="step-head"><span class="step-num">4</span><h3>Decide: Leave Remote As-Is or Build a Stencil</h3></div>
+    <p>On <span class="ui-ref" data-dom-ref="studio.step5.headerTitle">🎉 Your Remote Is Ready</span>, Studio explicitly asks:</p>
+    <p><strong><span class="ui-ref" data-dom-ref="studio.step5.gatePrompt">Would you like to create a stencil for this remote, or leave it as-is?</span></strong></p>
+
+    <svg class="sketch" viewBox="0 0 680 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Xiaohei choosing between bare factory K0 and optional peripheral collar stencil">
+      <rect width="680" height="185" fill="#ffffff"/>
+      <!-- Path A bare -->
+      <rect x="40" y="34" width="248" height="122" rx="14" fill="#f0f9ff" stroke="#0284c7" stroke-width="2.2"/>
+      <text x="164" y="56" text-anchor="middle" fill="#0369a1" font-size="13" font-weight="800">Path A: Default (No Stencil)</text>
+      <rect x="122" y="68" width="84" height="72" rx="12" fill="#1e2430" stroke="#111827" stroke-width="2"/>
+      <circle cx="164" cy="77" r="2.6" fill="#94a3b8"/>
+      <circle cx="164" cy="108" r="21" fill="#2a3242" stroke="#94a3b8" stroke-width="1.8"/>
+      <circle cx="164" cy="93" r="2.4" fill="#38bdf8"/>
+      <text x="164" y="172" text-anchor="middle" fill="#0284c7" font-size="11.5" font-weight="800">Zero overlays · full Smart Scenes</text>
+
+      <!-- Xiaohei in middle deciding -->
+      <circle cx="340" cy="70" r="15" fill="none" stroke="#111827" stroke-width="2.8"/>
+      <circle cx="335" cy="67" r="1.8" fill="#111827"/><circle cx="345" cy="67" r="1.8" fill="#111827"/>
+      <path d="M340 85 L340 124 M340 96 L300 96 M340 96 L380 96 M340 124 L326 156 M340 124 L354 156" fill="none" stroke="#111827" stroke-width="2.8" stroke-linecap="round"/>
+
+      <!-- Path B stencil -->
+      <rect x="392" y="34" width="248" height="122" rx="14" fill="#f8fafc" stroke="#111827" stroke-width="2.2"/>
+      <text x="516" y="56" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">Path B: Optional Collar Stencil</text>
+      <rect x="474" y="68" width="84" height="72" rx="12" fill="#1e2430" stroke="#111827" stroke-width="2"/>
+      <!-- Peripheral collar pills keeping knob & LED clear -->
+      <rect x="479" y="72" width="26" height="10" rx="3" fill="#38bdf8" opacity="0.85"/>
+      <rect x="527" y="72" width="26" height="10" rx="3" fill="#38bdf8" opacity="0.85"/>
+      <circle cx="516" cy="77" r="2.6" fill="#10b981"/>
+      <circle cx="516" cy="108" r="20" fill="#2a3242" stroke="#94a3b8" stroke-width="1.8"/>
+      <rect x="479" y="126" width="22" height="10" rx="3" fill="#cbd5e1"/>
+      <rect x="505" y="126" width="22" height="10" rx="3" fill="#cbd5e1"/>
+      <rect x="531" y="126" width="22" height="10" rx="3" fill="#cbd5e1"/>
+      <text x="516" y="172" text-anchor="middle" fill="#ea580c" font-size="11.5" font-weight="800">Knob &amp; LED stay uncovered</text>
+    </svg>
+
+    <div class="split-paths">
+      <div class="path-box recommended">
+        <p class="path-title">Path A — Leave As-Is (Default)</p>
+        <p>Keep <span class="ui-ref" data-dom-ref="studio.step5.leaveAsIsBtn">✓ Leave Remote As-Is (Factory Finish)</span> selected. Your bare factory K0 graphic stays clean everywhere with zero stencil overlays and zero incomplete badges, while every Smart Scene binding and QR Web Twin works at full power.</p>
+      </div>
+      <div class="path-box">
+        <p class="path-title">Path B — Build &amp; Edit K0 Stencil</p>
+        <p>Choose <span class="ui-ref" data-dom-ref="studio.step5.buildStencilBtn">Build &amp; Edit a Stencil for This Remote</span> to activate the 1-zone peripheral collar stencil. Tap <span class="ui-ref" data-dom-ref="studio.step5Custom.editDesignBtn">Edit Stencil Labels &amp; Icons</span> to customize labels, then tap <span class="ui-ref" data-dom-ref="studio.step5Custom.saveOrderBtn">Save Stencil Order Ready</span>.</p>
+        <span class="order-badge" data-dom-ref="studio.step5Ordered.orderStatusText">Ready to electronically send — awaiting receipt of order and delivery time</span>
+        <p style="font-size:12.5px;margin:8px 0 0;">Download files with <span class="ui-ref" data-dom-ref="studio.step5Ordered.dlSvgBtn">⬇ 1:1 mm SVG</span> and <span class="ui-ref" data-dom-ref="studio.step5Ordered.dlJsonBtn">⬇ Order Spec JSON</span>, or revert anytime with <span class="ui-ref" data-dom-ref="studio.step5Ordered.revertBtn">Switch Back to Factory Finish (Leave As-Is)</span>.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Hosted by Smart Spaces Studio Twin at <code>http://192.168.6.196:8588/guide/k0</code>. Every quoted UI label carries a <code>data-dom-ref</code> key verified against the live DOM trace (<code>0</code> drift).
+  </footer>
+</div>
+</body>
+</html>

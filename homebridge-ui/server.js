@@ -249,6 +249,12 @@ class MiLightRemoteUiServer extends HomebridgePluginUiServer {
           ]);
           return { about, last_seen };
         }
+        if (op === 'events') {
+          const sinceId = Math.max(0, Number(payload.since || 0) || 0);
+          const evData = await this._httpGetJson(`${hubUrl}/api/remotes/events?since=${sinceId}`).catch(() => ({ latest_event_id: 0, events: [] }));
+          const hubHost = hubUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+          return Object.assign({ ok: true, hub_url: hubUrl, hub_host: hubHost }, evData || {});
+        }
         if (op === 'save_remote') {
           const r = await this._httpPostJson(`${hubUrl}/api/remotes`, payload.remote || {});
           await this._httpPostJson(`http://127.0.0.1:${p}/api/remotes/upsert_cache`, payload.remote || {}).catch(() => {});

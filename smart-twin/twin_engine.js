@@ -2654,6 +2654,13 @@ class SmartHomeTwinEngine extends EventEmitter {
       } else if (req.method === 'OPTIONS' && u.pathname.startsWith('/api/')) {
         res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
         res.end();
+      } else if (req.method === 'GET' && u.pathname === '/guide/k0') {
+        const gPath = path.join(__dirname, 'guide_k0.html');
+        fs.readFile(gPath, 'utf8', (err, html) => {
+          if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('K0 Owner Guide not deployed yet'); return; }
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(html);
+        });
       } else if (u.pathname.startsWith('/api/hub_proxy/')) {
         const cleanSub = u.pathname.slice('/api/hub_proxy/'.length).replace(/^\/+/, '');
         const allowed = ['aliases', 'settings', 'gateways', 'transitions', 'about', 'api/remotes', 'studio/'];
@@ -2838,6 +2845,11 @@ class SmartHomeTwinEngine extends EventEmitter {
             } else if (op === 'sniff') {
               const [about, last_seen] = await Promise.all([hReq('/about').catch(() => ({})), hReq('/api/remotes/last_seen').catch(() => ({}))]);
               out = { about, last_seen };
+            } else if (op === 'events') {
+              const sinceId = Math.max(0, Number(payload.since || 0) || 0);
+              const evData = await hReq(`/api/remotes/events?since=${sinceId}`, 'GET').catch(() => ({ latest_event_id: 0, events: [] }));
+              const hubHost = String(this.hubUrl || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+              out = Object.assign({ ok: true, hub_url: this.hubUrl, hub_host: hubHost }, evData || {});
             } else if (op === 'save_remote') { out = await hReq('/api/remotes', 'POST', payload.remote || {}); }
             else if (op === 'save_meta') { out = await hReq('/api/remotes/studio_meta', 'POST', payload.meta || {}); }
             else if (op === 'save_settings') {
